@@ -530,15 +530,15 @@ describe('The Contact Centre script on the phone line', () => {
         // Phase 8 in the document's words, and nothing more: the office is
         // recorded on the case, not announced.
         expect(res.body.speak).toMatch(
-          /^Thank you for your patience\. Your report has now been registered in our system\. Your unique complaint reference number is /
+          /^Thank you for your patience\. Your complaint has now been registered in our system\. Your unique complaint reference number is /
         );
         expect(res.body.speak).not.toMatch(/directed to|routed to|marked for|attention of|Ministry/);
         // Phase 10, then the question main added so nobody is hung up on.
         expect(res.body.speak).toContain(
-          `Once again, thank you, Nanret Davou, for contacting the Plateau State Government Citizen Contact Centre. ` +
-            `Your report has been recorded under reference number ${spoken}.`
+          `Once again, thank you, Nanret Davou, for contacting the PLASCHEMA Helpline. ` +
+            `Your complaint has been recorded under reference number ${spoken},`
         );
-        expect(res.body.speak).toMatch(/Your voice matters/);
+        expect(res.body.speak).toMatch(/our team will follow it up/);
         expect(res.body.speak).toMatch(/Is there anything else I can assist you with today, or may I go ahead and end the call\?$/);
 
         const c = await caseFor(ref);
@@ -717,7 +717,7 @@ describe('The Contact Centre script on the phone line', () => {
         expect(res.body.dynamic_variables.sip_callerprofile).not.toMatch(/occupation|language/);
         const first = res.body.conversation_config_override.agent.first_message;
         expect(first).toMatch(
-          /^Good (morning|afternoon|evening), Hauwa Musa, welcome back\. To help us resolve your issue and follow up with you, this call is being recorded and your personal details will be logged into our citizen support system\. Are you still calling from/
+          /^Good (morning|afternoon|evening), Hauwa Musa, welcome back\. To help us resolve your issue and follow up with you, this call is being recorded and your personal details will be logged into our enrollee support system\. Are you still calling from/
         );
         expect(first).toMatch(/Are you still calling from Angwan Rogo, Ali Kazaure ward, Jos South\?$/);
         expect(first).not.toMatch(/how (can|may) I (help|assist)/i);
@@ -884,7 +884,7 @@ describe('The Contact Centre script on the phone line', () => {
         const second = await callStarts(number).expect(200);
         expect(second.body.dynamic_variables).toMatchObject({ sip_callerstatus: 'returning', sip_callername: 'Nanret Davou' });
         expect(second.body.conversation_config_override.agent.first_message).toMatch(
-          /Nanret Davou, welcome back\. To help us resolve your issue and follow up with you, this call is being recorded and your personal details will be logged into our citizen support system\. Are you still calling from Mushere Central, Mushere ward, Bokkos\?$/
+          /Nanret Davou, welcome back\. To help us resolve your issue and follow up with you, this call is being recorded and your personal details will be logged into our enrollee support system\. Are you still calling from Mushere Central, Mushere ward, Bokkos\?$/
         );
 
         const tool = await lookup(number);
@@ -906,7 +906,7 @@ describe('The Contact Centre script on the phone line', () => {
     const shared = (o = plateau) => agentPromptFor({ ...o, aiPersonaPrompt: null });
 
     const NDPA_NOTICE =
-      'To help us resolve your issue and follow up with you, this call is being recorded and your personal details will be logged into our citizen support system.';
+      'To help us resolve your issue and follow up with you, this call is being recorded and your personal details will be logged into our enrollee support system.';
 
     it('the Plateau greeting is Phase 1, timed, says it is a virtual assistant, includes the NDPA notice, and ends by asking the name', () => {
       const morning = renderWelcome(plateau, new Date('2026-11-13T07:00:00Z')); // 08:00 in Jos
@@ -927,7 +927,7 @@ describe('The Contact Centre script on the phone line', () => {
       expect(stored).not.toMatch(/your (full )?name/i);
       // Ends with the NDPA notice and the bridge's welcome line: "How may I help you today?" unless the
       // caller was recognised, then "Welcome back, <name>. …".
-      expect(stored).toMatch(/I'm Nanpan, the virtual assistant with the Ministry of Information\. To help us resolve your issue and follow up with you, this call is being recorded and your personal details will be logged into our citizen support system\. \{\{sip_welcome\}\}$/);
+      expect(stored).toMatch(/I'm Nanpan, the virtual assistant with the Ministry of Information\. To help us resolve your issue and follow up with you, this call is being recorded and your personal details will be logged into our enrollee support system\. \{\{sip_welcome\}\}$/);
       // The agency's own variant of the closing question is caught too.
       expect(
         openingForUnknownCaller("<governor>Hi! Welcome.</governor> <break time=\"1.0s\" /> Good morning, I'm Gwaman, the virtual assistant. May I have your full name?")
@@ -1016,12 +1016,10 @@ describe('The Contact Centre script on the phone line', () => {
       expect(at[at.length - 1]).toBeLessThan(SYSTEM_PROMPT.indexOf('## How You Sound'));
     });
 
-    it('asks the follow-up questions the script lists for each area', () => {
-      for (const area of ['Infrastructure:', 'Healthcare:', 'Education:', 'Public Administration:']) {
-        expect(SYSTEM_PROMPT).toContain(area);
-      }
+    it('asks the complaint questions the script lists (plaschema-script-wording.spec.ts holds them word for word)', () => {
+      expect(SYSTEM_PROMPT).toMatch(/Which hospital, clinic or pharmacy is involved, and where is it\?/);
       expect(SYSTEM_PROMPT).toMatch(/Is anyone currently in need of urgent medical attention\?/);
-      expect(SYSTEM_PROMPT).toMatch(/Is there any additional information, evidence or detail you would like us to include in your report\?/);
+      expect(SYSTEM_PROMPT).toMatch(/Is there any additional information, evidence or detail you would like us to include in your complaint\?/);
     });
 
     it('makes the name optional, in the script\'s words', () => {
@@ -1062,7 +1060,7 @@ describe('The Contact Centre script on the phone line', () => {
     });
 
     it('an active emergency still comes before the script', () => {
-      expect(shared()).toMatch(/Only an active life-threatening emergency \(ongoing attack, fire, flood or injury\) comes first/);
+      expect(shared()).toMatch(/Only an active life-threatening emergency \(someone seriously ill or injured now, an attack, fire or flood\) comes first/);
       expect(shared()).toMatch(/The one exception is an active emergency/);
       expect(SYSTEM_PROMPT).toMatch(/Before calling create-ticket \(except during an active life-threatening emergency\)/);
     });

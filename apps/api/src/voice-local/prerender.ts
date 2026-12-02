@@ -29,8 +29,8 @@ import {
   TEAM_PERSONAS,
   isPlateauStateOrg,
   openingForUnknownCaller,
+  personaFor,
   renderWelcome,
-  resolvePersona,
   type AgentOrganization,
   type TeamPersona,
 } from '../agent-tools/agent-tool-catalog';
@@ -40,6 +40,7 @@ import { clipCheckFromEnv } from './speech-check';
 import { WELCOME_DEFAULT } from '../agent-tools/caller-profile';
 import { LANGUAGE_QUESTION } from './call-setup';
 import { pronounced } from './pronounce';
+import { COMPLAINT_CLOSING_TEMPLATE, HELPLINE_FAREWELL } from '../helpline';
 import { hausaWelcomeRecording } from './hausa-welcome';
 import { CHECK_IN_LINES, FOLLOW_UP_LINES, REPEAT_LINES } from './fillers';
 import { ALL_FILLERS, ALL_HAUSA_FILLERS, ALL_PIDGIN_FILLERS, clipSentences, farewellFor, openingSegments, openingSentences, spokenParts, welcomeClipsFor } from './voice-session';
@@ -70,7 +71,7 @@ export function governorLines(
         ...(only === 'female' ? [] : named(PLATEAU_MALE_NAMES, TEAM_PERSONAS.nanpan)),
         ...(includeFemale && only !== 'male' ? named(PLATEAU_FEMALE_NAMES, { ...TEAM_PERSONAS.sarah, gender: 'female' }) : []),
       ]
-    : [resolvePersona(org.persona)];
+    : [personaFor(org)];
   const lines = new Set<string>();
   for (const persona of personas) {
     for (const at of SAMPLE_TIMES) {
@@ -162,30 +163,22 @@ export const SCRIPT_QUOTES = [
   'Thank you for that information.',
   'Are you comfortable with us using the telephone number you are calling from for subsequent communication?',
   'Could you please give me a telephone number we can reach you on for subsequent communication?',
-  'Thank you for providing those details. Now, how may the Plateau State Government assist you today? Please state the reason for your call.',
-  'Thank you for sharing this information with us. I appreciate you taking the time to bring this matter to our attention. Where necessary, I would like to ask you a few additional questions so that we can properly understand the situation and ensure that your report is directed to the appropriate government office.',
-  'Could you please identify the exact location of the affected road or infrastructure?',
-  'When did you first notice this problem?',
-  'Is the situation affecting movement, businesses or residents in the area?',
-  'Has this matter previously been reported to any government office?',
-  'Which hospital or health facility is involved?',
-  'Could you explain the nature of the problem?',
-  'When did this incident occur?',
-  'Is anyone currently in need of urgent medical attention?',
-  'Which school or educational institution is involved?',
-  'Which community and LGA is the school located in?',
-  'Could you explain the specific concern?',
-  'When did the issue occur?',
-  'Which government office or institution is involved?',
+  'Thank you for providing those details. Now, how may PLASCHEMA assist you today? Please tell me the reason for your call.',
+  'Thank you for telling us about this. I am sorry you have had this experience. I would like to ask you a few questions so that our team can follow it up properly with the facility.',
+  'Which hospital, clinic or pharmacy is involved, and where is it?',
   'Could you explain what happened?',
-  'Have you previously attempted to resolve this matter?',
-  'Is there any additional information, evidence or detail you would like us to include in your report?',
-  'Thank you very much for providing those details. Let me briefly summarise what you have reported to ensure that I have captured everything correctly. You are reporting [description]. The incident or problem is located at [community or location], in [ward], [LGA]. You indicated that [relevant additional details]. Is this an accurate summary of your complaint?',
+  'When did this incident occur?',
+  'Were you asked to pay any money? If so, how much, and for what?',
+  'Do you have your PLASCHEMA ID number with you?',
+  'Is anyone currently in need of urgent medical attention?',
+  'Is there any additional information, evidence or detail you would like us to include in your complaint?',
+  'Thank you very much for providing those details. Let me briefly summarise what you have reported to ensure that I have captured everything correctly. You are reporting [description] at [facility], in [LGA]. You indicated that [relevant additional details]. Is this an accurate summary of your complaint?',
   'Thank you. I have captured the information as you have explained it.',
-  'Thank you for correcting that information. I will update the report accordingly.',
-  'Thank you for your patience. Your report has now been registered in our system. Your unique complaint reference number is [REFERENCE NUMBER]. Please keep this number safe, as it will help you track the progress of your report and make subsequent enquiries.',
-  "Once again, thank you, [Caller's Name], for contacting the Plateau State Government Citizen Contact Centre. Your report has been recorded under reference number [REFERENCE NUMBER]. We appreciate your contribution towards improving governance and public service delivery across Plateau State. Your voice matters, and we encourage you to continue using this platform to communicate your concerns, seek information and provide feedback on government services. Is there anything else I can assist you with today, or may I go ahead and end the call?",
-  'Thank you for calling the Plateau State Government Citizen Contact Centre. We wish you a pleasant day. Goodbye.',
+  'Thank you for correcting that information. I will update the complaint accordingly.',
+  'Thank you for your patience. Your complaint has now been registered in our system. Your unique complaint reference number is [REFERENCE NUMBER]. Please keep this number safe, as it will help you track the progress of your complaint and make subsequent enquiries.',
+  COMPLAINT_CLOSING_TEMPLATE,
+  'Thank you for calling the PLASCHEMA Helpline. Is there anything else I can assist you with today, or may I go ahead and end the call?',
+  HELPLINE_FAREWELL.en,
   'Thank you for that information!',
   'Thank you for confirming that.',
   'Okay, thank you.',

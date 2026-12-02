@@ -146,12 +146,12 @@ describe('long sentences are spoken in parts', () => {
 
   it('splits a long sentence at the comma nearest its middle, never at a thousands comma', () => {
     const long =
-      'To help us resolve your issue and follow up with you, this call is being recorded and your personal details will be logged into our citizen support system.';
+      'To help us resolve your issue and follow up with you, this call is being recorded and your personal details will be logged into our enrollee support system.';
     expect(long.length).toBeGreaterThan(LONG_SENTENCE_CHARS);
     const parts = splitLongSentence(long);
     expect(parts).toEqual([
       'To help us resolve your issue and follow up with you,',
-      'this call is being recorded and your personal details will be logged into our citizen support system.',
+      'this call is being recorded and your personal details will be logged into our enrollee support system.',
     ]);
     const money = 'The State approved a budget of 1,000 naira for every one of the seventeen local government areas in the year two thousand and twenty six for this.';
     expect(splitLongSentence(money)).toEqual([money]);
@@ -333,10 +333,10 @@ describe('the call loop speaks with pauses, in parts, and in the right words', (
 
   it('sends a long sentence to the voice in two parts', async () => {
     const long =
-      'To help us resolve your issue and follow up with you, this call is being recorded and your personal details will be logged into our citizen support system.';
+      'To help us resolve your issue and follow up with you, this call is being recorded and your personal details will be logged into our enrollee support system.';
     const { asked, transcript } = await run('Hello there, welcome.', long);
     expect(asked).toContain('To help us resolve your issue and follow up with you,');
-    expect(asked).toContain('this call is being recorded and your personal details will be logged into our citizen support system.');
+    expect(asked).toContain('this call is being recorded and your personal details will be logged into our enrollee support system.');
     // The record keeps the whole sentence.
     expect(transcript.some((t) => t.role === 'agent' && t.message.includes(long.slice(0, -1)))).toBe(true);
   }, 15_000);
@@ -643,9 +643,9 @@ describe('pronunciations set on the server, and hearing them first', () => {
     const req = parseTakeArgs(['Plateau', 'Plah-toe', 'Plah toe']);
     expect(req.sentence).toBe(DEFAULT_SENTENCE);
     expect(takeTexts(req).map((t) => t.text)).toEqual([
-      'Thank you for calling the Plateau State Government Citizen Contact Centre.',
-      'Thank you for calling the Plah-toe State Government Citizen Contact Centre.',
-      'Thank you for calling the Plah toe State Government Citizen Contact Centre.',
+      'Thank you for calling the PLASCHEMA Helpline from Plateau.',
+      'Thank you for calling the PLASCHEMA Helpline from Plah-toe.',
+      'Thank you for calling the PLASCHEMA Helpline from Plah toe.',
     ]);
     const said: string[] = [];
     const stored: string[] = [];

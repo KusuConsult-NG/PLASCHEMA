@@ -63,6 +63,7 @@ import { CrmService } from '../crm/crm.service';
 import { KnowledgeService } from '../knowledge/knowledge.service';
 import { ElevenLabsTakeoverService } from './elevenlabs-takeover.service';
 import { OnboardingService } from '../onboarding/onboarding.service';
+import { HELPLINE_FAREWELL } from '../helpline';
 
 /**
  * The body ElevenLabs expects back from the conversation-start webhook — the
@@ -1739,8 +1740,7 @@ export class AgentToolsService implements OnModuleInit, OnModuleDestroy {
           instruction:
             'Say this exactly, reading the reference number slowly and clearly — it is PHASE 8 and PHASE 10 of the ' +
             'script — and wait for their answer. If they raise another matter, help them with it. When they are done, ' +
-            'say "Thank you for calling the Plateau State Government Citizen Contact Centre. We wish you a pleasant day. ' +
-            'Goodbye." and invoke end_call.',
+            `say "${HELPLINE_FAREWELL.en}" and invoke end_call.`,
         },
       };
     } catch (e) {

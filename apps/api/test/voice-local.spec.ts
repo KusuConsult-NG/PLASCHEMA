@@ -1287,10 +1287,10 @@ describe('voice-local: parts', () => {
       slug: 'plateau-contact',
       timezone: 'Africa/Lagos',
       welcomeMessage:
-        '<governor>{greeting}, and welcome. Our virtual assistant, {name}, will help you now.</governor> <break time="1.0s" /> I\'m {name}, the virtual assistant. To help us resolve your issue and follow up with you, this call is being recorded and your personal details will be logged into our citizen support system. How may I help you today?',
+        '<governor>{greeting}, and welcome. Our virtual assistant, {name}, will help you now.</governor> <break time="1.0s" /> I\'m {name}, the virtual assistant. To help us resolve your issue and follow up with you, this call is being recorded and your personal details will be logged into our enrollee support system. How may I help you today?',
     };
     const lines = assistantStaticLines(org);
-    expect(lines).toContain('To help us resolve your issue and follow up with you, this call is being recorded and your personal details will be logged into our citizen support system.');
+    expect(lines).toContain('To help us resolve your issue and follow up with you, this call is being recorded and your personal details will be logged into our enrollee support system.');
     expect(lines).toContain('How may I help you today?');
     for (const t of ALL_FILLERS) expect(lines).toContain(t);
     expect(lines.some((t) => /virtual assistant|Gwaman|Chundung|\{/.test(t))).toBe(false);
@@ -1308,14 +1308,14 @@ describe('voice-local: parts', () => {
     expect(lines).not.toContain('You are reporting.'); // "[description]" removed: a sentence no call says
     expect(lines.some((t) => /reference number is/.test(t))).toBe(false);
     expect(lines).toContain('Is this an accurate summary of your complaint?');
-    expect(lines).toContain('Please keep this number safe, as it will help you track the progress of your report and make subsequent enquiries.');
+    expect(lines).toContain('Please keep this number safe, as it will help you track the progress of your complaint and make subsequent enquiries.');
     // A long sentence is split at its comma, as say() splits it: the halves, not the whole, are what a call asks for.
-    const long = 'Your voice matters, and we encourage you to continue using this platform to communicate your concerns, seek information and provide feedback on government services.';
+    const long = 'You have every right to the care your plan covers, and by reporting this you help us hold every accredited facility to that standard.';
     expect(spokenParts(long).length).toBeGreaterThan(1);
     for (const part of spokenParts(long)) expect(lines).toContain(part);
     expect(lines).not.toContain(long);
     // Exactly what say() sends for each sentence of each quote.
-    expect(lines).toContain(spokenParts('Thank you for calling the Plateau State Government Citizen Contact Centre.')[0]);
+    expect(lines).toContain(spokenParts('Thank you for calling the PLASCHEMA Helpline.')[0]);
   });
 
   it('pre-renders every Governor line once, so none needs ElevenLabs on a call', async () => {

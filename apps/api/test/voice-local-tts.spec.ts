@@ -498,7 +498,7 @@ describe('voice-local TTS providers & PCM downsampling', () => {
 
   it('guards SYSTEM_PROMPT against filler names, personal cash handout tickets, and Bukuru/Gyel ASR mishears', () => {
     expect(SYSTEM_PROMPT).toContain('NEVER ACCEPT FILLERS OR NON-ANSWERS AS A NAME OR LOCATION');
-    expect(SYSTEM_PROMPT).toContain('Out-of-scope, personal cash handouts, or unrealistic/prank requests (DO NOT LOG A TICKET)');
+    expect(SYSTEM_PROMPT).toContain('Personal cash handouts, unrealistic or prank requests (DO NOT LOG A TICKET)');
     expect(SYSTEM_PROMPT).toContain('Bukuru Lowcost');
     expect(SYSTEM_PROMPT).toContain('Gyel D');
   });

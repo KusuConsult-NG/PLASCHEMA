@@ -135,8 +135,8 @@ describe('C: the script', () => {
     expect(prompt).toMatch(/quick factual question asked first.*read it back and ask them to confirm, exactly as below, and save it only after their yes/);
   });
 
-  it('a caller who said "broken for two weeks" is not asked when it started', () => {
-    expect(prompt).toMatch(/"the borehole has been broken for two weeks" has already told you when it started, so never ask when they first noticed it/);
+  it('a caller who already said when and where is not asked again', () => {
+    expect(prompt).toMatch(/"the General Hospital in Pankshin made me pay five thousand naira for drugs yesterday" has already said which facility, what happened, how much and when, so none of those is asked again/);
   });
 });
 

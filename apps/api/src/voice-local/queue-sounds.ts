@@ -16,15 +16,14 @@
  * Asterisk's own English prompts, so the waiting room works before they exist.
  */
 import { SAMPLE_RATE } from './audiosocket';
+import { QUEUE_HOLD_TEXT } from '../helpline';
 import { wavFile } from './pcm';
 import { pronounced } from './pronounce';
 import { assistantGenderFromEnv, assistantTtsFromEnv, type SpeechEngine } from './tts';
 
 /** What each recording says. `hold` is the wording approved on 28 Nov 2026. */
 export const QUEUE_TEXTS = {
-  hold:
-    'Thank you for calling the Plateau State Government Citizen Contact Centre. ' +
-    'All our lines are busy at the moment. Please hold, and you will be answered shortly.',
+  hold: QUEUE_HOLD_TEXT,
   still: 'Thank you for holding. You are still in the queue, and you will be answered as soon as a line is free.',
   callback:
     'We are sorry, all our lines are still busy. ' +

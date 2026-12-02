@@ -11,6 +11,7 @@ import { pronounced } from './pronounce';
 import { callerGenderNote, VoiceGender, type CallerGender } from './voice-gender';
 import { LANGUAGE_QUESTION } from './call-setup';
 import { PLATEAU_LGAS } from '@ace/database';
+import { HAUSA_WELCOME_CLIPS, HELPLINE_FAREWELL } from '../helpline';
 
 /**
  * One phone call answered by the server's own voice pipeline:
@@ -216,7 +217,7 @@ export function welcomeFor(lang: CallLanguage, defaultWelcome?: string): string 
   // voice, by pronounced(…, 'ha'); in the history the model copied them.
   // Owner rule (2 Dec 2026): after choosing language, new/unprofiled callers
   // go straight into PHASE 2 profiling (asking for their full name first).
-  if (lang === 'ha') return "Sannu da zuwa Cibiyar Tuntuɓar Jama'a. Ta Gwamnatin Jihar Filato. Don farawa, mene ne cikakken sunanka?";
+  if (lang === 'ha') return HAUSA_WELCOME_CLIPS.join(' ');
   if (lang === 'pcm') return 'Thank you well well. To start, abeg wetin be your full name?';
   return defaultWelcome?.trim() || 'To get started, may I kindly know your full name?';
 }
@@ -259,17 +260,13 @@ export function welcomeBackFor(english: string | undefined, lang: CallLanguage):
 /**
  * The exact clip parts for `welcomeFor(lang)`, as written (pronounced(…, lang)
  * gives the voice its spellings). In Hausa (Option 2, owner-approved
- * 29 Nov 2026), clip 1 keeps "Sannu da zuwa Cibiyar Tuntuɓar Jama'a. Ta Gwamnatin Jihar Filato."
- * together so Amina says Jihar Filato cleanly with no pause before Filato, then a
- * natural sentence pause before clip 2 ("Ta yaya zan iya taimaka maka yau?").
- * Used only when the owner's recording (hausa-welcome.ts) is missing.
+ * 29 Nov 2026), the line's name is clip 1 and the name question clip 2, with a
+ * natural sentence pause between them (HAUSA_WELCOME_CLIPS in helpline.ts).
+ * Used only when no recording of the welcome is installed (hausa-welcome.ts).
  */
 export function welcomeClipsFor(lang: CallLanguage, defaultWelcome?: string): string[] {
   if (lang === 'ha') {
-    return [
-      "Sannu da zuwa Cibiyar Tuntuɓar Jama'a. Ta Gwamnatin Jihar Filato.",
-      'Don farawa, mene ne cikakken sunanka?',
-    ];
+    return [...HAUSA_WELCOME_CLIPS];
   }
   return clipSentences(welcomeFor(lang, defaultWelcome));
 }
@@ -280,13 +277,7 @@ export function welcomeClipsFor(lang: CallLanguage, defaultWelcome?: string): st
  * (observed in Hausa on 29 Nov 2026).
  */
 export function farewellFor(lang: CallLanguage): string {
-  if (lang === 'ha') {
-    return "Mun gode da kiranka zuwa Cibiyar Tuntuɓar Jama'a ta Gwamnatin Jihar Filato. Muna yi maka fatan alheri, sai an jima.";
-  }
-  if (lang === 'pcm') {
-    return 'Thank you well well as you call Plateau State Government Citizen Contact Centre. We wish you a fine day. Bye-bye.';
-  }
-  return 'Thank you for calling the Plateau State Government Citizen Contact Centre. We wish you a pleasant day. Goodbye.';
+  return HELPLINE_FAREWELL[lang];
 }
 
 /** Split a short multi-sentence clip (welcome / farewell) so each sentence renders cleanly with a natural pause between sentences. */

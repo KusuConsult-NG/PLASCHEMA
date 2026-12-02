@@ -19,25 +19,42 @@ still state-government-specific and the order in which it is being changed.
 
 ## Still state-government-specific
 
-### 1. What the assistant says (highest priority)
+### 1. What the assistant says — done in step 1, needs a real-model check
 
-| Where | What |
-|---|---|
-| `apps/api/src/agent-tools/agent-tool-catalog.ts` | The phone script (PHASE 1–10) is the State contact centre's: sector questions for infrastructure, education and public administration, `targetMda` routing, "how may the Plateau State Government assist you", security numbers (OPEP, Operation Rainbow, Police, Fire, SEMA), "plateaustate.gov.ng for the latest updates". `isPlateauStateOrg()` treats `slug: 'plaschema'` as the State contact centre and strips the enrolment/appointment section. That is the opposite of what PLASCHEMA needs. |
-| `apps/api/src/voice-local/voice-session.ts`, `prerender.ts`, `queue-sounds.ts`, `voice-samples.ts`, `pronunciation-takes.ts`, `agent-tools/spoken-replies.ts`, `agent-tools.service.ts` | Hard-coded "Thank you for calling the Plateau State Government Citizen Contact Centre" farewells, queue messages and report read-backs. |
-| `apps/api/src/voice-local/call-setup.ts`, `local-voice.service.ts`, `tts.ts`, `prerender.ts` | Governor greeting (`<governor>`, `StaticGovernorAudio`, `data/voice-assets/governor/`). |
-| `agent-tool-catalog.ts` (`pickPlateauMaleName`, 100 Plateau names) | The rotating agent name of the State line. PLASCHEMA's persona in `setup-plaschema.js` is "Sarah". |
+Done:
 
-About 25 test files in `apps/api/test/` assert the State wording (for example
-`state-script-wording.spec.ts`, `voice-local-governor-takes.spec.ts`, `plateau-name-rotation.spec.ts`).
-They change in the same pull requests as the code they cover. They are not deleted to get a green build.
+- `apps/api/src/helpline.ts` holds the line's name (`PLASCHEMA Helpline`), number, farewells (English,
+  Pidgin, Hausa), the Hausa welcome, the queue recording's words and the complaint closing. The
+  farewells, queue message, report read-back and create-ticket instruction all read from it.
+- The call script (`agent-tool-catalog.ts`, PHASE 3 to 10) now runs PLASCHEMA flows: plan and benefit
+  questions, enrolment, finding a facility, enrolment status (offered as a callback, since the line
+  cannot see enrolment records), lost cards, complaints about facilities (word-for-word questions
+  held by `test/plaschema-script-wording.spec.ts`), medical emergencies, and a referral for matters
+  that are not PLASCHEMA's.
+- `isPlaschemaOrg()` separates PLASCHEMA from the State: PLASCHEMA keeps enrolment and appointment
+  booking, gets every tool on the local line, and answers as Sarah (`personaFor()`).
+- The knowledge rule, the Hausa vocabulary rule, the NDPA notice ("enrollee support system") and the
+  pre-rendered script lines follow the new script.
+- `scripts/setup-plaschema.js`: the persona no longer contradicts the script (it had said Hausa
+  could not be spoken, used "let me look that up", promised live transfers and logged complaints
+  before the read-back). The greeting now carries the NDPA notice.
+- The State's recorded Hausa welcome (`data/voice-assets/hausa/welcome.wav`) is removed: it named the
+  State line. Until PLASCHEMA records its own, the Hausa welcome is synthesised.
 
-**Plan:** put the helpline name, farewell and queue lines in one place, read from the organization.
-Then replace the PHASE script with PLASCHEMA flows: enrol, check status, find a facility,
-complain about a facility (refused care, illegal charges, drugs out of stock), lost card, and
-plan and benefit questions. Keep the enrolment and appointment tools for PLASCHEMA. Remove the
-Governor greeting. Per `AGENTS.md`, every voice-script change is checked against the real model
-with `conversation-check.js` and the call replay before it is deployed.
+Still to do before any live call:
+
+- **Real-model check.** `AGENTS.md` requires `conversation-check.js` and the call replay against the
+  real model before a script change goes live. CI uses a fake model. The scenarios in
+  `apps/api/src/voice-local/conversation-check.ts` and the cases in `data/voice-replay-cases.json` are
+  State calls and need PLASCHEMA ones (enrolment, facility search, illegal charge, drugs out of stock).
+- **Native-speaker review** of the Hausa and Pidgin lines in `helpline.ts`.
+- **Remove the State-only code paths** that PLASCHEMA no longer reaches: the Governor greeting
+  (`<governor>`, `StaticGovernorAudio`, `data/voice-assets/governor/`), the 100-name rotation
+  (`PLATEAU_MALE_NAMES`, `plateau-name-rotation.ts`), `CONTACT_CENTRE_TOOLS`, and the State fixtures in
+  the tests that cover them.
+- The `create-ticket` back end still classifies and routes by State sector and MDA
+  (`routedToMda`, `caseClassFor`). PLASCHEMA complaints arrive as `Healthcare`; routing them to
+  PLASCHEMA's own teams (quality assurance, enrolment) is a follow-up.
 
 ### 2. Knowledge and seed data
 

@@ -18,7 +18,7 @@ const PHONE_WAV = { riff: 'RIFF', wave: 'WAVE', format: 1, channels: 1, rate: 80
 describe('waiting-room sounds', () => {
   it('the hold message is the approved wording', () => {
     expect(QUEUE_TEXTS.hold).toBe(
-      'Thank you for calling the Plateau State Government Citizen Contact Centre. All our lines are busy at the moment. Please hold, and you will be answered shortly.',
+      'Thank you for calling the PLASCHEMA Helpline. All our lines are busy at the moment. Please hold, and you will be answered shortly.',
     );
   });
 
@@ -41,7 +41,7 @@ describe('waiting-room sounds', () => {
     expect(said).toHaveLength(4);
     // With the line's pronunciations, as every spoken sentence on a call.
     expect(said[0]).toBe(pronounced(QUEUE_TEXTS.hold));
-    expect(said[0]).toMatch(/^Thank you for calling the Platoe State Government/);
+    expect(said[0]).toMatch(/^Thank you for calling the Plas-cheh-ma Helpline/);
   });
 
   it('refuses, rather than writing an empty file, when no voice is configured', async () => {

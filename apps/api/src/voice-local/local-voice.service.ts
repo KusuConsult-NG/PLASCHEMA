@@ -9,9 +9,9 @@ import { decryptSecret, prisma, phoneNumberVariants } from '@ace/database';
 import { chatCompletionsUrl, llmConfig } from '@ace/orchestrator';
 import {
   isPlateauStateOrg,
+  personaFor,
   pickPlateauMalePersona,
   pickPlateauPersona,
-  resolvePersona,
   type AgentOrganization,
 } from '../agent-tools/agent-tool-catalog';
 import { AgentToolsService } from '../agent-tools/agent-tools.service';
@@ -407,7 +407,7 @@ export class LocalVoiceService implements OnModuleInit, OnModuleDestroy {
       ? supportsDualGender
         ? pickPlateauPersona(assistantGenderFromEnv())
         : { ...pickPlateauMalePersona(), ...(vars.representative_name ? { name: vars.representative_name } : {}) }
-      : resolvePersona(null);
+      : personaFor(agentOrg);
     // Keep representative_name in sync with the chosen male/female persona so
     // the Governor's intro, the agent's self-intro, and the voice gender match.
     if (supportsDualGender && isPlateauStateOrg(agentOrg)) {

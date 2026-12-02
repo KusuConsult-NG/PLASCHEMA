@@ -221,7 +221,7 @@ Communication Style:
 // The Governor's part is played from his three approved recordings, which do
 // not say the assistant's name (owner's edit in Settings, 27 Nov 2026).
 // "with the Ministry of Information": owner-approved, 30 Nov 2026.
-const STATE_WELCOME_MESSAGE = `<governor>{greeting}, and welcome to the Plateau State Government Citizen Contact Centre. Our virtual assistant will help you now.</governor> <break time="1.0s" /> I'm {name}, the virtual assistant with the Ministry of Information. To help us resolve your issue and follow up with you, this call is being recorded and your personal details will be logged into our citizen support system. May I have your full name?`;
+const STATE_WELCOME_MESSAGE = `<governor>{greeting}, and welcome to the Plateau State Government Citizen Contact Centre. Our virtual assistant will help you now.</governor> <break time="1.0s" /> I'm {name}, the virtual assistant with the Ministry of Information. To help us resolve your issue and follow up with you, this call is being recorded and your personal details will be logged into our enrollee support system. May I have your full name?`;
 
 async function main() {
   console.log('Connecting to database...');

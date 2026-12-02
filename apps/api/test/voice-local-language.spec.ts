@@ -203,7 +203,7 @@ describe('one language rule for the model', () => {
     sttEv.onFinal('Ka kashe wayar, na gode.', true);
     await session.done;
     expect(aminaSaid).toEqual(expect.arrayContaining(clipSentences(farewellFor('ha')).map((l) => pronounced(l, undefined, 'ha'))));
-    expect(farewellFor('pcm')).toMatch(/Plateau State Government Citizen Contact Centre/);
+    expect(farewellFor('pcm')).toMatch(/PLASCHEMA Helpline/);
     expect(farewellFor('en')).toMatch(/Thank you for calling/);
   }, 15_000);
 
@@ -244,7 +244,7 @@ describe('one language rule for the model', () => {
     await sHa.finish('completed');
     // The voice gets the spoken spellings; the transcript and the model get the written words.
     expect(aminaSaid).toEqual(welcomeClipsFor('ha').map((l) => pronounced(l, undefined, 'ha')));
-    expect(aminaSaid.join(' ')).toContain('Jihar-Filato');
+    expect(aminaSaid.join(' ')).toContain('Plas-cheh-ma');
     expect(sHa.transcript.find((t) => t.role === 'agent' && /Sannu/.test(t.message))?.message).toBe(welcomeFor('ha'));
     expect(welcomeFor('ha')).not.toMatch(/-/);
     expect(llmCalls).toBe(0);
@@ -268,11 +268,11 @@ describe('one language rule for the model', () => {
     for (const w of welcomeClips) expect(hausaStaticLines(true)).not.toContain(w);
   }, 15_000);
 
-  it("plays the owner's Hausa welcome recording, with nothing synthesised, and keeps the written words in the transcript", async () => {
-    const recording = hausaWelcomeRecording();
-    expect(recording).not.toBeNull();
-    // The recording on disk is the owner's file (8 kHz mono, about 6.35 s).
-    expect(recording!.length / 2 / 8000).toBeGreaterThan(6);
+  it("plays an installed Hausa welcome recording, with nothing synthesised, and keeps the written words in the transcript", async () => {
+    // The State contact centre's recording named the State line, so it is not
+    // shipped with PLASCHEMA: until PLASCHEMA records its own, the welcome is
+    // synthesised (welcomeClipsFor). The playback path is tested with a marker.
+    expect(hausaWelcomeRecording()).toBeNull();
     const aminaSaid: string[] = [];
     let llmCalls = 0;
     let sttEv: any = null;
@@ -323,15 +323,15 @@ describe('one language rule for the model', () => {
     );
     expect(pronounced('Ta yaya zan iya taimaka maka yau?', undefined, 'ha')).toBe('Ta yaya zan iya taimaka maka yau?');
     expect(welcomeClipsFor('ha')).toEqual([
-      "Sannu da zuwa Cibiyar Tuntuɓar Jama'a. Ta Gwamnatin Jihar Filato.",
+      'Sannu da zuwa layin taimako na PLASCHEMA.',
       'Don farawa, mene ne cikakken sunanka?',
     ]);
     expect(welcomeClipsFor('ha').map((l) => pronounced(l, undefined, 'ha'))).toEqual([
-      "Sannu da zuwa Cibiyar Tuntuɓar Jama'a. Ta Gwamnatin Jihar-Filato.",
+      'Sannu da zuwa layin taimako na Plas-cheh-ma.',
       'Don farawa, mene ne cikakken sunanka?',
     ]);
     expect(sentenceEnd('Gwamnatin Jihar Filato. Muna yi maka fatan alheri. ')).toBe('Gwamnatin Jihar Filato.'.length);
-    expect(clipSentences(farewellFor('ha'))[0]).toMatch(/Jihar Filato\.$/);
+    expect(clipSentences(farewellFor('ha'))[0]).toBe('Mun gode da kiran layin taimako na PLASCHEMA.');
     // English keeps Platoe as confirmed by ear.
     expect(pronounced('Welcome to Plateau State.', undefined, 'en')).toBe('Welcome to Platoe State.');
     // "Ka yi" / "Ki yi" are two words in Hausa; single words like "sake" stay unsplit (1 Dec 2026).

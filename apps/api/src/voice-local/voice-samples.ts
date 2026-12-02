@@ -28,7 +28,7 @@ export const SPITCH_VOICES = [
 ] as const;
 
 export const SAMPLE_SENTENCE =
-  'Good afternoon, and thank you for calling the Plateau State Government Citizen Contact Centre. ' +
+  'Good afternoon, and thank you for calling the PLASCHEMA Helpline. ' +
   'Please, which Local Government Area of Plateau State are you calling from?';
 
 const LINK_SECONDS = 12 * 3600;
