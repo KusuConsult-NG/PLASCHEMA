@@ -1,15 +1,15 @@
 'use client';
 
 /**
- * Answering a citizen's call in the dashboard.
+ * Answering an enrollee's call in the dashboard.
  *
  * ── What this is, and what it is not ────────────────────────────────────────
  *
- * A Twilio Voice device registered as this officer. When a citizen rings the
+ * A Twilio Voice device registered as this officer. When an enrollee rings the
  * agency's number, the API's TwiML dials every signed-in officer as a
  * `<Client>`; this is the thing that rings. If nobody accepts within the ring
  * window, Twilio falls back to the AI exactly as before — so declining, or
- * never opening the dashboard at all, costs the citizen nothing.
+ * never opening the dashboard at all, costs the enrollee nothing.
  *
  * It is NOT a replacement for the AI and it is not a queue. There is no
  * hold, no transfer between officers, no presence. Those are real features
@@ -99,7 +99,7 @@ export function OfficerPhone() {
         device.on('incoming', (call: any) => {
           if (cancelled) return;
           callRef.current = call;
-          setStatus({ kind: 'ringing', from: call?.parameters?.From ?? 'a citizen' });
+          setStatus({ kind: 'ringing', from: call?.parameters?.From ?? 'an enrollee' });
 
           // Every way a call can end, so the UI cannot be left showing a call
           // that is over. Twilio fires `cancel` when the caller hangs up while
@@ -114,7 +114,7 @@ export function OfficerPhone() {
           call.on('disconnect', finish);
           call.on('reject', finish);
           call.on('accept', () =>
-            !cancelled && setStatus({ kind: 'on-call', from: call?.parameters?.From ?? 'a citizen' })
+            !cancelled && setStatus({ kind: 'on-call', from: call?.parameters?.From ?? 'an enrollee' })
           );
         });
 
@@ -127,7 +127,7 @@ export function OfficerPhone() {
     return () => {
       cancelled = true;
       // Destroy on unmount, or an officer who navigates away keeps ringing
-      // for calls they cannot see — which looks to a citizen like a phone
+      // for calls they cannot see — which looks to an enrollee like a phone
       // nobody answers.
       try {
         callRef.current?.disconnect?.();
@@ -139,7 +139,7 @@ export function OfficerPhone() {
     // EMPTY on purpose. A dependency that is a new object or function on
     // every render — an `authHeaders` object, say — tears the device down and
     // rebuilds it continuously, which means a phone that is registering far
-    // more often than it is registered and a citizen hearing it ring out.
+    // more often than it is registered and an enrollee hearing it ring out.
     // The agent-console socket in this codebase had exactly that bug.
     //
     // The token is read inside, once, rather than passed in for the same
@@ -254,7 +254,7 @@ export function OfficerPhone() {
         )}
       </div>
 
-      {/* Declining is not a dead end for the citizen, and an officer deciding
+      {/* Declining is not a dead end for the enrollee, and an officer deciding
           whether to decline should know that. */}
       {ringing && (
         <p className="mt-1 text-xs text-slate-500 dark:text-slate-400">

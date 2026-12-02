@@ -48,7 +48,7 @@ interface Conversation {
  *
  * The same defect came back in another costume: a reply quoting a health
  * scheme's two premium amounts and linking to /pay/informal, a page that no
- * longer exists. An operator sending that gave a citizen a stale price and a
+ * longer exists. An operator sending that gave an enrollee a stale price and a
  * dead link. These are generic on purpose — an agency's own wording belongs in
  * its knowledge base, not compiled into the console.
  */
@@ -376,7 +376,7 @@ export default function AgentConsolePage() {
       // assignedUserId + handoff flag" — which this route has always done. The
       // difference was the other way round: only this one calls
       // `notifyHandoffChanged`, so taking a thread over was invisible to every
-      // other console and two officers could each think they owned the citizen.
+      // other console and two officers could each think they owned the enrollee.
       const res = await apiFetch(`${API_URL}/api/conversations/${activeId}/handoff`, {
         method: 'PATCH',
         headers: { ...headers, 'Content-Type': 'application/json' },
@@ -842,7 +842,7 @@ export default function AgentConsolePage() {
                       href="/telephony"
                       className="px-3 py-1.5 rounded-lg text-xs font-bold bg-brand-600 hover:bg-blue-700 text-white transition-colors"
                     >
-                      Call Citizen Back
+                      Call Enrollee Back
                     </a>
                     <a
                       href="/cases"

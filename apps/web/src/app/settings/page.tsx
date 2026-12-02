@@ -23,7 +23,7 @@ const labelCls = "text-xs font-semibold text-slate-600 dark:text-slate-400 mb-1.
  * so the two were indistinguishable on every settings screen. A deployment
  * whose ENCRYPTION_KEY had changed therefore showed a fully configured
  * WhatsApp line and carrier while messages went unanswered — the only
- * visible symptom being a citizen getting no reply.
+ * visible symptom being an enrollee getting no reply.
  *
  * Names the FIELD, because the field is what says which box to retype.
  */
@@ -367,13 +367,13 @@ function GeneralTab({ org, authHeaders, showToast, onSaved }: any) {
   // What the AI opens conversations in until the customer's own language is
   // detected — once they write in a supported language, the AI follows them.
   const [defaultLanguage, setDefaultLanguage] = useState(org?.defaultLanguage || 'en');
-  // When this agency serves citizens. Appointment search offers nothing outside
+  // When this agency serves enrollees. Appointment search offers nothing outside
   // these, so they are the difference between a diary that looks full and one
   // that is. 0 = Sunday … 6 = Saturday.
   const [openingHour, setOpeningHour] = useState<number>(org?.openingHour ?? 8);
   const [closingHour, setClosingHour] = useState<number>(org?.closingHour ?? 18);
   const [serviceDays, setServiceDays] = useState<number[]>(org?.serviceDays ?? [1, 2, 3, 4, 5]);
-  // When the platform may RING or TEXT a citizen. Empty closing hour means
+  // When the platform may RING or TEXT an enrollee. Empty closing hour means
   // "same as serving hours", which is what every agency had before this
   // existed — so leaving it blank changes nothing.
   const [outboundOpeningHour, setOutboundOpeningHour] = useState<number | ''>(org?.outboundOpeningHour ?? '');
@@ -415,7 +415,7 @@ function GeneralTab({ org, authHeaders, showToast, onSaved }: any) {
       });
       // The API rejects hours that cannot produce an appointment and says why.
       // Showing its reason beats a generic failure for a form whose mistakes
-      // are easy to make and invisible until a citizen is told nothing is free.
+      // are easy to make and invisible until an enrollee is told nothing is free.
       if (!res.ok) {
         const body = await res.json().catch(() => null);
         throw new Error(body?.message || 'Failed');
@@ -477,10 +477,10 @@ function GeneralTab({ org, authHeaders, showToast, onSaved }: any) {
             value={privacyNotice}
             onChange={e => setPrivacyNotice(e.target.value)}
             className={inputCls}
-            placeholder="This service is run by the Plateau State Government. We keep what you tell us to answer you and follow up. Reply PRIVACY to learn more."
+            placeholder="This service is run by PLASCHEMA. We keep what you tell us to answer you and follow up. Reply PRIVACY to learn more."
           />
           <p className="text-xs text-slate-500 dark:text-slate-400 mt-1.5">
-            Sent once to each citizen before their first answer on WhatsApp, and recorded with the date and exact wording.
+            Sent once to each enrollee before their first answer on WhatsApp, and recorded with the date and exact wording.
             Have your legal or data-protection officer approve the wording; the platform does not write it for you.
           </p>
         </div>
@@ -538,7 +538,7 @@ function GeneralTab({ org, authHeaders, showToast, onSaved }: any) {
 
       <Section
         title="Serving Hours"
-        description="When this agency can see citizens. Appointment search offers times inside these hours only — nothing outside them is ever proposed."
+        description="When this agency can see enrollees. Appointment search offers times inside these hours only — nothing outside them is ever proposed."
       >
         <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
           <div>
@@ -587,8 +587,8 @@ function GeneralTab({ org, authHeaders, showToast, onSaved }: any) {
       </Section>
 
       <Section
-        title="When we may contact a citizen"
-        description="When the assistant may RING or TEXT someone — a callback it promised, a reminder before an appointment. Separate from serving hours on purpose: an agency answering around the clock still does not want a citizen woken at 03:00."
+        title="When we may contact an enrollee"
+        description="When the assistant may RING or TEXT someone — a callback it promised, a reminder before an appointment. Separate from serving hours on purpose: an agency answering around the clock still does not want an enrollee woken at 03:00."
       >
         <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
           <div>
@@ -622,7 +622,7 @@ function GeneralTab({ org, authHeaders, showToast, onSaved }: any) {
         </div>
         <p className="text-xs text-slate-500 dark:text-slate-400">
           Leave both as <strong>Same as serving hours</strong> and nothing changes. A promise that
-          falls due outside this window is held, not cancelled — the citizen keeps the reference
+          falls due outside this window is held, not cancelled — the enrollee keeps the reference
           they were given, and the queue shows it as waiting.
         </p>
       </Section>
@@ -700,13 +700,13 @@ function WhatsAppTab({ org, authHeaders, showToast }: any) {
   const [searchingAll, setSearchingAll] = useState(false);
   const [primaryError, setPrimaryError] = useState<string | null>(null);
 
-  // Whether a citizen's message can arrive at all. `null` is "not asked",
+  // Whether an enrollee's message can arrive at all. `null` is "not asked",
   // never "fine".
   const [readiness, setReadiness] = useState<any | null>(null);
 
   // What happened to the last few inbound deliveries. Readiness answers "will
   // Meta deliver here"; this answers "and what happened when it did" — six
-  // different faults produce the same silence on a citizen's phone.
+  // different faults produce the same silence on an enrollee's phone.
   const [deliveries, setDeliveries] = useState<any[] | null>(null);
   const [deliveriesError, setDeliveriesError] = useState<string | null>(null);
   const loadDeliveries = async () => {
@@ -968,13 +968,13 @@ function WhatsAppTab({ org, authHeaders, showToast }: any) {
             not work, and every other panel on this page would otherwise
             describe it as configured. */}
         <UnreadableCredentials fields={wa.unreadableCredentials} what="WhatsApp line" />
-        {/* Calling: a citizen phones the agency from inside WhatsApp. The
+        {/* Calling: an enrollee phones the agency from inside WhatsApp. The
             only route to a voice agent on a Nigerian number with no carrier,
-            no international leg and nothing for the citizen to pay but data. */}
+            no international leg and nothing for the enrollee to pay but data. */}
         <div className="p-4 rounded-xl bg-slate-500/[0.06] border border-slate-200 dark:border-slate-500/20">
           <div className="flex items-center gap-2 flex-wrap">
             <p className="text-xs font-semibold flex-1">
-              Calling — let citizens phone this line from inside WhatsApp
+              Calling — let enrollees phone this line from inside WhatsApp
             </p>
             <button
               type="button"
@@ -1036,11 +1036,11 @@ function WhatsAppTab({ org, authHeaders, showToast }: any) {
           )}
         </div>
 
-        {/* Can a citizen's message actually arrive? Asked of Meta, because
+        {/* Can an enrollee's message actually arrive? Asked of Meta, because
             every other signal on this screen describes what WE hold. */}
         <div className="p-4 rounded-xl bg-slate-500/[0.06] border border-slate-200 dark:border-slate-500/20">
           <div className="flex items-center gap-2 flex-wrap">
-            <p className="text-xs font-semibold flex-1">Can a citizen's message reach this agency?</p>
+            <p className="text-xs font-semibold flex-1">Can an enrollee's message reach this agency?</p>
             <button
               type="button"
               onClick={checkReadiness}
@@ -1049,7 +1049,7 @@ function WhatsAppTab({ org, authHeaders, showToast }: any) {
             >
               {loadingReadiness ? 'Asking Meta…' : 'Run check'}
             </button>
-            {/* Meta accepts a citizen's message and delivers it NOWHERE
+            {/* Meta accepts an enrollee's message and delivers it NOWHERE
                 unless the app is subscribed to the account AND to the
                 `messages` field. Both are one button rather than a trip
                 through two Meta screens. */}
@@ -1121,7 +1121,7 @@ function WhatsAppTab({ org, authHeaders, showToast }: any) {
           {/* WHAT HAPPENED WHEN META DID DELIVER.
               Readiness proves Meta will send. It cannot say what became of a
               message once it arrived — and six different faults all end as
-              the same silence on a citizen's phone. */}
+              the same silence on an enrollee's phone. */}
           <div className="mt-3 pt-3 border-t border-slate-200 dark:border-slate-500/20">
             <button
               type="button"
@@ -1681,7 +1681,7 @@ function VoiceTab({ org, authHeaders, showToast, onSaved }: any) {
 
   return (
     <form onSubmit={save} className="space-y-5">
-      <Section title="Voice AI Telephony" description="How citizens' calls reach this agency">
+      <Section title="Voice AI Telephony" description="How enrollees' calls reach this agency">
         <UnreadableCredentials fields={tc.unreadableCredentials} what="voice line" />
         {/* Say so, rather than letting the form imply the agency has one line.
             The other lines keep answering calls and are edited from whichever
@@ -1851,7 +1851,7 @@ function VoiceTab({ org, authHeaders, showToast, onSaved }: any) {
               const ok = window.confirm(
                 `Remove ${tc.phoneNumber || 'this line'} from this agency?\n\n` +
                 'Calls already recorded on it are KEPT — they simply stop pointing at a line ' +
-                'that no longer exists. Citizens can no longer be routed to this number.'
+                'that no longer exists. Enrollees can no longer be routed to this number.'
               );
               if (!ok) return;
               setDeleting(true);
@@ -2314,7 +2314,7 @@ function HostedAgentTab({ showToast }: any) {
               <Link href="/agent-provisioning" className="text-blue-700 dark:text-blue-400 font-semibold hover:underline">
                 Agent Provisioning
               </Link>
-              , not here — importing a number changes who answers your citizens, so it needs its own
+              , not here — importing a number changes who answers your enrollees, so it needs its own
               confirmation rather than a button on a settings screen.
             </p>
           </div>
@@ -2515,7 +2515,7 @@ function ActivityLogTab({ showToast }: any) {
         <p className="text-xs text-slate-500 dark:text-slate-400">
           Only an OWNER or ADMIN can read the activity log. It names which colleague changed
           somebody&rsquo;s role or deactivated an account, which is administrative information
-          rather than something needed to handle citizens.
+          rather than something needed to handle enrollees.
         </p>
       </Section>
     );
@@ -2712,17 +2712,17 @@ function TeamTab({ org, authHeaders, showToast, onSaved }: any) {
   // MDA liaison scope (PRD §15): a liaison sees only cases referred to their MDA.
   const handleMdaScope = async (userId: string, current: string | null, name: string) => {
     const next = window.prompt(
-      `Make ${name} the liaison for one MDA? They will then see only cases referred to it.\n` +
-        'Enter the MDA name exactly as you refer cases to it, or leave empty to remove the scope.',
+      `Make ${name} the liaison for one team? They will then see only cases referred to it.\n` +
+        'Enter the team name exactly as you refer cases to it, or leave empty to remove the scope.',
       current ?? '',
     );
     if (next === null) return;
     try {
       await api.organizations.setMemberMda(userId, next.trim() || null);
-      showToast(next.trim() ? `${name} is now the liaison for ${next.trim()}` : `${name} is no longer scoped to an MDA`);
+      showToast(next.trim() ? `${name} is now the liaison for ${next.trim()}` : `${name} is no longer scoped to a team`);
       fetchTeamAndMatrix();
     } catch (err: any) {
-      showToast(err.message || 'Failed to update the MDA scope', 'error');
+      showToast(err.message || 'Failed to update the team scope', 'error');
     }
   };
 
@@ -2789,7 +2789,7 @@ function TeamTab({ org, authHeaders, showToast, onSaved }: any) {
                       onClick={() => handleMdaScope(m.id, m.mdaName ?? null, m.fullName || m.email)}
                       className="text-xs px-2.5 py-1.5 rounded-lg border border-slate-200 dark:border-slate-700 font-semibold text-slate-700 dark:text-slate-200"
                     >
-                      {m.mdaName ? 'Change MDA' : 'MDA liaison…'}
+                      {m.mdaName ? 'Change team' : 'Team liaison…'}
                     </button>
                   )}
                   {/* Role Selector */}

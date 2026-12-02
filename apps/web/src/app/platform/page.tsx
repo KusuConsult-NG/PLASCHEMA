@@ -5,9 +5,9 @@
  *
  * ── What this page deliberately does NOT show ────────────────────────────────
  *
- * Any citizen's name, phone number, message or transcript. The API does not
+ * Any enrollee's name, phone number, message or transcript. The API does not
  * return them (see the privacy note in platform.service.ts), and this page is
- * built to match: it reports how agencies are PERFORMING, never what citizens
+ * built to match: it reports how agencies are PERFORMING, never what enrollees
  * SAID. Reading an individual record stays inside the agency that holds the
  * relationship.
  *
@@ -56,9 +56,9 @@ type Agency = {
  *
  * Carries three things the comparison table cannot: the configuration an
  * agency is actually running on, which of its staff have ever accepted their
- * invitation, and its own slice of the audit trail. Still no citizen record of
+ * invitation, and its own slice of the audit trail. Still no enrollee record of
  * any kind — the endpoint does not return one, and the question this console
- * answers is how an agency is performing, never what a citizen said to it.
+ * answers is how an agency is performing, never what an enrollee said to it.
  */
 type AgencyDetail = {
   id: string;
@@ -162,7 +162,7 @@ export default function PlatformConsolePage() {
     // A reason is required by the API and recorded against the suspension, so
     // it is collected here rather than sent blank and rejected.
     const reason = window.prompt(
-      `Suspend ${agency.name}?\n\nThis stops the agency answering citizens immediately — every member is signed out on their next action.\n\nState the reason (recorded, and shown to the agency):`
+      `Suspend ${agency.name}?\n\nThis stops the agency answering enrollees immediately — every member is signed out on their next action.\n\nState the reason (recorded, and shown to the agency):`
     );
     if (reason === null) return;
     if (!reason.trim()) {
@@ -215,7 +215,7 @@ export default function PlatformConsolePage() {
         <div>
           <h1 className="text-xl font-bold text-slate-900 dark:text-white">Platform Console</h1>
           <p className="text-xs text-slate-500 dark:text-slate-400 mt-1">
-            Every agency on the platform. Service levels and configuration — not citizen records.
+            Every agency on the platform. Service levels and configuration — not enrollee records.
           </p>
         </div>
         <div className="flex items-center gap-2">
@@ -249,7 +249,7 @@ export default function PlatformConsolePage() {
       {overview && (
         <section className="grid grid-cols-2 lg:grid-cols-4 gap-3">
           <Stat label="Agencies in service" value={`${num(overview.agencies.inService)} / ${num(overview.agencies.total)}`} icon={<Building2 className="w-4 h-4" />} />
-          <Stat label="Citizens on record" value={num(overview.volume.citizens)} icon={<Users className="w-4 h-4" />} />
+          <Stat label="Enrollees on record" value={num(overview.volume.citizens)} icon={<Users className="w-4 h-4" />} />
           <Stat label="Conversations" value={num(overview.volume.conversations)} icon={<MessageCircle className="w-4 h-4" />} />
           <Stat label="Calls handled" value={num(overview.volume.calls)} icon={<PhoneCall className="w-4 h-4" />} />
           <Stat label="Appointments" value={num(overview.volume.appointments)} icon={<Calendar className="w-4 h-4" />} />
@@ -260,7 +260,7 @@ export default function PlatformConsolePage() {
       )}
 
       {/* Readiness is a different question from activity: an agency with no
-          channel connected cannot receive a citizen at all. */}
+          channel connected cannot receive an enrollee at all. */}
       {overview && (overview.agencies.withWhatsAppConnected < overview.agencies.total ||
         overview.agencies.withTelephonyConnected < overview.agencies.total) && (
         <div className="flex items-start gap-3 p-4 rounded-xl border border-amber-200 dark:border-amber-900/50 bg-amber-50 dark:bg-amber-950/30">
@@ -268,7 +268,7 @@ export default function PlatformConsolePage() {
           <p className="text-xs text-amber-800 dark:text-amber-200">
             <strong>{overview.agencies.withWhatsAppConnected}</strong> of {overview.agencies.total} agencies
             have WhatsApp connected and <strong>{overview.agencies.withTelephonyConnected}</strong> have a
-            telephone line. An agency with neither cannot be reached by a citizen, however it is configured.
+            telephone line. An agency with neither cannot be reached by an enrollee, however it is configured.
           </p>
         </div>
       )}
@@ -293,7 +293,7 @@ export default function PlatformConsolePage() {
                 <th className="px-4 py-3 font-bold">Agency</th>
                 <th className="px-3 py-3 font-bold">Status</th>
                 <th className="px-3 py-3 font-bold text-right">Staff</th>
-                <th className="px-3 py-3 font-bold text-right">Citizens</th>
+                <th className="px-3 py-3 font-bold text-right">Enrollees</th>
                 <th className="px-3 py-3 font-bold text-right">Conversations</th>
                 <th className="px-3 py-3 font-bold text-right">Calls</th>
                 <th className="px-3 py-3 font-bold text-right">Open cases</th>
@@ -424,7 +424,7 @@ export default function PlatformConsolePage() {
  * from a row of totals:
  *
  *   - CHANNEL READINESS. An agency with neither WhatsApp nor a phone line
- *     cannot be reached by a citizen at all, however much else is configured.
+ *     cannot be reached by an enrollee at all, however much else is configured.
  *     That is not a low number in a column; it is an agency that is not open.
  *   - WHETHER ANYONE EVER ARRIVED. A staff member with no `emailVerifiedAt`
  *     has never accepted their invitation. An agency onboarded months ago
@@ -434,9 +434,9 @@ export default function PlatformConsolePage() {
  *     suspension provokes, and it should be answerable about one agency
  *     without reading every action taken across the State.
  *
- * Still no citizen record of any kind. Counts and configuration and staff —
+ * Still no enrollee record of any kind. Counts and configuration and staff —
  * the same boundary the rest of this tier holds, because an oversight console
- * that can read any citizen's conversation is a surveillance capability
+ * that can read any enrollee's conversation is a surveillance capability
  * nobody asked for.
  */
 function AgencyDetailPanel({
@@ -571,8 +571,8 @@ function AgencyDetailPanel({
                 </div>
               )}
 
-              {/* ── Can a citizen reach it at all ────────────────────────── */}
-              <Group title="Channels" hint="How a citizen reaches this agency.">
+              {/* ── Can an enrollee reach it at all ────────────────────────── */}
+              <Group title="Channels" hint="How an enrollee reaches this agency.">
                 <div className="flex flex-wrap gap-2">
                   <ChannelPill
                     label="WhatsApp"
@@ -589,7 +589,7 @@ function AgencyDetailPanel({
                   <div className="flex items-start gap-2.5 p-3 rounded-xl border border-amber-200 dark:border-amber-900/50 bg-amber-50 dark:bg-amber-950/30">
                     <AlertTriangle className="w-4 h-4 text-amber-700 dark:text-amber-400 mt-0.5 flex-shrink-0" />
                     <p className="text-[11px] text-amber-800 dark:text-amber-200">
-                      No channel is connected, so no citizen can reach this agency — whatever else
+                      No channel is connected, so no enrollee can reach this agency — whatever else
                       is configured. Its totals below will stay at zero until one is.
                     </p>
                   </div>
@@ -597,9 +597,9 @@ function AgencyDetailPanel({
               </Group>
 
               {/* ── Volume ───────────────────────────────────────────────── */}
-              <Group title="Activity" hint="Counts only. No citizen record is readable from this console.">
+              <Group title="Activity" hint="Counts only. No enrollee record is readable from this console.">
                 <div className="grid grid-cols-2 sm:grid-cols-3 gap-2.5">
-                  <Mini label="Citizens" value={detail.metrics.citizens} icon={<Users className="w-3.5 h-3.5" />} />
+                  <Mini label="Enrollees" value={detail.metrics.citizens} icon={<Users className="w-3.5 h-3.5" />} />
                   <Mini label="Conversations" value={detail.metrics.conversations} icon={<MessageCircle className="w-3.5 h-3.5" />} />
                   <Mini label="Calls" value={detail.metrics.calls} icon={<PhoneCall className="w-3.5 h-3.5" />} />
                   <Mini label="Appointments" value={detail.metrics.appointments} icon={<Calendar className="w-3.5 h-3.5" />} />
@@ -612,7 +612,7 @@ function AgencyDetailPanel({
               {/* ── Staff ────────────────────────────────────────────────── */}
               <Group
                 title={`Staff (${detail.staff.length})`}
-                hint="Agency employees, not citizens. Active accounts only."
+                hint="Agency employees, not enrollees. Active accounts only."
               >
                 {detail.staff.length === 0 ? (
                   <p className="text-[11px] text-slate-500 dark:text-slate-400">
@@ -856,7 +856,7 @@ function CreateAgencyDialog({ onClose, onCreated }: { onClose: () => void; onCre
           </p>
         )}
 
-        <Field label="Agency name" value={name} onChange={setName} placeholder="Ministry of Works and Transport" required />
+        <Field label="Agency name" value={name} onChange={setName} placeholder="PLASCHEMA" required />
         <div>
           <label className="block text-[10px] uppercase tracking-wider font-bold text-slate-500 dark:text-slate-400 mb-1.5">Category</label>
           <select
@@ -868,7 +868,7 @@ function CreateAgencyDialog({ onClose, onCreated }: { onClose: () => void; onCre
           </select>
         </div>
         <Field label="Owner full name" value={ownerFullName} onChange={setOwnerFullName} placeholder="Permanent Secretary" required />
-        <Field label="Owner email" value={ownerEmail} onChange={setOwnerEmail} placeholder="ps@works.plateaustate.gov.ng" type="email" required />
+        <Field label="Owner email" value={ownerEmail} onChange={setOwnerEmail} placeholder="admin@plaschema.pl.gov.ng" type="email" required />
         <Field label="Public phone (optional)" value={phone} onChange={setPhone} placeholder="+2348031234567" />
 
         <div className="flex items-center justify-end gap-2 pt-2">

@@ -1,7 +1,7 @@
 'use client';
 
 /**
- * Cases — citizens' complaints and reports, worked to an outcome (PRD §10, §14, §15).
+ * Cases — enrollees' complaints and reports, worked to an outcome (PRD §10, §14, §15).
  *
  * Built around three facts the screen must never blur:
  *  - a referral to an MDA is not a resolution (the API refuses to resolve
@@ -100,8 +100,8 @@ export default function CasesPage() {
         <div>
           <h1 className="text-xl font-bold text-slate-900 dark:text-white">Cases</h1>
           <p className="text-xs text-slate-500 dark:text-slate-400 mt-1 max-w-2xl">
-            Reports from citizens: damaged roads, water, waste, misconduct, delays. A case stays open until its outcome is
-            recorded. Referring it to an MDA does not resolve it.
+            Complaints from enrollees: illegal charges at a facility, drugs out of stock, refused or poor care, delays. A case stays open until its outcome is
+            recorded. Referring it to a team does not resolve it.
             {isLiaison && <> You are signed in as the liaison for <strong>{me.mdaName}</strong> and see only cases referred to it.</>}
           </p>
         </div>
@@ -113,7 +113,7 @@ export default function CasesPage() {
           {[
             ['Open', STAGES.filter((s) => s !== 'RESOLVED' && s !== 'CLOSED').reduce((n, s) => n + (summary.byStage[s] ?? 0), 0)],
             ['Overdue', summary.overdue],
-            ['Awaiting MDA response', summary.referralsAwaitingResponse],
+            ['Awaiting team response', summary.referralsAwaitingResponse],
             ['Resolved', (summary.byStage.RESOLVED ?? 0) + (summary.byStage.CLOSED ?? 0)],
           ].map(([k, v]) => (
             <div key={k as string} className={`${card} p-4`}>
@@ -224,22 +224,22 @@ function CaseDetail({ c, members, busy, isLiaison, liaisonMda, act }: {
           <dt className="text-slate-500">Reporter</dt>
           <dd className="text-slate-900 dark:text-slate-100">
             {c.isAnonymous && !c.contactId ? (
-              <span className="inline-flex items-center gap-1"><EyeOff className="w-3 h-3" /> Withheld: the citizen asked not to be named</span>
+              <span className="inline-flex items-center gap-1"><EyeOff className="w-3 h-3" /> Withheld: the enrollee asked not to be named</span>
             ) : (
               <>{c.contact?.addressAs ? `${c.contact.addressAs} · ` : ''}{c.contact?.fullName} {c.contact?.phoneNumber ? `· ${c.contact.phoneNumber}` : ''}</>
             )}
           </dd>
           <dt className="text-slate-500">Category</dt><dd>{label(c.category ?? 'unclassified')}</dd>
           <dt className="text-slate-500">Where</dt><dd>{[c.community, c.ward, c.lga].filter(Boolean).join(', ') || 'Not given yet'}</dd>
-          <dt className="text-slate-500">Responsible MDA</dt><dd>{c.responsibleMda ?? 'Not set'}</dd>
+          <dt className="text-slate-500">Responsible team</dt><dd>{c.responsibleMda ?? 'Not set'}</dd>
           <dt className="text-slate-500">Assigned to</dt><dd>{c.assignedUser?.fullName ?? 'Nobody'}</dd>
           <dt className="text-slate-500">Deadline</dt>
           <dd className={c.overdue ? 'text-rose-700 dark:text-rose-400 font-semibold' : ''}>{c.dueAt ? new Date(c.dueAt).toLocaleDateString() : 'None'}{c.overdue ? ' (overdue)' : ''}</dd>
           {c.resolutionOutcome && (<><dt className="text-slate-500">Outcome</dt><dd>{c.resolutionOutcome}</dd></>)}
-          {c.citizenNotifiedAt && (<><dt className="text-slate-500">Citizen told</dt><dd>{new Date(c.citizenNotifiedAt).toLocaleString()}</dd></>)}
+          {c.citizenNotifiedAt && (<><dt className="text-slate-500">Enrollee told</dt><dd>{new Date(c.citizenNotifiedAt).toLocaleString()}</dd></>)}
         </dl>
         <div className="mt-4">
-          <p className="text-[11px] font-semibold text-slate-500 uppercase tracking-wide">In the citizen&apos;s words</p>
+          <p className="text-[11px] font-semibold text-slate-500 uppercase tracking-wide">In the enrollee&apos;s words</p>
           <p className="text-sm text-slate-800 dark:text-slate-200 mt-1 whitespace-pre-wrap">{c.description}</p>
         </div>
       </article>
@@ -296,15 +296,15 @@ function CaseDetail({ c, members, busy, isLiaison, liaisonMda, act }: {
               ...(refer.dueAt ? { dueAt: refer.dueAt } : {}),
             }).then(() => setRefer({ mdaName: '', liaisonName: '', liaisonContact: '', note: '', dueAt: '' })));
           }}>
-            <p className="text-[11px] font-semibold text-slate-500 uppercase tracking-wide">Refer to an MDA</p>
+            <p className="text-[11px] font-semibold text-slate-500 uppercase tracking-wide">Refer to a team</p>
             <div className="grid gap-2 sm:grid-cols-2">
-              <input className={input} required value={refer.mdaName} onChange={(e) => setRefer({ ...refer, mdaName: e.target.value })} placeholder="MDA name" aria-label="MDA name" />
+              <input className={input} required value={refer.mdaName} onChange={(e) => setRefer({ ...refer, mdaName: e.target.value })} placeholder="Team (e.g. Quality Assurance, Enrolment)" aria-label="Team name" />
               <input type="date" className={input} value={refer.dueAt} onChange={(e) => setRefer({ ...refer, dueAt: e.target.value })} aria-label="Response due" />
               <input className={input} value={refer.liaisonName} onChange={(e) => setRefer({ ...refer, liaisonName: e.target.value })} placeholder="Liaison officer (optional)" aria-label="Liaison officer" />
               <input className={input} value={refer.liaisonContact} onChange={(e) => setRefer({ ...refer, liaisonContact: e.target.value })} placeholder="Liaison contact (optional)" aria-label="Liaison contact" />
             </div>
-            <input className={input} value={refer.note} onChange={(e) => setRefer({ ...refer, note: e.target.value })} placeholder="What you are asking the MDA to do" aria-label="Referral note" />
-            {c.isAnonymous && <p className="text-[11px] text-slate-500 flex items-center gap-1"><ShieldCheck className="w-3 h-3" /> The reporter&apos;s identity is not shared with the MDA.</p>}
+            <input className={input} value={refer.note} onChange={(e) => setRefer({ ...refer, note: e.target.value })} placeholder="What you are asking the team to do" aria-label="Referral note" />
+            {c.isAnonymous && <p className="text-[11px] text-slate-500 flex items-center gap-1"><ShieldCheck className="w-3 h-3" /> The reporter&apos;s identity is not shared with the team.</p>}
             <button type="submit" className={btn} disabled={busy}><Send className="w-3.5 h-3.5" /> Refer</button>
           </form>
 
@@ -313,7 +313,7 @@ function CaseDetail({ c, members, busy, isLiaison, liaisonMda, act }: {
               e.preventDefault();
               act(() => api.cases.citizenNotified(c.id, { channel: notified.channel, ...(notified.note ? { note: notified.note } : {}) }));
             }}>
-              <p className="text-[11px] font-semibold text-slate-500 uppercase tracking-wide">Record that the citizen was told the outcome</p>
+              <p className="text-[11px] font-semibold text-slate-500 uppercase tracking-wide">Record that the enrollee was told the outcome</p>
               <div className="flex flex-wrap gap-2">
                 <select className={`${input} sm:w-40`} value={notified.channel} onChange={(e) => setNotified({ ...notified, channel: e.target.value })} aria-label="How they were told">
                   <option value="phone">Phone call</option><option value="WhatsApp">WhatsApp</option><option value="in person">In person</option><option value="letter">Letter</option>
@@ -327,7 +327,7 @@ function CaseDetail({ c, members, busy, isLiaison, liaisonMda, act }: {
       )}
 
       <article className={`${card} p-5`}>
-        <h3 className="text-sm font-bold text-slate-900 dark:text-white">MDA referrals</h3>
+        <h3 className="text-sm font-bold text-slate-900 dark:text-white">Team referrals</h3>
         {(c.referrals ?? []).length === 0 ? (
           <p className="text-xs text-slate-500 mt-2">Not referred.</p>
         ) : (
@@ -342,7 +342,7 @@ function CaseDetail({ c, members, busy, isLiaison, liaisonMda, act }: {
                     {r.status === 'SENT' && (
                       <button className={btn} disabled={busy} onClick={() => act(() => api.cases.respondToReferral(r.id, { status: 'ACKNOWLEDGED' }))}>Acknowledge</button>
                     )}
-                    <input className={`${input} flex-1 min-w-[12rem]`} value={reply[r.id] ?? ''} onChange={(e) => setReply({ ...reply, [r.id]: e.target.value })} placeholder="What the MDA did, or why it declined" aria-label={`Response from ${r.mdaName}`} />
+                    <input className={`${input} flex-1 min-w-[12rem]`} value={reply[r.id] ?? ''} onChange={(e) => setReply({ ...reply, [r.id]: e.target.value })} placeholder="What the team did, or why it declined" aria-label={`Response from ${r.mdaName}`} />
                     <button className={btn} disabled={busy || !reply[r.id]} onClick={() => act(() => api.cases.respondToReferral(r.id, { status: 'RESPONDED', response: reply[r.id] }))}>Respond</button>
                     <button className={btn} disabled={busy || !reply[r.id]} onClick={() => act(() => api.cases.respondToReferral(r.id, { status: 'DECLINED', response: reply[r.id] }))}>Decline</button>
                   </div>

@@ -29,7 +29,7 @@ const labelCls = "text-xs font-semibold text-slate-600 dark:text-slate-400 mb-1.
  * The preview below renders the tenant's chosen colour faithfully, including
  * when that colour is unreadable — a preview that quietly corrected it would
  * be showing them something they are not about to get. But rendering it and
- * saying nothing leaves them to discover it from a citizen. So the preview
+ * saying nothing leaves them to discover it from an enrollee. So the preview
  * stays honest and this says what the measurement is.
  */
 function contrastWithWhite(hex: string): number | null {
@@ -55,7 +55,7 @@ function ContrastNote({ color, label }: { color: string; label: string }) {
     <p className="mt-1.5 text-[11px] text-amber-700 dark:text-amber-400 leading-snug">
       {onlyLarge
         ? `White text on this ${label.toLowerCase()} measures ${ratio.toFixed(2)}:1 — readable at large sizes, but under the 4.5:1 that body text needs.`
-        : `White text on this ${label.toLowerCase()} measures ${ratio.toFixed(2)}:1, under the 4.5:1 WCAG AA asks for. Citizens on a bright screen may not be able to read it.`}
+        : `White text on this ${label.toLowerCase()} measures ${ratio.toFixed(2)}:1, under the 4.5:1 WCAG AA asks for. Enrollees on a bright screen may not be able to read it.`}
     </p>
   );
 }

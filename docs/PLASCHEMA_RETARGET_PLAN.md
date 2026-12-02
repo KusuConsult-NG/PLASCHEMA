@@ -84,9 +84,23 @@ and by PLASCHEMA staff before going live (premiums, covered services, office hou
 
 ### 3. Dashboard (`apps/web`)
 
-Pages such as `budget`, `cases`, `analytics`, `knowledge`, `login`, `register` and the home page
-use State-government wording or features (the State budget, MDA routing). Rebrand to PLASCHEMA and
-remove the State-only pages.
+Done in the clean-up:
+
+- The sign-in, register and home pages, the page title and the sidebar name the PLASCHEMA Helpline
+  and the agency (`apps/web/src/lib/brand.ts`), not the State Government.
+- The Budget & Projects page, its menu entry and its API calls are removed.
+- "Citizen" reads "enrollee" across the dashboard, and case referrals, liaisons and knowledge owners
+  say "team" in place of "MDA". The data fields underneath (`mdaName`, `responsibleMda`,
+  `citizenNotifiedAt`, the `citizens` metric) are unchanged.
+
+Still to do:
+
+- The budget back end (`apps/api/src/budget`, `packages/database/src/budget.ts`,
+  `packages/orchestrator/src/budget-answers.ts` and its Prisma tables) still exists. It answers only
+  from budget documents an agency has loaded, and PLASCHEMA has none, so callers cannot reach it. Taking
+  it out needs a schema migration.
+- Referral teams are free text. PLASCHEMA's real teams (quality assurance, enrolment, claims) should
+  be confirmed and offered as a list.
 
 ### 4. Deployment
 

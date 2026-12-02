@@ -106,7 +106,7 @@ export default function BroadcastsPage() {
         setContacts(Array.isArray(cData) ? cData : cData?.data || []);
         // The TOTAL, not the page. `contacts` is one page of fifty, and the
         // "send to everyone" label was drawn from its length — so an agency
-        // with thousands of citizens read "Send to all 50" and believed it.
+        // with thousands of enrollees read "Send to all 50" and believed it.
         setContactTotal(
           Array.isArray(cData) ? cData.length : typeof cData?.total === 'number' ? cData.total : null
         );
@@ -260,7 +260,7 @@ export default function BroadcastsPage() {
             <Send className="w-6 h-6 text-brand-700 dark:text-brand-300" /> WhatsApp Broadcasts
           </h1>
           <p className="text-sm text-slate-600 dark:text-slate-400 mt-1">
-            Send service updates, deadline reminders, and office announcements to the citizens on your agency's list.
+            Send service updates, deadline reminders, and office announcements to the enrollees on your agency's list.
           </p>
         </div>
         <div className="flex gap-2">
@@ -608,8 +608,8 @@ export default function BroadcastsPage() {
                   />
                   <span>
                     {contactTotal === null
-                      ? 'Send to every citizen on this agency\u2019s record'
-                      : `Send to all ${contactTotal} citizens on this agency\u2019s record`}
+                      ? 'Send to every enrollee on this agency\u2019s record'
+                      : `Send to all ${contactTotal} enrollees on this agency\u2019s record`}
                   </span>
                 </label>
 

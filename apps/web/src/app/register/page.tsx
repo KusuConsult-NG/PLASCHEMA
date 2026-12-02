@@ -5,6 +5,7 @@ import { useRouter } from 'next/navigation';
 import Link from 'next/link';
 
 import { API_URL } from '@/lib/api';
+import { AGENCY_FULL_NAME, HELPLINE_NAME } from '@/lib/brand';
 
 /**
  * Must match the IndustryType enum in packages/shared-types (and the Prisma enum).
@@ -118,22 +119,22 @@ export default function RegisterPage() {
           </div>
           <div>
             <h1 className="font-bold text-2xl text-white">
-              Customer Care Platform
+              {HELPLINE_NAME}
             </h1>
             <p className="text-xs font-semibold text-brand-400">
-              Plateau State Government
+              {AGENCY_FULL_NAME}
             </p>
           </div>
         </div>
         
         <div className="relative z-10">
           <h2 className="text-4xl font-bold text-white mb-6 leading-tight">
-            Plateau State <br/><span className="text-brand-400">Customer Care Platform</span>
+            PLASCHEMA <br/><span className="text-brand-400">Helpline Dashboard</span>
           </h2>
           <ul className="space-y-4 text-slate-300 text-base">
             <li className="flex items-center gap-3">
               <span className="w-6 h-6 rounded-full bg-brand-500/20 text-brand-400 flex items-center justify-center text-sm font-bold">✓</span>
-              Every ministry, department and agency, each with its own records
+              Enrollee enquiries, complaints and callbacks in one place
             </li>
             <li className="flex items-center gap-3">
               <span className="w-6 h-6 rounded-full bg-brand-500/20 text-brand-400 flex items-center justify-center text-sm font-bold">✓</span>
@@ -147,7 +148,7 @@ export default function RegisterPage() {
         </div>
         
         <div className="relative z-10 text-sm text-slate-400">
-          © 2026 Plateau State Government. All rights reserved.
+          © 2026 {AGENCY_FULL_NAME}. All rights reserved.
         </div>
       </div>
       

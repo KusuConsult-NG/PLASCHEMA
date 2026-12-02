@@ -4,7 +4,7 @@
  * What this agency offers, and where.
  *
  * These rows are not configuration in the ordinary sense — they are what the
- * AI reads out to a citizen and the places it tells them to go. So the page
+ * AI reads out to an enrollee and the places it tells them to go. So the page
  * says, at every turn, what the consequence of a change is: a service switched
  * off stops being offered, an LGA with no location means the AI will not ask
  * which office, and an agency with no services at all cannot register anyone.
@@ -96,7 +96,7 @@ export default function ServiceCataloguePage() {
         <div>
           <h1 className="text-xl font-bold text-slate-900 dark:text-white">Services &amp; Locations</h1>
           <p className="text-xs text-slate-500 dark:text-slate-400 mt-1">
-            What the assistant offers citizens, and where it tells them to go.
+            What the assistant offers enrollees, and where it tells them to go.
           </p>
         </div>
         <div className="flex items-center gap-2">
@@ -132,7 +132,7 @@ export default function ServiceCataloguePage() {
           <AlertTriangle className="w-4 h-4 text-amber-700 dark:text-amber-400 mt-0.5 flex-shrink-0" />
           <p className="text-xs text-amber-800 dark:text-amber-200">
             <strong>No active services.</strong> The assistant cannot register anyone — it will pass
-            a citizen who asks to register to a colleague instead. Add a service to turn it on.
+            an enrollee who asks to register to a colleague instead. Add a service to turn it on.
           </p>
         </div>
       )}
@@ -141,7 +141,7 @@ export default function ServiceCataloguePage() {
         <div className="flex items-start gap-3 p-4 rounded-xl border border-slate-200 dark:border-slate-800 bg-slate-50 dark:bg-slate-900/40">
           <Info className="w-4 h-4 text-slate-500 dark:text-slate-400 mt-0.5 flex-shrink-0" />
           <p className="text-xs text-slate-600 dark:text-slate-400">
-            You have locations in <strong>{lgasCovered}</strong> of {lgas.length} LGAs. A citizen in
+            You have locations in <strong>{lgasCovered}</strong> of {lgas.length} LGAs. An enrollee in
             one of the others can still register — the assistant simply will not ask which office,
             and a colleague assigns one afterwards.
           </p>
@@ -163,7 +163,7 @@ export default function ServiceCataloguePage() {
         <section className="rounded-2xl border border-slate-200 dark:border-slate-800 divide-y divide-slate-100 dark:divide-slate-800">
           {services.length === 0 && (
             <p className="px-4 py-10 text-center text-xs text-slate-500 dark:text-slate-400">
-              Nothing yet. A service is what a citizen registers for.
+              Nothing yet. A service is what an enrollee registers for.
             </p>
           )}
           {services.map((s) => (
@@ -182,7 +182,7 @@ export default function ServiceCataloguePage() {
                 <p className="text-[11px] text-slate-500 dark:text-slate-400 mt-1">
                   {s.matchPhrases.length > 0
                     ? `Recognised from: ${s.matchPhrases.join(', ')}`
-                    : 'No phrases — citizens can still pick it by number.'}
+                    : 'No phrases — enrollees can still pick it by number.'}
                 </p>
               </div>
               <div className="flex items-center gap-2">
@@ -196,7 +196,7 @@ export default function ServiceCataloguePage() {
                 <DeleteButton
                   busy={busy === s.id}
                   label={s.name}
-                  warning="Citizens already registered for it keep their records — the name is stored on them, not a link to this row."
+                  warning="Enrollees already registered for it keep their records — the name is stored on them, not a link to this row."
                   onConfirm={() => run(s.id, () => api.catalogue.deleteService(s.id))}
                 />
               </div>
@@ -209,7 +209,7 @@ export default function ServiceCataloguePage() {
         <section className="rounded-2xl border border-slate-200 dark:border-slate-800 divide-y divide-slate-100 dark:divide-slate-800">
           {locations.length === 0 && (
             <p className="px-4 py-10 text-center text-xs text-slate-500 dark:text-slate-400">
-              Nothing yet. A location is somewhere a citizen is told to go.
+              Nothing yet. A location is somewhere an enrollee is told to go.
             </p>
           )}
           {locations.map((l) => (
@@ -236,7 +236,7 @@ export default function ServiceCataloguePage() {
                 <DeleteButton
                   busy={busy === l.id}
                   label={`${l.name} (${l.lga})`}
-                  warning="Citizens already assigned here keep their records."
+                  warning="Enrollees already assigned here keep their records."
                   onConfirm={() => run(l.id, () => api.catalogue.deleteLocation(l.id))}
                 />
               </div>
@@ -279,7 +279,7 @@ function TabButton({ active, onClick, children }: { active: boolean; onClick: ()
   );
 }
 
-/** Two-step, because removing a service changes what citizens are offered. */
+/** Two-step, because removing a service changes what enrollees are offered. */
 function DeleteButton({
   busy, label, warning, onConfirm,
 }: { busy: boolean; label: string; warning: string; onConfirm: () => void }) {
@@ -387,7 +387,7 @@ function AddServiceDialog({ onClose, onDone }: { onClose: () => void; onDone: ()
   return (
     <Dialog
       title="Add a service"
-      intro="What a citizen can register for. The name is written on their record and read at a desk, so use the words the agency actually uses."
+      intro="What an enrollee can register for. The name is written on their record and read at a desk, so use the words the agency actually uses."
       onClose={onClose} onSubmit={submit} saving={saving} error={err}
     >
       <div>
@@ -402,13 +402,13 @@ function AddServiceDialog({ onClose, onDone }: { onClose: () => void; onDone: ()
         <label className={labelCls} htmlFor="svc-phrases">Words that pick it, comma separated</label>
         <input id="svc-phrases" className={fieldCls} value={phrases} onChange={(e) => setPhrases(e.target.value)} placeholder="vehicle, licence, renew my car" />
         <p className="text-[11px] text-slate-500 dark:text-slate-400 mt-1.5">
-          What a citizen might say. Leave blank and they can still choose it by number from the list.
+          What an enrollee might say. Leave blank and they can still choose it by number from the list.
         </p>
       </div>
       <label className="flex items-start gap-2.5 cursor-pointer">
         <input type="checkbox" checked={isNoCost} onChange={(e) => setIsNoCost(e.target.checked)} className="mt-0.5" />
         <span className="text-xs text-slate-700 dark:text-slate-300">
-          <strong>Free to the citizen.</strong> Tick only if they pay nothing — this decides whether
+          <strong>Free to the enrollee.</strong> Tick only if they pay nothing — this decides whether
           the assistant asks for payment, and it is taken from here, not from the name.
         </span>
       </label>
@@ -452,7 +452,7 @@ function AddLocationDialog({ lgas, onClose, onDone }: { lgas: string[]; onClose:
   return (
     <Dialog
       title="Add a location"
-      intro="Somewhere a citizen is told to go. The assistant offers only the locations in the LGA they say they live in."
+      intro="Somewhere an enrollee is told to go. The assistant offers only the locations in the LGA they say they live in."
       onClose={onClose} onSubmit={submit} saving={saving} error={err}
     >
       <div>
@@ -461,7 +461,7 @@ function AddLocationDialog({ lgas, onClose, onDone }: { lgas: string[]; onClose:
       </div>
       <div>
         {/* Chosen from the State's own list, never typed. A misspelled LGA
-            stores an office the assistant can never match a citizen to. */}
+            stores an office the assistant can never match an enrollee to. */}
         <label className={labelCls} htmlFor="loc-lga">Local Government Area</label>
         <select id="loc-lga" className={fieldCls} value={lga} onChange={(e) => setLga(e.target.value)} required>
           {lgas.map((l) => <option key={l} value={l}>{l}</option>)}

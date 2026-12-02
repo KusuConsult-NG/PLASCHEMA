@@ -45,7 +45,7 @@ const DESK: Role[] = ['OWNER', 'ADMIN', 'AGENT'];
 export const SCREENS: Record<string, { view: Role[]; write: Role[]; label: string }> = {
   '/':                    { view: ALL,    write: ALL,    label: 'Dashboard' },
   '/analytics':           { view: ALL,    write: ALL,    label: 'Analytics' },
-  '/crm':                 { view: ALL,    write: ADMINS, label: 'Citizens & Contacts' },
+  '/crm':                 { view: ALL,    write: ADMINS, label: 'Enrollees & Contacts' },
   '/agent-console':       { view: ALL,    write: DESK,   label: 'Agent Console' },
   '/conversations':       { view: ALL,    write: DESK,   label: 'Live Conversations' },
   '/knowledge':           { view: ALL,    write: ADMINS, label: 'Knowledge & FAQs' },
@@ -56,7 +56,6 @@ export const SCREENS: Record<string, { view: Role[]; write: Role[]; label: strin
   '/callbacks':           { view: ALL,    write: DESK,   label: 'Callback Queue' },
   '/agent-provisioning':  { view: ADMINS, write: ADMINS, label: 'Agent Provisioning' },
   '/services':            { view: ALL,    write: ADMINS, label: 'Services & Locations' },
-  '/budget':              { view: ALL,    write: ADMINS, label: 'Budget & Projects' },
   '/cases':               { view: ALL,    write: DESK,   label: 'Cases' },
   '/white-label':         { view: ADMINS, write: ADMINS, label: 'Branding & White Label' },
   '/settings':            { view: ALL,    write: ADMINS, label: 'System Settings' },

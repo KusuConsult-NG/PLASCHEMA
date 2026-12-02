@@ -8,13 +8,14 @@ import {
   ArrowUpRight, AlertTriangle
 } from 'lucide-react';
 import Link from 'next/link';
+import { HELPLINE_NAME } from '@/lib/brand';
 
 /**
  * `null` means NOT KNOWN, and it is not interchangeable with 0.
  *
  * Every figure here used to be a plain number that defaulted to 0, and every
  * request behind it ends in `.catch(() => null)` with an 8s abort. So an API
- * that was down, a bad token, or a slow cold start rendered "0 citizens, 0
+ * that was down, a bad token, or a slow cold start rendered "0 enrollees, 0
  * calls, 0 open tickets" to an officer as the state of their agency — the
  * same class of fabrication as the scheduling screen's empty state on a
  * failed load. Unknown figures render as "—" and the page says why.
@@ -407,7 +408,7 @@ export default function DashboardPage() {
             {firstName ? `Welcome back, ${firstName}` : 'Welcome back'} 👋
           </h1>
           <p className="text-sm text-slate-600 dark:text-slate-400 mt-1">
-            {orgName ? `${orgName} \u2014 ` : ''}Plateau State Government &bull; {today}
+            {orgName ? `${orgName} \u2014 ` : ''}{HELPLINE_NAME} &bull; {today}
           </p>
         </div>
         <div className="flex items-center gap-3">
@@ -436,10 +437,10 @@ export default function DashboardPage() {
       {/* KPI Cards */}
       <div className="grid grid-cols-2 lg:grid-cols-4 gap-4">
         <KpiCard
-          title="Total Citizens"
+          title="Total Enrollees"
           href="/crm"
           value={num(stats.contacts)}
-          subtitle="Citizens who have contacted the agency"
+          subtitle="Enrollees who have contacted the agency"
           icon={<Users className="w-5 h-5 text-brand-700 dark:text-brand-300" />}
           badge={`${timeRange} active`}
           badgeColor="bg-emerald-50 dark:bg-emerald-500/10 text-emerald-700 dark:text-emerald-400 border-emerald-200 dark:border-emerald-500/20"
@@ -464,14 +465,14 @@ export default function DashboardPage() {
         />
         {/* This slot held "Open Pipeline" — the naira value of sales deals —
             and a "conversion rate", both inherited from the commercial CRM
-            this platform was built from. A citizen information centre has no
+            this platform was built from. An enrollee information centre has no
             deals to close; the slot shows the WhatsApp conversations it does
             have. */}
         <KpiCard
           title="Conversations"
           href="/conversations"
           value={num(stats.conversations)}
-          subtitle="Voice & WhatsApp threads with citizens"
+          subtitle="Voice & WhatsApp threads with enrollees"
           icon={<MessageSquareText className="w-5 h-5 text-amber-700 dark:text-amber-400" />}
           badge={`${timeRange} threads`}
           badgeColor="bg-amber-50 dark:bg-amber-500/10 text-amber-700 dark:text-amber-400 border-amber-200 dark:border-amber-500/20"
@@ -747,10 +748,10 @@ export default function DashboardPage() {
           <div className="space-y-2">
             {[
               { label: 'Agent Console', href: '/agent-console', desc: 'Real-time conversation management', color: 'text-brand-700 dark:text-brand-300' },
-              { label: 'Citizen Register', href: '/crm', desc: 'Manage beneficiaries & contacts', color: 'text-brand-700 dark:text-brand-300' },
+              { label: 'Enrollee Register', href: '/crm', desc: 'Manage beneficiaries & contacts', color: 'text-brand-700 dark:text-brand-300' },
               { label: 'Knowledge Base', href: '/knowledge', desc: 'Published answers & documents', color: 'text-brand-700 dark:text-brand-300' },
               { label: 'Telephone Service', href: '/telephony', desc: 'Carrier setup & test call', color: 'text-amber-700 dark:text-amber-400' },
-              { label: 'Appointments', href: '/scheduling', desc: 'Citizen appointments', color: 'text-brand-700 dark:text-brand-300' },
+              { label: 'Appointments', href: '/scheduling', desc: 'Enrollee appointments', color: 'text-brand-700 dark:text-brand-300' },
               { label: 'System Settings', href: '/settings', desc: 'Agency credentials & prompt', color: 'text-slate-600 dark:text-slate-400' },
             ].map(s => (
               <Link

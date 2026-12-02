@@ -603,7 +603,7 @@ export default function WorkflowsPage() {
             <GitFork className="w-6 h-6 text-brand-700 dark:text-brand-300" /> Automation Workflows
           </h1>
           <p className="text-sm text-slate-600 dark:text-slate-400 mt-1">
-            Automate citizen alerts, case escalation triggers, confirmations, and webhook dispatches.
+            Automate enrollee alerts, case escalation triggers, confirmations, and webhook dispatches.
           </p>
         </div>
         <button

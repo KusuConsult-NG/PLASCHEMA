@@ -28,8 +28,8 @@ import {
  *
  * THE ACTION BUTTONS DID NOTHING. "Cancel Booking", "Reschedule Slot",
  * "Cancel Reservation" and "Mark Completed" each showed a toast — *"Booking for
- * Jane Citizen cancelled."* — closed the panel, and made no request at all. The
- * citizen's appointment was untouched and the officer was told it was cancelled.
+ * Jane Enrollee cancelled."* — closed the panel, and made no request at all. The
+ * enrollee's appointment was untouched and the officer was told it was cancelled.
  * Seven endpoints existed for exactly these actions and none was ever called.
  * That is the first invariant of this repository: never fabricate success shown
  * to a human.
@@ -42,7 +42,7 @@ import {
  * CREATING ONE RETURNED 500. The form posted `{contactName, service, staff}`
  * where the endpoint requires `{contactId, serviceName, staffName}`. A booking
  * belongs to a CONTACT — the endpoint checks that contact belongs to this
- * agency, so another tenant's citizen cannot be booked by id — which is why
+ * agency, so another tenant's enrollee cannot be booked by id — which is why
  * there is now a contact picker and not a free-text name box. `if (res.ok)`
  * with no else meant the failure was silent: no toast, no error, nothing.
  *
@@ -59,7 +59,7 @@ type ScheduleStatus = 'CONFIRMED' | 'RESCHEDULED' | 'CANCELLED' | 'COMPLETED' | 
 
 interface Booking {
   id: string;
-  /** The five digits the citizen was given; null on bookings made before references were stored. */
+  /** The five digits the enrollee was given; null on bookings made before references were stored. */
   reference?: string | null;
   contactId: string;
   contact?: Contact | null;
@@ -144,7 +144,7 @@ export default function SchedulingPage() {
   const [rescheduleFor, setRescheduleFor] = useState<{ kind: 'booking' | 'reservation'; id: string; name: string } | null>(null);
   const [newTime, setNewTime] = useState('');
 
-  // Cancelling and refunding both take a reason, because the citizen will ask.
+  // Cancelling and refunding both take a reason, because the enrollee will ask.
   const [reasonFor, setReasonFor] = useState<{ kind: 'booking' | 'reservation'; id: string; name: string; action: 'cancel' | 'refund' } | null>(null);
   const [reason, setReason] = useState('');
 
@@ -246,7 +246,7 @@ export default function SchedulingPage() {
     }
   };
 
-  const fetchContacts = () => loadList<Contact>('the citizen list', `${API_URL}/api/crm/contacts?limit=200`, setContacts);
+  const fetchContacts = () => loadList<Contact>('the enrollee list', `${API_URL}/api/crm/contacts?limit=200`, setContacts);
 
   useEffect(() => {
     const loadAllData = async () => {
@@ -343,7 +343,7 @@ export default function SchedulingPage() {
     }
   };
 
-  /** Cancel, for real. The reason is stored on the record the citizen will ask about. */
+  /** Cancel, for real. The reason is stored on the record the enrollee will ask about. */
   const doCancel = async () => {
     if (!reasonFor) return;
     const { kind, id, name } = reasonFor;
@@ -464,7 +464,7 @@ export default function SchedulingPage() {
           <h1 className="text-2xl font-bold text-slate-900 dark:text-white flex items-center gap-2">
             <CalendarIcon className="w-6 h-6 text-brand-700 dark:text-brand-300" /> Appointments &amp; Reservations
           </h1>
-          <p className="text-slate-600 dark:text-slate-400 text-sm mt-1">Schedule citizen appointments and reservations, and inspect the AI booking audit trail.</p>
+          <p className="text-slate-600 dark:text-slate-400 text-sm mt-1">Schedule enrollee appointments and reservations, and inspect the AI booking audit trail.</p>
         </div>
         {activeTab !== 'refunds' && (
           <button
@@ -642,7 +642,7 @@ export default function SchedulingPage() {
                 <tr>
                   <th className="px-6 py-4 font-medium">Ticket</th>
                   <th className="px-6 py-4 font-medium">Subject</th>
-                  <th className="px-6 py-4 font-medium">Citizen</th>
+                  <th className="px-6 py-4 font-medium">Enrollee</th>
                   <th className="px-6 py-4 font-medium">Raised</th>
                   <th className="px-6 py-4 font-medium">Status</th>
                 </tr>
@@ -693,7 +693,7 @@ export default function SchedulingPage() {
                     </td>
                     <td className="px-6 py-4 text-slate-600 dark:text-slate-400">
                       {b.serviceName}
-                      {/* What the citizen quotes; an older booking shows the AP- form it was given. */}
+                      {/* What the enrollee quotes; an older booking shows the AP- form it was given. */}
                       <div className="text-[10px] font-mono text-slate-500 dark:text-slate-400">
                         Ref {b.reference || `AP-${b.id.replace(/-/g, '').slice(0, 8).toUpperCase()}`}
                       </div>
@@ -770,11 +770,11 @@ export default function SchedulingPage() {
             </div>
             <form onSubmit={handleCreateBooking} className="space-y-4">
               {/* A booking belongs to a CONTACT, not a typed name: the endpoint
-                  checks the contact belongs to this agency, so a citizen of
+                  checks the contact belongs to this agency, so an enrollee of
                   another agency cannot be booked by id. A free-text box could
                   never satisfy that, which is why creating one returned 500. */}
               <div>
-                <label htmlFor="booking-contact" className="text-xs font-semibold text-slate-600 dark:text-slate-400 block mb-1">Citizen</label>
+                <label htmlFor="booking-contact" className="text-xs font-semibold text-slate-600 dark:text-slate-400 block mb-1">Enrollee</label>
                 <select
                   id="booking-contact"
                   required
@@ -782,14 +782,14 @@ export default function SchedulingPage() {
                   onChange={e => setBookingContactId(e.target.value)}
                   className="w-full px-4 py-2.5 rounded-xl bg-slate-50 dark:bg-slate-800/60 border border-slate-200 dark:border-slate-700 text-slate-900 dark:text-white text-sm focus:outline-none focus:border-brand-600"
                 >
-                  <option value="">Select a citizen…</option>
+                  <option value="">Select an enrollee…</option>
                   {contacts.map(c => (
                     <option key={c.id} value={c.id}>{c.fullName} — {c.phoneNumber}</option>
                   ))}
                 </select>
                 {contacts.length === 0 && (
                   <p className="text-[11px] text-amber-700 dark:text-amber-300 mt-1.5">
-                    No citizens on record yet. Add one under Contacts first — a booking has to belong to somebody.
+                    No enrollees on record yet. Add one under Contacts first — a booking has to belong to somebody.
                   </p>
                 )}
               </div>
@@ -830,7 +830,7 @@ export default function SchedulingPage() {
             </div>
             <form onSubmit={handleCreateReservation} className="space-y-4">
               <div>
-                <label htmlFor="res-contact" className="text-xs font-semibold text-slate-600 dark:text-slate-400 block mb-1">Citizen</label>
+                <label htmlFor="res-contact" className="text-xs font-semibold text-slate-600 dark:text-slate-400 block mb-1">Enrollee</label>
                 <select
                   id="res-contact"
                   required
@@ -838,7 +838,7 @@ export default function SchedulingPage() {
                   onChange={e => setResContactId(e.target.value)}
                   className="w-full px-4 py-2.5 rounded-xl bg-slate-50 dark:bg-slate-800/60 border border-slate-200 dark:border-slate-700 text-slate-900 dark:text-white text-sm focus:outline-none focus:border-brand-600"
                 >
-                  <option value="">Select a citizen…</option>
+                  <option value="">Select an enrollee…</option>
                   {contacts.map(c => (
                     <option key={c.id} value={c.id}>{c.fullName} — {c.phoneNumber}</option>
                   ))}
@@ -962,7 +962,7 @@ export default function SchedulingPage() {
                 <div className="flex gap-3">
                   <button
                     onClick={() => {
-                      setReasonFor({ kind: 'booking', id: selectedBooking.id, name: selectedBooking.contact?.fullName ?? 'this citizen', action: 'cancel' });
+                      setReasonFor({ kind: 'booking', id: selectedBooking.id, name: selectedBooking.contact?.fullName ?? 'this enrollee', action: 'cancel' });
                       setReason(''); setActionError(null);
                     }}
                     className="flex-1 py-2.5 rounded-xl bg-red-600/20 hover:bg-red-600/30 text-red-700 dark:text-red-300 border border-red-200 dark:border-red-500/30 text-xs font-semibold transition-all"
@@ -997,7 +997,7 @@ export default function SchedulingPage() {
                 </div>
                 <button
                   onClick={() => {
-                    setReasonFor({ kind: 'booking', id: selectedBooking.id, name: selectedBooking.contact?.fullName ?? 'this citizen', action: 'refund' });
+                    setReasonFor({ kind: 'booking', id: selectedBooking.id, name: selectedBooking.contact?.fullName ?? 'this enrollee', action: 'refund' });
                     setReason(''); setActionError(null);
                   }}
                   className="w-full py-2.5 rounded-xl bg-amber-500/[0.12] hover:bg-amber-500/20 text-amber-700 dark:text-amber-300 border border-amber-200 dark:border-amber-500/30 text-xs font-semibold transition-all"
@@ -1091,7 +1091,7 @@ export default function SchedulingPage() {
             <div className="pt-4 border-t border-slate-200 dark:border-slate-800 flex gap-3">
               <button
                 onClick={() => {
-                  setReasonFor({ kind: 'reservation', id: selectedReservation.id, name: selectedReservation.contact?.fullName ?? 'this citizen', action: 'cancel' });
+                  setReasonFor({ kind: 'reservation', id: selectedReservation.id, name: selectedReservation.contact?.fullName ?? 'this enrollee', action: 'cancel' });
                   setReason(''); setActionError(null);
                 }}
                 disabled={!isOpen(selectedReservation.status)}
@@ -1114,7 +1114,7 @@ export default function SchedulingPage() {
             {isOpen(selectedReservation.status) ? (
               <button
                 onClick={() => {
-                  setReasonFor({ kind: 'reservation', id: selectedReservation.id, name: selectedReservation.contact?.fullName ?? 'this citizen', action: 'refund' });
+                  setReasonFor({ kind: 'reservation', id: selectedReservation.id, name: selectedReservation.contact?.fullName ?? 'this enrollee', action: 'refund' });
                   setReason(''); setActionError(null);
                 }}
                 className="w-full py-2.5 rounded-xl bg-amber-500/[0.12] hover:bg-amber-500/20 text-amber-700 dark:text-amber-300 border border-amber-200 dark:border-amber-500/30 text-xs font-semibold transition-all"
@@ -1179,7 +1179,7 @@ export default function SchedulingPage() {
         </div>
       )}
 
-      {/* ── Cancel / refund, with the reason the citizen will ask about ───── */}
+      {/* ── Cancel / refund, with the reason the enrollee will ask about ───── */}
       {reasonFor && (
         <div className="fixed inset-0 z-[60] flex items-center justify-center p-4 bg-slate-900/70 backdrop-blur-sm">
           <div className="w-full max-w-md bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-800 rounded-2xl p-6 shadow-2xl space-y-4">
@@ -1209,7 +1209,7 @@ export default function SchedulingPage() {
                 onChange={e => setReason(e.target.value)}
                 rows={3}
                 className="w-full px-4 py-2.5 rounded-xl bg-slate-50 dark:bg-slate-800/60 border border-slate-200 dark:border-slate-700 text-slate-900 dark:text-white text-sm focus:outline-none focus:border-brand-600"
-                placeholder={reasonFor.action === 'refund' ? 'What the citizen asked for, and why' : 'Recorded against the appointment'}
+                placeholder={reasonFor.action === 'refund' ? 'What the enrollee asked for, and why' : 'Recorded against the appointment'}
               />
             </div>
 
