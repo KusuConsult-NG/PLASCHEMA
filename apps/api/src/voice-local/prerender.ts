@@ -5,11 +5,11 @@
  * change of voice or SPEED: both change every clip's key.
  *
  * The opening's Governor part varies by time of day (3) and by the assistant's
- * name (the Plateau roster), and his voice exists only at ElevenLabs. Without
+ * name, and his voice exists only at ElevenLabs. Without
  * this, a version is rendered the first time a caller needs it — and once the
  * ElevenLabs subscription ends, a version never heard before would be spoken
  * in the assistant's voice instead. Run it before cancelling, and again after
- * any change to the welcome message or the roster.
+ * any change to the welcome message.
  *
  *   node apps/api/dist/voice-local/prerender.js <agency-slug>           report
  *   node apps/api/dist/voice-local/prerender.js <agency-slug> --apply   render what is missing
@@ -24,10 +24,7 @@
 import * as path from 'path';
 import { GOVERNOR_VOICE_ID, VOICE_MODEL_ID, VOICE_SETTINGS } from '../agent-tools/elevenlabs-contracts';
 import {
-  PLATEAU_FEMALE_NAMES,
-  PLATEAU_MALE_NAMES,
   TEAM_PERSONAS,
-  isPlateauStateOrg,
   openingForUnknownCaller,
   personaFor,
   renderWelcome,
@@ -51,33 +48,15 @@ const SAMPLE_TIMES = ['2026-01-05T07:00:00Z', '2026-01-05T12:30:00Z', '2026-01-0
 
 /**
  * Every distinct Governor line a caller can hear, exactly as the voice line will speak it.
- *
- * With Spitch as the assistant's engine the voice line picks a FEMALE Plateau
- * name on half of all calls (LocalVoiceService.begin), and the Governor names
- * her. Rendering only the male roster left those 300 lines unrendered: each was
- * fetched live on the call, or — with no ElevenLabs key — spoken in the female
- * assistant's own voice in place of the Governor's.
+ * Only an agency whose welcome message has a <governor> part has any (inherited
+ * from the State line; PLASCHEMA's welcome has none, so this is empty for it).
  */
-export function governorLines(
-  org: AgentOrganization,
-  includeFemale = assistantTtsFromEnv()?.name === 'spitch',
-  only: 'male' | 'female' | 'both' | undefined = includeFemale ? assistantGenderFromEnv() : undefined,
-): string[] {
-  const named = (names: readonly string[], base: TeamPersona) =>
-    names.map((name) => ({ ...base, id: name.toLowerCase(), name, greetingPhrase: `my name is ${name}` }));
-  // With LOCAL_VOICE_ASSISTANT_GENDER set, only the assistants who answer are named.
-  const personas: TeamPersona[] = isPlateauStateOrg(org)
-    ? [
-        ...(only === 'female' ? [] : named(PLATEAU_MALE_NAMES, TEAM_PERSONAS.nanpan)),
-        ...(includeFemale && only !== 'male' ? named(PLATEAU_FEMALE_NAMES, { ...TEAM_PERSONAS.sarah, gender: 'female' }) : []),
-      ]
-    : [personaFor(org)];
+export function governorLines(org: AgentOrganization): string[] {
+  const persona: TeamPersona = personaFor(org);
   const lines = new Set<string>();
-  for (const persona of personas) {
-    for (const at of SAMPLE_TIMES) {
-      for (const seg of openingSegments(renderWelcome(org, at, persona))) {
-        if (seg.kind === 'governor') lines.add(seg.text);
-      }
+  for (const at of SAMPLE_TIMES) {
+    for (const seg of openingSegments(renderWelcome(org, at, persona))) {
+      if (seg.kind === 'governor') lines.add(seg.text);
     }
   }
   return [...lines];

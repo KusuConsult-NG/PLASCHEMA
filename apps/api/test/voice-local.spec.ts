@@ -25,7 +25,7 @@ import { TtsCache } from '../src/voice-local/tts-cache';
 import { localToolDefinitions, runLocalTool } from '../src/voice-local/voice-tools';
 import { ALL_FILLERS, isGreetingReply, openingSegments, PREFETCHED_SEARCH_NOTE, speakable, spokenParts } from '../src/voice-local/voice-session';
 import { assistantStaticLines, governorLines, prerender, SCRIPT_QUOTES, scriptLines } from '../src/voice-local/prerender';
-import { PLATEAU_FEMALE_NAMES, PLATEAU_MALE_NAMES, SYSTEM_PROMPT } from '../src/agent-tools/agent-tool-catalog';
+import { SYSTEM_PROMPT } from '../src/agent-tools/agent-tool-catalog';
 import type { SttEvents } from '../src/voice-local/stt';
 import { testCall } from '../src/voice-local/post-deploy-call';
 import { THANKS_LINES } from '../src/voice-local/fillers';
@@ -143,6 +143,12 @@ async function register(from: string, to = '+2348000000456', secret = SECRET) {
     .type('form')
     .send({ secret, from, to });
   return res;
+}
+
+// The opening names one assistant on every call, so after the first call it plays
+// from the clip cache. A test of the voice failing mid-opening starts from an empty one.
+function emptyClipCache(): void {
+  (voice as any).cache = new TtsCache(fs.mkdtempSync(path.join(os.tmpdir(), 'ace-voice-cache-')));
 }
 
 let assistant: FakeEngine;
@@ -385,6 +391,7 @@ describe('voice-local: a whole call over AudioSocket', () => {
   }, 15_000);
 
   it('falls back when the assistant voice fails during the opening', async () => {
+    emptyClipCache();
     assistant = new FakeEngine('azure', true);
     const reg = await register('+2348031110003');
     const uuid = reg.text.split(' ')[1];
@@ -398,14 +405,16 @@ describe('voice-local: a whole call over AudioSocket', () => {
   }, 15_000);
 
   it('speaks the Governor part in the assistant voice when his recording cannot be made', async () => {
+    emptyClipCache();
     governor = new FakeEngine('elevenlabs', true);
     const reg = await register('+2348031110004');
     const pbx = asterisk(reg.text.split(' ')[1]);
     try {
       // The opening's sentences are synthesised in parallel (and PLAYED in
       // order), so the fallback Governor line is not necessarily said first.
-      await until(() => assistant.said.length >= 2);
-      expect(assistant.said.some((t) => /^Good (morning|afternoon|evening), and welcome to the Test Citizen Contact Centre/.test(t))).toBe(true);
+      const governorLine = (t: string) => /^Good (morning|afternoon|evening), and welcome to the Test Citizen Contact Centre/.test(t);
+      await until(() => assistant.said.some(governorLine));
+      expect(assistant.said.some(governorLine)).toBe(true);
     } finally {
       pbx.hangUp();
       pbx.stop();
@@ -747,43 +756,6 @@ describe('voice-local: a whole call over AudioSocket', () => {
       spy.mockRestore();
     }
   }, 120_000);
-
-  it('with LOCAL_VOICE_ASSISTANT_GENDER=female every call gets a female assistant: her name, the Governor naming her, the female voice', async () => {
-    const savedEngine = voice.assistantEngine;
-    const savedGender = process.env.LOCAL_VOICE_ASSISTANT_GENDER;
-    const asked: Array<string | undefined> = [];
-    voice.assistantEngine = (gender) => {
-      asked.push(gender);
-      return Object.assign(assistant, { name: 'spitch' }); // a voice with both genders, as Spitch is
-    };
-    try {
-      for (const [setting, roster] of [['female', PLATEAU_FEMALE_NAMES], ['male', PLATEAU_MALE_NAMES]] as const) {
-        process.env.LOCAL_VOICE_ASSISTANT_GENDER = setting;
-        for (let i = 0; i < 4; i++) {
-          asked.length = 0;
-          assistant.said = [];
-          governor.said = [];
-          const reg = await register(`+23480311200${setting === 'female' ? 1 : 2}${i}`);
-          const pbx = asterisk(reg.text.split(' ')[1]);
-          try {
-            await until(() => assistant.said.some((t) => /^I'm \S+, the virtual assistant\.$/.test(t)));
-            const name = assistant.said.find((t) => /^I'm \S+, the virtual assistant\.$/.test(t))!.match(/^I'm (\S+),/)![1];
-            expect(roster as readonly string[]).toContain(name);
-            expect(governor.said[0]).toContain(name); // the Governor introduces the same assistant
-            // The voice asked for: the probe (no gender), then only the chosen gender.
-            expect(asked.filter(Boolean)).toEqual([setting]);
-          } finally {
-            pbx.hangUp();
-            pbx.stop();
-          }
-        }
-      }
-    } finally {
-      voice.assistantEngine = savedEngine;
-      if (savedGender === undefined) delete process.env.LOCAL_VOICE_ASSISTANT_GENDER;
-      else process.env.LOCAL_VOICE_ASSISTANT_GENDER = savedGender;
-    }
-  }, 60_000);
 
   it('logs how long recognition took to decide the caller had finished (endpoint_ms)', async () => {
     const logged: string[] = [];
@@ -1327,34 +1299,25 @@ describe('voice-local: parts', () => {
         '<governor>{greeting}, and welcome to the Plateau State Government Citizen Contact Centre. Our virtual assistant, {name}, will help you now.</governor> <break time="1.0s" /> I\'m {name}, the virtual assistant. How may I help you today?',
     };
     const lines = governorLines(org);
-    // Every roster name, in all three times of day — and nothing else.
-    expect(lines.length).toBe(PLATEAU_MALE_NAMES.length * 3);
-    expect(lines.filter((l) => l.startsWith('Good morning')).length).toBe(PLATEAU_MALE_NAMES.length);
+    // The one assistant's name, in all three times of day, and nothing else.
+    expect(lines.length).toBe(3);
+    expect(lines.filter((l) => l.startsWith('Good morning')).length).toBe(1);
     expect(lines.every((l) => !/[{}<>]/.test(l))).toBe(true);
-    // With Spitch and 'both', the line picks both male and female names, and the Governor names them all.
-    const both = governorLines(org, true, 'both');
-    // "Naankang" is on both rosters (Ngas "Naan-" names are unisex): same line, counted once.
-    expect(both.length).toBe(new Set([...PLATEAU_MALE_NAMES, ...PLATEAU_FEMALE_NAMES]).size * 3);
-    expect(both.some((l) => l.includes(PLATEAU_FEMALE_NAMES[0]))).toBe(true);
-    // Female only (LOCAL_VOICE_ASSISTANT_GENDER=female): only the female assistants are named.
-    const femaleOnly = governorLines(org, true, 'female');
-    expect(femaleOnly.length).toBe(PLATEAU_FEMALE_NAMES.length * 3);
-    const maleOnlyNames = PLATEAU_MALE_NAMES.filter((n) => !(PLATEAU_FEMALE_NAMES as readonly string[]).includes(n));
-    expect(femaleOnly.some((l) => maleOnlyNames.some((n) => l.includes(`, ${n},`)))).toBe(false);
-    expect(governorLines(org, true, 'male').length).toBe(PLATEAU_MALE_NAMES.length * 3);
+    // PLASCHEMA's welcome has no Governor part.
+    expect(governorLines({ ...org, welcomeMessage: '{greeting}! Thank you for calling the PLASCHEMA Helpline. My name is {name}.' })).toEqual([]);
 
     const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'ace-gov-'));
     const cache = new TtsCache(dir);
     const engine = new FakeEngine('elevenlabs');
     const speech = new CachedSpeech(engine, cache);
-    const report = await prerender(lines.slice(0, 4), speech, cache, false, () => undefined);
+    const report = await prerender(lines.slice(0, 3), speech, cache, false, () => undefined);
     expect(report).toEqual({ present: 0, rendered: 0, replaced: 0, failed: [] });
     expect(engine.said).toEqual([]); // the report renders nothing
-    expect((await prerender(lines.slice(0, 4), speech, cache, true)).rendered).toBe(4);
-    expect((await prerender(lines.slice(0, 4), speech, cache, true)).present).toBe(4);
+    expect((await prerender(lines.slice(0, 3), speech, cache, true)).rendered).toBe(3);
+    expect((await prerender(lines.slice(0, 3), speech, cache, true)).present).toBe(3);
     // The call then finds it on disk: no provider is asked.
     expect((await speech.speak(lines[0], { alwaysCache: true })).cached).toBe(true);
-    expect(engine.said.length).toBe(4);
+    expect(engine.said.length).toBe(3);
     fs.rmSync(dir, { recursive: true, force: true });
   });
 });

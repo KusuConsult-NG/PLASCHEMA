@@ -137,7 +137,7 @@ async function call(gem: ReturnType<typeof fakeGemini>, script: (say: (text: str
       governorVoice: null,
       llm: (messages: ChatMessage[], tools: any[], signal: AbortSignal) => streamChat(messages, tools, signal, gem.fetchImpl) as AsyncIterable<LlmEvent>,
       warm: (m: any[], t: any[]) => warmPromptCache(m, t, gem.fetchImpl),
-      tools: localToolDefinitions({ contactCentre: true }),
+      tools: localToolDefinitions(),
       // What the index holds (an answer naming someone the result does not have is held: unbackedFacts).
       runTool: async (name: string) => (name === 'search-knowledge' ? { ok: true, data: { results: [{ content: 'The Commissioner for Information and Communication is Rt. Hon. Joyce Lohya Ramnap.' }] } } : { ok: true }),
       log: () => undefined,

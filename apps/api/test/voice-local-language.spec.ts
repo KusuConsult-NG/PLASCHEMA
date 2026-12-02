@@ -163,8 +163,8 @@ describe('one language rule for the model', () => {
     expect(localDescription('Only if the caller says so. Recorded for officers only: this call stays in English regardless. Never guess it.')).toBe(
       'Only if the caller says so. Recorded for officers. Never guess it.',
     );
-    expect(JSON.stringify(localToolDefinitions({ contactCentre: true }))).not.toMatch(/stays in English/);
-    expect(localToolDefinitions({ contactCentre: true }).map((t) => t.function.name)).toContain('set-call-language');
+    expect(JSON.stringify(localToolDefinitions())).not.toMatch(/stays in English/);
+    expect(localToolDefinitions().map((t) => t.function.name)).toContain('set-call-language');
   });
 
   it('plays the official PHASE 10 farewell in Hausa (or Pidgin/English) when the model calls end_call silently', async () => {
@@ -190,7 +190,7 @@ describe('one language rule for the model', () => {
           }
           yield { type: 'text' as const, delta: 'Sannu da zuwa, ta yaya zan taimaka maka?' };
         },
-        tools: localToolDefinitions({ contactCentre: true }),
+        tools: localToolDefinitions(),
         runTool: async () => ({ ok: true }),
         log: () => undefined,
       },
@@ -229,7 +229,7 @@ describe('one language rule for the model', () => {
             llmCalls++;
             yield { type: 'text' as const, delta: 'Should not be called.' };
           },
-          tools: localToolDefinitions({ contactCentre: true }),
+          tools: localToolDefinitions(),
           runTool: async () => ({ ok: true }),
           log: () => undefined,
         },
@@ -298,7 +298,7 @@ describe('one language rule for the model', () => {
           llmCalls++;
           yield { type: 'text' as const, delta: 'Should not be called.' };
         },
-        tools: localToolDefinitions({ contactCentre: true }),
+        tools: localToolDefinitions(),
         runTool: async () => ({ ok: true }),
         log: () => undefined,
       },
@@ -378,7 +378,7 @@ describe('one language rule for the model', () => {
         llm: async function* () {
           yield { type: 'text' as const, delta: 'Sure, continuing in English.' };
         },
-        tools: localToolDefinitions({ contactCentre: true }),
+        tools: localToolDefinitions(),
         runTool: async () => ({ ok: true }),
         log: () => undefined,
       },
@@ -417,7 +417,7 @@ describe('one language rule for the model', () => {
         llm: async function* () {
           yield { type: 'text' as const, delta: 'Kayi hakuri Malam Steven. Barka da sake dawowa!' };
         },
-        tools: localToolDefinitions({ contactCentre: true }),
+        tools: localToolDefinitions(),
         runTool: async () => ({ ok: true }),
         log: () => undefined,
       },
@@ -591,7 +591,7 @@ describe('review of #183 (30 Nov 2026)', () => {
           if (turn === 1) yield { type: 'tool_calls' as const, calls: [{ id: 't1', type: 'function', function: { name: 'set-call-language', arguments: '{"language":"pcm"}' } }] as any };
           else yield { type: 'text' as const, delta: 'Okay.' };
         },
-        tools: localToolDefinitions({ contactCentre: true }),
+        tools: localToolDefinitions(),
         runTool: async (name, args) => {
           if (name === 'update-caller-profile' && args.preferredLanguage) saved.push(args.preferredLanguage);
           return { ok: true };
@@ -656,7 +656,7 @@ describe('Spitch Hausa STT integration in VoiceSession', () => {
           if (last?.role === 'user' && typeof last.content === 'string') seenByLlm.push(last.content);
           yield { type: 'text' as const, delta: 'Mun ji korafinku.' };
         },
-        tools: localToolDefinitions({ contactCentre: true }),
+        tools: localToolDefinitions(),
         runTool: async () => ({ ok: true }),
         log: (event, detail) => logs.push([event, detail]),
       },
@@ -714,7 +714,7 @@ describe('Spitch Hausa STT integration in VoiceSession', () => {
           if (last?.role === 'user' && typeof last.content === 'string') enSeen.push(last.content);
           yield { type: 'text' as const, delta: 'Okay.' };
         },
-        tools: localToolDefinitions({ contactCentre: true }),
+        tools: localToolDefinitions(),
         runTool: async () => ({ ok: true }),
         log: () => undefined,
       },
@@ -734,7 +734,7 @@ describe('Spitch Hausa STT integration in VoiceSession', () => {
   it('guides search-knowledge to query in English for Hausa/Pidgin calls and reject unrelated office results', () => {
     expect(KNOWLEDGE_RULE).toContain('Always write the search-knowledge query in English');
     expect(KNOWLEDGE_RULE).toContain('do NOT read an unrelated office or result');
-    const searchTool = localToolDefinitions({ contactCentre: true }).find((t) => t.function.name === 'search-knowledge');
+    const searchTool = localToolDefinitions().find((t) => t.function.name === 'search-knowledge');
     const queryDesc = String((searchTool?.function.parameters as any)?.properties?.query?.description ?? '');
     expect(queryDesc).toContain('Always write the search query in English');
 
@@ -781,7 +781,7 @@ describe('Spitch Hausa STT integration in VoiceSession', () => {
           llmSeen.push(String(last?.content ?? ''));
           yield { type: 'text' as const, delta: 'Understood.' };
         },
-        tools: localToolDefinitions({ contactCentre: true }),
+        tools: localToolDefinitions(),
         runTool: async () => ({ ok: true }),
         log: () => undefined,
       },

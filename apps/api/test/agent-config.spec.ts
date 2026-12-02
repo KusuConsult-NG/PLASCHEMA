@@ -222,13 +222,13 @@ describe('Agent tool catalogue', () => {
 
   // Callers said the voices did not sound like the originals: the
   // multilingual v3 model with expressive mode, lowered stability and an
-  // off-1.0 speed. Two voices only — Nanpan, and the Governor for his
-  // opening — at the settings they sounded right on.
+  // off-1.0 speed. Two voices only: the assistant (Sarah on the PLASCHEMA
+  // line) and the inherited Governor voice, at the settings they sounded right on.
   it('speaks in exactly two voices, on the English model, at normal speed', () => {
     const def = agentDefinitionFor({ ...ORG, voiceId: null }, []) as any;
     const tts = def.conversationConfig.tts;
     expect(tts.modelId).toBe('eleven_flash_v2');
-    expect(tts.voiceId).toBe('KpLREcAbIIKFKpEkPEIR');
+    expect(tts.voiceId).toBe('EXAVITQu4vr4xnSDxMaL');
     expect(tts.expressiveMode).toBeUndefined();
     expect(tts.speed).toBe(1.0);
     expect(tts.supportedVoices.map((v: any) => [v.label, v.voiceId])).toEqual([['governor', 'pAqGcXrGBThHKNv6yJnM']]);

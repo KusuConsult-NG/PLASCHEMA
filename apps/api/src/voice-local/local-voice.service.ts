@@ -8,10 +8,7 @@ import * as path from 'path';
 import { decryptSecret, prisma, phoneNumberVariants } from '@ace/database';
 import { chatCompletionsUrl, llmConfig } from '@ace/orchestrator';
 import {
-  isPlateauStateOrg,
   personaFor,
-  pickPlateauMalePersona,
-  pickPlateauPersona,
   type AgentOrganization,
 } from '../agent-tools/agent-tool-catalog';
 import { AgentToolsService } from '../agent-tools/agent-tools.service';
@@ -31,7 +28,6 @@ import { genderFrom } from './voice-gender';
 import { streamChat, warmPromptCache, type OnUsage } from './llm';
 import { createSpitchHausaTranscriber, deepgramStt, spitchHausaSttEnabled, type SttFactory } from './stt';
 import {
-  assistantGenderFromEnv,
   assistantTtsFromEnv,
   CachedSpeech,
   ElevenLabsTts,
@@ -401,20 +397,9 @@ export class LocalVoiceService implements OnModuleInit, OnModuleDestroy {
       conversation_id: `local-${reg.uuid}`,
     });
     const vars = start.dynamic_variables;
-    const probeEngine = this.assistantEngine();
-    const supportsDualGender = probeEngine?.name === 'spitch';
-    const persona = isPlateauStateOrg(agentOrg)
-      ? supportsDualGender
-        ? pickPlateauPersona(assistantGenderFromEnv())
-        : { ...pickPlateauMalePersona(), ...(vars.representative_name ? { name: vars.representative_name } : {}) }
-      : personaFor(agentOrg);
-    // Keep representative_name in sync with the chosen male/female persona so
-    // the Governor's intro, the agent's self-intro, and the voice gender match.
-    if (supportsDualGender && isPlateauStateOrg(agentOrg)) {
-      vars.representative_name = persona.name;
-    } else {
-      vars.representative_name ||= persona.name;
-    }
+    // One assistant (PLASCHEMA: Sarah); the voice follows the persona's gender.
+    const persona = personaFor(agentOrg);
+    vars.representative_name ||= persona.name;
     vars.organization_name ||= org.name;
     const now = new Date();
     // Every caller is asked the language at the end of the opening, returning callers too (owner,
@@ -460,7 +445,7 @@ export class LocalVoiceService implements OnModuleInit, OnModuleDestroy {
         governorVoice,
         llm: (m, t, s, u) => this.llm(m, t, s, fetch, u),
         warm: this.warmLlm,
-        tools: localToolDefinitions({ contactCentre: isPlateauStateOrg(agentOrg) }),
+        tools: localToolDefinitions(),
         runTool: (name, args) => runLocalTool(this.tools, name, args, { organizationId: reg.organizationId, callerNumber, conversationId }),
         log: (event, detail) => this.log.log(`${event} uuid=${reg.uuid} ${detail ? JSON.stringify(detail) : ''}`),
       },

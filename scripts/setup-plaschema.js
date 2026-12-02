@@ -328,6 +328,11 @@ async function main() {
   console.log('━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━\n');
 }
 
-main()
-  .catch(err => { console.error('❌  Setup failed:', err.message || err); process.exit(1); })
-  .finally(() => prisma.$disconnect());
+// Exported so the tests check the persona and greeting that are written to the database.
+module.exports = { PERSONA_PROMPT, WELCOME_MESSAGE };
+
+if (require.main === module) {
+  main()
+    .catch(err => { console.error('❌  Setup failed:', err.message || err); process.exit(1); })
+    .finally(() => prisma.$disconnect());
+}

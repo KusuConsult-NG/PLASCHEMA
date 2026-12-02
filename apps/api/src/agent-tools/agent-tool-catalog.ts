@@ -659,6 +659,9 @@ export function agentToolCatalog(
   };
 }
 
+/** The PLASCHEMA Helpline's assistant (the persona in scripts/setup-plaschema.js). */
+export const PLASCHEMA_PERSONA_ID = 'sarah';
+
 /** Persona definitions matching ElevenLabs voice characters */
 export interface TeamPersona {
   id: string;
@@ -724,339 +727,8 @@ export const TEAM_PERSONAS: Record<string, TeamPersona> = {
 };
 
 export function resolvePersona(nameOrId?: string | null): TeamPersona {
-  const key = (nameOrId || process.env.ELEVENLABS_PERSONA || 'nanpan').toLowerCase().trim();
-  return TEAM_PERSONAS[key] || Object.values(TEAM_PERSONAS).find(p => p.name.toLowerCase() === key) || TEAM_PERSONAS.nanpan;
-}
-
-/**
- * 100 authentic Plateau State male names across all indigenous ethnic groups
- * across the 17 Local Government Areas of Plateau State (starting with Gwaman
- * and 99 others). On every call to the Plateau State Citizen Contact Centre,
- * one name from this roster is dynamically assigned to the male virtual
- * assistant (`KpLREcAbIIKFKpEkPEIR`). Female Plateau State names will be added
- * alongside the female Plateau voice in a subsequent phase.
- */
-export const PLATEAU_MALE_NAMES: readonly string[] = [
-  // 1–10: Afizere / Izere (Jos East, Jos North)
-  'Gwaman',
-  'Izang',
-  'Itse',
-  'Ajik',
-  'Atang',
-  'Ajang',
-  'Agwom',
-  'Azi',
-  'Adankat',
-  'Ikpang',
-  // 11–26: Berom (Jos North, Jos South, Barkin Ladi, Riyom)
-  'Gyang',
-  'Davou',
-  'Dachung',
-  'Dung',
-  'Pam',
-  'Chuwang',
-  'Bot',
-  'Jang',
-  'Pwajok',
-  'Mancha',
-  'Zang',
-  'Badung',
-  'Dalyop',
-  'Choji',
-  'Rwang',
-  'Chollom',
-  // 27–40: Ngas / Angas (Pankshin, Kanke)
-  'Nanpan',
-  'Gowon',
-  'Golkaf',
-  'Goshit',
-  'Dimka',
-  'Benshak',
-  'Gotom',
-  'Nde',
-  'Nenfort',
-  'Nentawe',
-  'Kopdi',
-  'Longs',
-  'Shikbi',
-  'Gokum',
-  // 41–54: Mwaghavul (Mangu)
-  'Satmark',
-  'Nanchang',
-  'Ponzing',
-  'Dawal',
-  'Gamde',
-  'Dakup',
-  'Plang',
-  'Nankpak',
-  'Chinshak',
-  'Pewat',
-  'Dashan',
-  'Shwar',
-  'Tapgun',
-  'Bindong',
-  // 55–67: Tarok / iTarok (Langtang North, Langtang South)
-  'Domkat',
-  'Ponzhi',
-  'Bali',
-  'Jangfa',
-  'Rimfa',
-  'Nanven',
-  'Nancwat',
-  'Zulfa',
-  'Vonjen',
-  'Ponfa',
-  'Nimfa',
-  'Nanzing',
-  'Selchum',
-  // 68–77: Goemai (Shendam, Qua'an Pan)
-  'Doeyok',
-  'Dongnaan',
-  'Naanlong',
-  'Shurkuk',
-  'Baamlong',
-  'Kwaplong',
-  'Naanmiap',
-  'Miskoom',
-  'Shalangwa',
-  'Naankang',
-  // 78–83: Mupun (Pankshin)
-  'Dapiya',
-  'Dakop',
-  'Nanfwang',
-  'Nansel',
-  'Lengs',
-  'Nandom',
-  // 84–90: Ron / Kulere & Mushere (Bokkos)
-  'Dariye',
-  'Mafulul',
-  'Mallo',
-  'Mashat',
-  'Maren',
-  'Mahanan',
-  'Magit',
-  // 91–94: Irigwe (Bassa / Miango)
-  'Zhe',
-  'Rivi',
-  'Chohu',
-  'Tegwi',
-  // 95–97: Bache / Rukuba, Amo, Buji & Jere (Bassa)
-  'Kuce',
-  'Idik',
-  'Aduk',
-  // 98–100: Pyem, Bogghom, Jahr, Montol, Pan/Kofyar & Wase (Mangu/Gindiri, Kanam, Wase, Mikang, Qua'an Pan)
-  'Dakwak',
-  'Gagdi',
-  'Lalong',
-] as const;
-
-let plateauNameDeck: string[] = [];
-
-/**
- * Draw the next dynamic Plateau State male name without back-to-back repeats
- * (Fisher–Yates shuffled deck of all 100 names, with 'Gwaman' guaranteed at
- * the start of the first cycle).
- */
-export function pickPlateauMaleName(): string {
-  if (plateauNameDeck.length === 0) {
-    const rest = PLATEAU_MALE_NAMES.slice(1);
-    for (let i = rest.length - 1; i > 0; i--) {
-      const j = Math.floor(Math.random() * (i + 1));
-      [rest[i], rest[j]] = [rest[j], rest[i]];
-    }
-    // Pop from the end: put 'Gwaman' at the end of the array so the first pop() returns 'Gwaman'
-    plateauNameDeck = [...rest, PLATEAU_MALE_NAMES[0]];
-  }
-  return plateauNameDeck.pop() || 'Gwaman';
-}
-
-/**
- * 100 authentic Plateau State female names across the indigenous ethnic groups
- * of the 17 Local Government Areas of Plateau State. Used alongside the 100
- * PLATEAU_MALE_NAMES when both male and female Nigerian voices are available.
- */
-export const PLATEAU_FEMALE_NAMES: readonly string[] = [
-  // 1–16: Berom (Jos North, Jos South, Barkin Ladi, Riyom)
-  'Chundung',
-  'Kangyang',
-  'Lyop',
-  'Vo',
-  'Yop',
-  'Dusu',
-  'Simi',
-  'Kaneng',
-  'Kanchung',
-  'Kande',
-  'Ladi',
-  'Chom',
-  'Retyit',
-  'Fwang',
-  'Mwantep',
-  'Zitta',
-  // 17–32: Ngas / Angas (Pankshin, Kanke)
-  'Plangnan',
-  'Nanret',
-  'Nankling',
-  'Nenrot',
-  'Nankyer',
-  'Retnan',
-  'Kyesmen',
-  'Nantok',
-  'Nanjul',
-  'Nanpon',
-  'Nansat',
-  'Nankap',
-  'Nanbyen',
-  'Nanman',
-  'Nanbal',
-  'Nanshin',
-  // 33–46: Mwaghavul (Mangu)
-  'Nanchin',
-  'Nankat',
-  'Lohya',
-  'Nanle',
-  'Satnim',
-  'Dinan',
-  'Nandok',
-  'Nankum',
-  'Nanji',
-  'Nanyil',
-  'Nanmwal',
-  'Nansak',
-  'Nankin',
-  'Nangap',
-  // 47–60: Afizere / Izere (Jos East, Jos North)
-  'Akan',
-  'Areng',
-  'Arang',
-  'Ashom',
-  'Asom',
-  'Akon',
-  'Ati',
-  'Aya',
-  'Akang',
-  'Abok',
-  'Agan',
-  'Afang',
-  'Azen',
-  'Ayen',
-  // 61–74: Tarok / iTarok (Langtang North, Langtang South)
-  'Nandang',
-  'Nanfe',
-  'Nanmwa',
-  'Vongkat',
-  'Seljul',
-  'Nancir',
-  'Nanloh',
-  'Nandir',
-  'Nantim',
-  'Nandam',
-  'Nanbwak',
-  'Nankur',
-  'Nanpak',
-  'Nanvup',
-  // 75–86: Goemai, Pan/Kofyar & Lowland (Shendam, Qua'an Pan, Mikang)
-  'Naanret',
-  'Naankang',
-  'Naanman',
-  'Kankani',
-  'Longkat',
-  'Naanpoe',
-  'Naanvul',
-  'Naanlep',
-  'Naanfwang',
-  'Naankup',
-  'Naandip',
-  'Naanshak',
-  // 87–100: Mupun, Ron/Kulere, Irigwe, Bache & Anaguta (Pankshin, Bokkos, Bassa, Jos North)
-  'Nanyen',
-  'Nanbol',
-  'Nansoh',
-  'Nanzop',
-  'Nangit',
-  'Mafeng',
-  'Maram',
-  'Mashi',
-  'Reng',
-  'Ngyo',
-  'Lom',
-  'Vwang',
-  'Kyesret',
-  'Pwakim',
-] as const;
-
-let plateauFemaleNameDeck: string[] = [];
-
-/**
- * Draw the next dynamic Plateau State female name without back-to-back repeats
- * (Fisher–Yates shuffled deck).
- */
-export function pickPlateauFemaleName(): string {
-  if (plateauFemaleNameDeck.length === 0) {
-    const deck = [...PLATEAU_FEMALE_NAMES];
-    for (let i = deck.length - 1; i > 0; i--) {
-      const j = Math.floor(Math.random() * (i + 1));
-      [deck[i], deck[j]] = [deck[j], deck[i]];
-    }
-    plateauFemaleNameDeck = deck;
-  }
-  return plateauFemaleNameDeck.pop() || 'Chundung';
-}
-
-/**
- * Build a dynamic per-call female TeamPersona with a freshly assigned
- * Plateau State female name.
- */
-export function pickPlateauFemalePersona(basePersona: TeamPersona = TEAM_PERSONAS.sarah): TeamPersona {
-  const name = pickPlateauFemaleName();
-  return {
-    ...basePersona,
-    id: name.toLowerCase(),
-    name,
-    gender: 'female',
-    greetingPhrase: `my name is ${name}`,
-  };
-}
-
-/**
- * Pick either a Plateau male or female persona (50/50) for voice engines that
- * support both authentic Nigerian male and female voices (e.g. Spitch).
- */
-export function pickPlateauPersona(gender?: 'male' | 'female'): TeamPersona {
-  const chosen = gender ?? (Math.random() < 0.5 ? 'female' : 'male');
-  return chosen === 'female' ? pickPlateauFemalePersona() : pickPlateauMalePersona();
-}
-
-/**
- * Build a dynamic per-call TeamPersona using the Plateau male voice (`KpLREcAbIIKFKpEkPEIR`)
- * and a freshly assigned Plateau State male name from the 100-name roster.
- */
-export function pickPlateauMalePersona(basePersona: TeamPersona = TEAM_PERSONAS.nanpan): TeamPersona {
-  const name = pickPlateauMaleName();
-  return {
-    ...basePersona,
-    id: name.toLowerCase(),
-    name,
-    greetingPhrase: `my name is ${name}`,
-  };
-}
-
-/**
- * True when the organization is the Plateau State Government Citizen Contact Centre,
- * which rotates through the 100 Plateau State ethnic names on every call.
- *
- * PLASCHEMA is NOT the State contact centre: it enrols people, books office
- * visits and has one assistant, so it gets every tool and its own persona.
- * The State-only paths behind this check are removed in a later step
- * (docs/PLASCHEMA_RETARGET_PLAN.md).
- */
-export function isPlateauStateOrg(org: Pick<AgentOrganization, 'name' | 'slug' | 'welcomeMessage'> | null | undefined): boolean {
-  if (!org || isPlaschemaOrg(org)) return false;
-  return (
-    org.slug === 'plateau-state' ||
-    /plateau state/i.test(org.name || '') ||
-    Boolean(org.welcomeMessage?.includes('<governor>'))
-  );
+  const key = (nameOrId || process.env.ELEVENLABS_PERSONA || PLASCHEMA_PERSONA_ID).toLowerCase().trim();
+  return TEAM_PERSONAS[key] || Object.values(TEAM_PERSONAS).find(p => p.name.toLowerCase() === key) || TEAM_PERSONAS[PLASCHEMA_PERSONA_ID];
 }
 
 /** True for the PLASCHEMA organization (scripts/setup-plaschema.js names it "PLASCHEMA", slug "plaschema"). */
@@ -1064,9 +736,6 @@ export function isPlaschemaOrg(org: Pick<AgentOrganization, 'name' | 'slug'> | n
   if (!org) return false;
   return org.slug === 'plaschema' || /^plaschema\b/i.test(org.name || '');
 }
-
-/** The PLASCHEMA Helpline's assistant (the persona in scripts/setup-plaschema.js). */
-export const PLASCHEMA_PERSONA_ID = 'sarah';
 
 /** Who answers for an organization when no persona is chosen per call. */
 export function personaFor(org: AgentOrganization): TeamPersona {
@@ -1128,13 +797,8 @@ export interface AgentOrganization {
 /**
  * The agency's stored persona text, as the agent should read it.
  *
- * The Plateau assistant takes a different name from PLATEAU_MALE_NAMES on each
- * call, carried by {{representative_name}}. The State's persona was stored when
- * it began "You are Nanpan, …" — and the copy in the database only changes
- * when someone re-runs scripts/update-state-info-center.js or edits it in
- * Settings. While it said "You are Nanpan", every call introduced itself as
- * Nanpan whatever name the opening used. For a Plateau agency the literal name
- * is read as the per-call name instead; any other agency's text is untouched.
+ * Honours are spelled out so the voice says them (spoken-names.ts); the text
+ * is otherwise the agency's own.
  */
 export function storedPersonaFor(org: AgentOrganization): string | undefined {
   const text = org.aiPersonaPrompt?.trim();
@@ -1142,32 +806,8 @@ export function storedPersonaFor(org: AgentOrganization): string | undefined {
   // Honours in the stored leadership list are spelled out ("mni" -> "M N I")
   // so the agent says them, the same as in a knowledge lookup. spoken-names.ts.
   const speakable = speakableHonours(text);
-  return isPlateauStateOrg(org) ? speakable.replace(/\bNanpan\b/g, '{{representative_name}}') : speakable;
+  return speakable;
 }
-
-/** `text` without the `## heading` section (up to the next `## ` heading). Unchanged when the heading is absent. */
-function withoutSection(text: string, heading: string): string {
-  const start = text.indexOf(`${heading}\n`);
-  if (start < 0) return text;
-  const next = text.indexOf('\n## ', start + heading.length);
-  return next < 0 ? text.slice(0, start) : text.slice(0, start) + text.slice(next + 1);
-}
-
-/**
- * The tools the State contact centre's phone line uses: who is calling, their
- * profile, reports, callbacks, the knowledge base and hanging up. It books no
- * appointments, takes no payments and enrols nobody, so those tools are not
- * offered to its model (every tool's description is read on every turn).
- */
-export const CONTACT_CENTRE_TOOLS: ReadonlySet<string> = new Set([
-  'lookup-customer',
-  'update-caller-profile',
-  'create-ticket',
-  'request-callback',
-  'search-knowledge',
-  'set-call-language',
-  'end_call',
-]);
 
 export function agentPromptFor(org: AgentOrganization, persona?: TeamPersona): string {
   // No literal name in the instructions: it said "(default persona: Nanpan)",
@@ -1212,12 +852,8 @@ export function agentPromptFor(org: AgentOrganization, persona?: TeamPersona): s
     `- STRICTLY PLATEAU STATE ONLY: This platform serves Plateau State exclusively (all 17 LGAs of Plateau State). NEVER reference Lagos, Abuja, or any other state as a caller's community or complaint location. When 8kHz phone ASR transcribes "Rantya, State Lowcost" as "Rantia State, Lagos" (or "Gyel B" as "Galby" or "Gel B"), always recognize it as Rantya, State Lowcost / Gyel B in Jos South LGA, Plateau State, and say the real name back, never the misheard one!\n` +
     `- END-OF-CALL CONFIRMATION & SILENT-CALLER DROP: At the end of EVERY conversation (once you have answered the citizen's inquiry, booked their callback, or logged their ticket), you MUST ask the citizen warmly if there is anything else they need or if you may end the call (PHASE 10: "Is there anything else I can assist you with today, or may I go ahead and end the call?"). Wait for their answer: if they give an ambiguous "Yes" or "Yes, it is" to that two-part question, clarify briefly ("Sure — is there something else I can help you with, or are we all set to end the call?") rather than hanging up immediately. As soon as they clearly confirm they are done or say goodbye, say the PHASE 10 farewell ("${HELPLINE_FAREWELL.en}", in English) and immediately call the end_call tool to drop the call. If the caller does not respond, ask whether they are still on the line; only after two such checks go unanswered, say the farewell and call end_call. Never end the call while the caller is speaking or while you are still giving them information. Never call end_call mid-conversation before asking the citizen if the call should be dropped.`;
 
-  // The State contact centre takes reports and books callbacks; it does not
-  // book appointments, take payments or enrol anyone. Instructions for tools
-  // its phone line is not given only offer the model a wrong turn.
-  const contactCentre = isPlateauStateOrg(org);
-  const script = contactCentre ? withoutSection(SYSTEM_PROMPT, '## Registering a Caller for a Service') : SYSTEM_PROMPT;
-  const rules = contactCentre ? guardrails.replace(/^- Before proposing ANY appointment time[^\n]*\n/m, '') : guardrails;
+  const script = SYSTEM_PROMPT;
+  const rules = guardrails;
 
   return (
     [personaHeader, script, storedPersonaFor(org)]
@@ -1264,12 +900,9 @@ export function timeOfDayGreeting(timezone: string | null | undefined, now: Date
  */
 export function renderWelcome(org: AgentOrganization, now?: Date, persona?: TeamPersona): string {
   const resolved = persona || personaFor(org);
-  let text = (org.welcomeMessage ?? '')
+  const text = (org.welcomeMessage ?? '')
     .replace(/\{name\}/g, resolved.name)
     .replace(/\{greeting\}/g, now ? timeOfDayGreeting(org.timezone, now) : 'Hello');
-  if (persona) {
-    text = text.replace(/\bNanpan\b/g, resolved.name);
-  }
   return text;
 }
 
@@ -1320,12 +953,6 @@ export function agentDefinitionFor(
     clearInlineTools?: boolean;
     /** See `AgentSpec.initiationWebhook`. */
     initiationWebhook?: AgentSpec['initiationWebhook'];
-    /**
-     * The persona the NEXT call's greeting and name use, when it differs from
-     * the agent's own. A Plateau sync passes a roster name: writing the
-     * default persona's greeting made the first call after every sync Nanpan.
-     */
-    firstCallPersona?: TeamPersona;
   }
 ) {
   const persona = customPersona || personaFor(org);
@@ -1335,7 +962,7 @@ export function agentDefinitionFor(
 
   return agentDefinition({
     name: agentNameFor(org, persona),
-    firstMessage: firstMessageFor(org, options?.firstCallPersona ?? persona),
+    firstMessage: firstMessageFor(org, persona),
     systemPrompt: agentPromptFor(org, persona),
     voiceId,
     toolIds,
@@ -1343,7 +970,7 @@ export function agentDefinitionFor(
     pronunciationDictionaryLocators,
     // Inbound calls supply no variables, so the prompt's {{organization_name}}
     // must have a default or the agent never speaks. See AgentSpec.
-    dynamicVariablePlaceholders: dynamicVariablesFor(org, options?.firstCallPersona ?? persona),
+    dynamicVariablePlaceholders: dynamicVariablesFor(org, persona),
     ...(options?.clearInlineTools ? { clearInlineTools: true } : {}),
     ...(options?.initiationWebhook ? { initiationWebhook: options.initiationWebhook } : {}),
   });

@@ -15,7 +15,7 @@
  *   - words the ElevenLabs dictionary said right had no way to be fixed.
  */
 import { LANGUAGE_QUESTION } from '../src/voice-local/call-setup';
-import { agentPromptFor, CONTACT_CENTRE_TOOLS, SYSTEM_PROMPT } from '../src/agent-tools/agent-tool-catalog';
+import { agentPromptFor, SYSTEM_PROMPT } from '../src/agent-tools/agent-tool-catalog';
 import { callSystemPrompt } from '../src/voice-local/call-setup';
 import { scriptLines } from '../src/voice-local/prerender';
 import { callSummaryRequest, NO_CALLER_SPEECH_SUMMARY } from '../src/voice-local/local-voice.service';
@@ -49,16 +49,16 @@ import {
   VoiceSession,
 } from '../src/voice-local/voice-session';
 // eslint-disable-next-line @typescript-eslint/no-var-requires
-const state = require('../../../scripts/update-state-info-center.js');
+const setup = require('../../../scripts/setup-plaschema.js');
 
+// The PLASCHEMA Helpline as scripts/setup-plaschema.js writes it.
 const plateau = {
-  name: 'Plateau State Government Citizen Contact Centre',
-  slug: 'plateau-state',
+  name: 'PLASCHEMA',
+  slug: 'plaschema',
   timezone: 'Africa/Lagos',
-  welcomeMessage: state.STATE_WELCOME_MESSAGE,
-  aiPersonaPrompt: state.STATE_PERSONA_PROMPT,
+  welcomeMessage: setup.WELCOME_MESSAGE,
+  aiPersonaPrompt: setup.PERSONA_PROMPT,
 };
-const otherAgency = { name: 'Jos Clinic', slug: 'jos-clinic', timezone: 'Africa/Lagos' };
 
 describe('the instructions agree with themselves', () => {
   const prompt = agentPromptFor(plateau as any);
@@ -77,7 +77,7 @@ describe('the instructions agree with themselves', () => {
   });
 
   it('says "let me check" nowhere it is asked for, and the line overrides the stored persona', () => {
-    expect(state.STATE_PERSONA_PROMPT).not.toMatch(/let me check/i);
+    expect(setup.PERSONA_PROMPT).not.toMatch(/let me check/i);
     expect(local).toMatch(/this overrides any such expression suggested by the agency's text above/);
   });
 
@@ -97,32 +97,6 @@ describe('the instructions agree with themselves', () => {
     expect(prompt).toMatch(/never repeat the misheard form/);
   });
 
-  it('carries no health-insurance example', () => {
-    expect(prompt).not.toMatch(/Informal Sector plan|active enrollee/);
-  });
-});
-
-describe('the contact centre is given only the tools it uses', () => {
-  it('its prompt has no enrolment section and no appointment rule; another agency keeps both', () => {
-    const cc = agentPromptFor(plateau as any);
-    expect(cc).not.toContain('## Registering a Caller for a Service');
-    expect(cc).not.toMatch(/Before proposing ANY appointment time/);
-    // The section after it is still there: only the one section went.
-    expect(cc).toContain('## Interruption & Flow Control');
-    const other = agentPromptFor(otherAgency as any);
-    expect(other).toContain('## Registering a Caller for a Service');
-    expect(other).toMatch(/Before proposing ANY appointment time/);
-  });
-
-  it('its model is offered exactly the contact-centre tools', () => {
-    const names = localToolDefinitions({ contactCentre: true }).map((d) => d.function.name).sort();
-    expect(names).toEqual([...CONTACT_CENTRE_TOOLS].sort());
-    for (const gone of ['book-appointment', 'check-availability', 'payment-details', 'register-enrollee', 'cancel-booking']) {
-      expect(names).not.toContain(gone);
-    }
-    // Every other agency is unchanged.
-    expect(localToolDefinitions().map((d) => d.function.name)).toEqual(expect.arrayContaining(['book-appointment', 'register-enrollee']));
-  });
 });
 
 describe('the model', () => {
@@ -989,7 +963,7 @@ describe('multilingual phone line: English, Hausa (Amina), and Nigerian Pidgin (
           }
           yield { type: 'text' as const, delta: 'No wahala, how I fit help you today?' };
         },
-        tools: localToolDefinitions({ contactCentre: true }),
+        tools: localToolDefinitions(),
         runTool: async (name, args) => {
           if (name === 'update-caller-profile') savedProfiles.push(args);
           return { ok: true };
@@ -1074,7 +1048,7 @@ describe('multilingual phone line: English, Hausa (Amina), and Nigerian Pidgin (
             await new Promise((r) => setTimeout(r, 300));
             yield { type: 'text' as const, delta: 'I don hear you well.' };
           },
-          tools: localToolDefinitions({ contactCentre: true }),
+          tools: localToolDefinitions(),
           runTool: async () => ({ ok: true }),
           log: (event, data) => logs.push({ event, data }),
         },

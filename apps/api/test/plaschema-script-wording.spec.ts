@@ -11,7 +11,6 @@ import {
   SYSTEM_PROMPT,
   agentPromptFor,
   isPlaschemaOrg,
-  isPlateauStateOrg,
   personaFor,
 } from '../src/agent-tools/agent-tool-catalog';
 import { HELPLINE_FAREWELL, HELPLINE_NAME } from '../src/helpline';
@@ -69,17 +68,15 @@ describe('the PLASCHEMA call script', () => {
 });
 
 describe('PLASCHEMA is not the State contact centre', () => {
-  it('is recognised as PLASCHEMA, not as the State', () => {
+  it('is recognised as PLASCHEMA', () => {
     expect(isPlaschemaOrg(plaschema)).toBe(true);
-    expect(isPlateauStateOrg(plaschema)).toBe(false);
-    expect(isPlateauStateOrg({ name: 'Plateau State Government Citizen Contact Centre', slug: 'plateau-state', welcomeMessage: null })).toBe(true);
   });
 
   it('answers as Sarah', () => {
     expect(personaFor(plaschema).name).toBe('Sarah');
   });
 
-  it('keeps enrolment and appointment booking, which the State line removes', () => {
+  it('keeps enrolment and appointment booking', () => {
     expect(prompt).toContain('## Registering a Caller for a Service');
     expect(prompt).toMatch(/Before proposing ANY appointment time/);
   });

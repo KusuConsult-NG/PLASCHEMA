@@ -31,8 +31,8 @@ Done:
   cannot see enrolment records), lost cards, complaints about facilities (word-for-word questions
   held by `test/plaschema-script-wording.spec.ts`), medical emergencies, and a referral for matters
   that are not PLASCHEMA's.
-- `isPlaschemaOrg()` separates PLASCHEMA from the State: PLASCHEMA keeps enrolment and appointment
-  booking, gets every tool on the local line, and answers as Sarah (`personaFor()`).
+- `isPlaschemaOrg()` identifies PLASCHEMA, which answers as Sarah (`personaFor()`). Enrolment and
+  appointment booking stay in the script, and the local line offers every tool.
 - The knowledge rule, the Hausa vocabulary rule, the NDPA notice ("enrollee support system") and the
   pre-rendered script lines follow the new script.
 - `scripts/setup-plaschema.js`: the persona no longer contradicts the script (it had said Hausa
@@ -48,10 +48,16 @@ Still to do before any live call:
   `apps/api/src/voice-local/conversation-check.ts` and the cases in `data/voice-replay-cases.json` are
   State calls and need PLASCHEMA ones (enrolment, facility search, illegal charge, drugs out of stock).
 - **Native-speaker review** of the Hausa and Pidgin lines in `helpline.ts`.
-- **Remove the State-only code paths** that PLASCHEMA no longer reaches: the Governor greeting
-  (`<governor>`, `StaticGovernorAudio`, `data/voice-assets/governor/`), the 100-name rotation
-  (`PLATEAU_MALE_NAMES`, `plateau-name-rotation.ts`), `CONTACT_CENTRE_TOOLS`, and the State fixtures in
-  the tests that cover them.
+- **Removed in the clean-up:** the 100-name rotation (`PLATEAU_MALE_NAMES`, `PLATEAU_FEMALE_NAMES`,
+  `plateau-name-rotation.ts`, the dashboard's rotation panel), the State-only prompt and tool cut
+  (`isPlateauStateOrg`, `CONTACT_CENTRE_TOOLS`), and `scripts/update-state-info-center.js`. The tests
+  that used the State's greeting and persona now use `scripts/setup-plaschema.js`. Every call names
+  one assistant (Sarah), so `LOCAL_VOICE_ASSISTANT_GENDER` no longer picks a name; the voice follows
+  the persona.
+- **Still in the code, unused by PLASCHEMA:** the Governor greeting (`<governor>` in a welcome
+  message, `StaticGovernorAudio`, `governor-takes.ts`, `data/voice-assets/governor/`, the ElevenLabs
+  Governor voice). It does nothing unless a welcome message contains `<governor>`, and PLASCHEMA's
+  does not. About 40 test files use it as a fixture, so taking it out is a separate change.
 - The `create-ticket` back end still classifies and routes by State sector and MDA
   (`routedToMda`, `caseClassFor`). PLASCHEMA complaints arrive as `Healthcare`; routing them to
   PLASCHEMA's own teams (quality assurance, enrolment) is a follow-up.
@@ -60,14 +66,21 @@ Still to do before any live call:
 
 | Where | What |
 |---|---|
-| `data/mda-knowledge/` (65 files), `data/plateau-mdas*.json`, `data/verified-leadership.json` | Knowledge of every State ministry, department and agency, its leadership and the Governor's projects. |
-| `scripts/seed-plateau-mdas.js`, `seed-state-faqs.js`, `build-mda-knowledge.js`, `enrich-mda-projects.js`, `apply-verified-leadership.js`, `fix-stale-leadership.js`, `update-state-info-center.js` (and the `mdas:seed`, `faqs:seed` npm scripts) | The scripts that load that data. |
+**Removed in the clean-up:** the State's MDA knowledge (`data/mda-knowledge/`, `data/plateau-mdas*.json`,
+`data/verified-leadership.json`), the scripts that loaded it (`seed-plateau-mdas.js`, `seed-state-faqs.js`,
+`build-mda-knowledge.js`, `enrich-mda-projects.js`, `apply-verified-leadership.js`,
+`fix-stale-leadership.js`, `update-state-info-center.js`) and their npm scripts. The retrieval tests that
+used the State's events list now use a test fixture (`apps/api/test/fixtures/long-events-lineup.md`).
+
+Still to do:
+
+| Where | What |
+|---|---|
 | `data/voice-replay-cases.json` | Replay cases are real State contact-centre calls. PLASCHEMA needs its own cases once it takes calls. |
 
-**Plan:** the PLASCHEMA knowledge base is `scripts/plaschema-knowledge-base/` (5 files) plus the
-FAQs in `setup-plaschema.js`. Its facts must be checked against `plaschema.pl.gov.ng` and by PLASCHEMA
-staff before going live (premiums, covered services, office hours, facility list). Then remove the
-State data and scripts and their tests.
+The PLASCHEMA knowledge base is `scripts/plaschema-knowledge-base/` (5 files) plus the FAQs in
+`setup-plaschema.js` (`npm run plaschema:setup`). Its facts must be checked against `plaschema.pl.gov.ng`
+and by PLASCHEMA staff before going live (premiums, covered services, office hours, facility list).
 
 ### 3. Dashboard (`apps/web`)
 

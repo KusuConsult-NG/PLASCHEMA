@@ -21,7 +21,7 @@
  *   - a returning caller whose profile is complete: no profile question again;
  *   - a new caller: each detail saved as it is confirmed, never asked twice.
  */
-import { isPlateauStateOrg, TEAM_PERSONAS, type AgentOrganization, type TeamPersona } from '../agent-tools/agent-tool-catalog';
+import { TEAM_PERSONAS, type AgentOrganization, type TeamPersona } from '../agent-tools/agent-tool-catalog';
 import { askLanguageEnabled, callOpening, callSystemPrompt, callWelcome, type CallVariables } from './call-setup';
 import { chatCompletionsUrl, llmConfig } from '@ace/orchestrator';
 import { streamChat, voiceModel, type LlmUsage } from './llm';
@@ -890,7 +890,7 @@ export async function runScenario(
       assistantVoice: new CachedSpeech(engine as any, null),
       governorVoice: null,
       llm: (m, t, s, u) => (llm === streamChat ? streamChat(m, t, s, recordingFetch, (x) => (addCheckUsage(x), u?.(x))) : llm(m, t, s)),
-      tools: localToolDefinitions({ contactCentre: isPlateauStateOrg(org) }),
+      tools: localToolDefinitions(),
       runTool: async (name, args) => {
         calls.push({ name, args });
         return standIn(sc, name, args);

@@ -33,7 +33,6 @@ import { WorkflowTriggerModule } from '../src/workflows/workflow-trigger.module'
 import { AGENT_KEY_PREFIX } from '../src/agent-tools/agent-key.guard';
 import { caseClassFor } from '../src/agent-tools/call-report';
 import {
-  PLATEAU_MALE_NAMES,
   SYSTEM_PROMPT,
   TOOL_NAMES,
   agentDefinitionFor,
@@ -41,7 +40,6 @@ import {
   agentToolCatalog,
   dynamicVariablesFor,
   firstMessageFor,
-  pickPlateauMalePersona,
   openingForUnknownCaller,
   renderWelcome,
   storedPersonaFor,
@@ -52,17 +50,14 @@ import {
 const SCRIPT_FIELDS = ['fullName', 'lga', 'ward', 'community'];
 
 /**
- * The Plateau tenant's greeting and persona live in a script that writes them
- * to the database (`scripts/update-state-info-center.js`). It runs `main()`
- * only when executed directly, so its exports can be loaded here. (It used to
- * run on load, and the constants were read out of its source by regex and
- * evaluated alone — which broke the day the persona's leadership list became
- * generated from data/verified-leadership.json.)
+ * The PLASCHEMA Helpline's greeting and persona, as `scripts/setup-plaschema.js`
+ * writes them to the database. It runs `main()` only when executed directly,
+ * so its exports can be loaded here.
  */
-function plateauConstant(name: 'STATE_WELCOME_MESSAGE' | 'STATE_PERSONA_PROMPT'): string {
+function plaschemaConstant(name: 'WELCOME_MESSAGE' | 'PERSONA_PROMPT'): string {
   // eslint-disable-next-line @typescript-eslint/no-var-requires
-  const value = require(join(__dirname, '..', '..', '..', 'scripts', 'update-state-info-center.js'))[name];
-  if (typeof value !== 'string') throw new Error(`${name} is not exported as a string by scripts/update-state-info-center.js`);
+  const value = require(join(__dirname, '..', '..', '..', 'scripts', 'setup-plaschema.js'))[name];
+  if (typeof value !== 'string') throw new Error(`${name} is not exported as a string by scripts/setup-plaschema.js`);
   return value;
 }
 
@@ -815,7 +810,7 @@ describe('The Contact Centre script on the phone line', () => {
           const after = timeOfDayGreeting('Africa/Lagos');
           const first = res.body.conversation_config_override.agent.first_message;
           expect([before, after]).toContain(first.split(',')[0]);
-          expect(first).toMatch(/My name is Nanpan\. To get started, may I kindly know your full name\?$/);
+          expect(first).toMatch(/My name is Sarah\. To get started, may I kindly know your full name\?$/);
           expect(first).not.toContain('{');
         });
 
@@ -897,95 +892,55 @@ describe('The Contact Centre script on the phone line', () => {
   // ── What the agent is told ──────────────────────────────────────────────
   describe('the prompt and the first message', () => {
     const plateau = {
-      name: 'Plateau State Government Citizen Contact Centre',
-      slug: 'plateau-state',
+      name: 'PLASCHEMA',
+      slug: 'plaschema',
       timezone: 'Africa/Lagos',
-      welcomeMessage: plateauConstant('STATE_WELCOME_MESSAGE'),
-      aiPersonaPrompt: plateauConstant('STATE_PERSONA_PROMPT'),
+      welcomeMessage: plaschemaConstant('WELCOME_MESSAGE'),
+      aiPersonaPrompt: plaschemaConstant('PERSONA_PROMPT'),
     };
     const shared = (o = plateau) => agentPromptFor({ ...o, aiPersonaPrompt: null });
 
     const NDPA_NOTICE =
       'To help us resolve your issue and follow up with you, this call is being recorded and your personal details will be logged into our enrollee support system.';
 
-    it('the Plateau greeting is Phase 1, timed, says it is a virtual assistant, includes the NDPA notice, and ends by asking the name', () => {
+    it('the PLASCHEMA greeting is Phase 1, timed, names the Helpline and Sarah, includes the NDPA notice, and asks how to help', () => {
       const morning = renderWelcome(plateau, new Date('2026-11-13T07:00:00Z')); // 08:00 in Jos
       expect(morning).toBe(
-        `<governor>Good morning, and welcome to the Plateau State Government Citizen Contact Centre. Our virtual assistant will help you now.</governor> <break time="1.0s" /> I'm Nanpan, the virtual assistant with the Ministry of Information. ${NDPA_NOTICE} May I have your full name?`
+        `Good morning! Thank you for calling the PLASCHEMA Helpline, the Plateau State Contributory Healthcare Management Agency. My name is Sarah. ${NDPA_NOTICE} How can I help you today?`
       );
-      expect(morning).not.toMatch(/how (can|may) I (help|assist)/i);
+      expect(morning).not.toMatch(/<governor>|Citizen Contact Centre|Ministry of Information/);
       // The stored copy cannot know the hour.
-      expect(firstMessageFor(plateau)).toMatch(/^<governor>Hello, and welcome/);
+      expect(firstMessageFor(plateau)).toMatch(/^Hello! Thank you for calling the PLASCHEMA Helpline/);
     });
 
     // Returning callers were asked their name on every call: the stored opening
-    // is spoken before lookup-customer runs, and it ended "May I have your full
-    // name?". Callers ring from the same number, so the lookup recognises them —
-    // the opening must not ask first.
+    // is spoken before lookup-customer runs. Callers ring from the same number,
+    // so the lookup recognises them — the opening must not ask first.
     it('the stored opening does not ask for a name before the caller has been looked up', () => {
       const stored = firstMessageFor(plateau);
       expect(stored).not.toMatch(/your (full )?name/i);
-      // Ends with the NDPA notice and the bridge's welcome line: "How may I help you today?" unless the
-      // caller was recognised, then "Welcome back, <name>. …".
-      expect(stored).toMatch(/I'm Nanpan, the virtual assistant with the Ministry of Information\. To help us resolve your issue and follow up with you, this call is being recorded and your personal details will be logged into our enrollee support system\. \{\{sip_welcome\}\}$/);
-      // The agency's own variant of the closing question is caught too.
-      expect(
-        openingForUnknownCaller("<governor>Hi! Welcome.</governor> <break time=\"1.0s\" /> Good morning, I'm Gwaman, the virtual assistant. May I have your full name?")
-      ).toBe("<governor>Hi! Welcome.</governor> <break time=\"1.0s\" /> Good morning, I'm Gwaman, the virtual assistant. {{sip_welcome}}");
+      // An agency's closing name question is replaced by the bridge's welcome line.
+      expect(openingForUnknownCaller("Good morning, I'm Sarah. May I have your full name?")).toBe("Good morning, I'm Sarah. {{sip_welcome}}");
       // The whole closing sentence goes, not just the question inside it.
-      expect(openingForUnknownCaller('Hello, and welcome. My name is Nanpan. To get started, may I kindly know your full name?'))
-        .toBe('Hello, and welcome. My name is Nanpan. {{sip_welcome}}');
+      expect(openingForUnknownCaller('Hello, and welcome. My name is Sarah. To get started, may I kindly know your full name?'))
+        .toBe('Hello, and welcome. My name is Sarah. {{sip_welcome}}');
       // Any other ending is the agency's own wording and stays.
-      expect(openingForUnknownCaller("I'm Gwaman, the virtual assistant.")).toBe("I'm Gwaman, the virtual assistant.");
+      expect(openingForUnknownCaller("I'm Sarah, the virtual assistant.")).toBe("I'm Sarah, the virtual assistant.");
       // The rule the agent works to says the same.
       expect(agentPromptFor(plateau)).toMatch(/NEVER ask for a name before you know who is calling/);
     });
 
-    // By the agency's decision the Governor greets and hands over: he does not
-    // say his name or his title.
-    it('the Governor greets without his name or title', () => {
-      const governor = renderWelcome(plateau, new Date('2026-11-13T07:00:00Z')).match(/<governor>([\s\S]*?)<\/governor>/)![1];
-      expect(governor).not.toMatch(/Mutfwang|Caleb|Governor|my name is/i);
-      expect(governor).toMatch(/^Good morning, and welcome/);
-      // A pause between the two voices, so the hand-over is not rushed.
-      expect(renderWelcome(plateau, new Date('2026-11-13T07:00:00Z'))).toMatch(/<\/governor> <break time="1\.0s" \/> I'm /);
-    });
-
-    // A stored persona saved before the names rotated still says "You are
-    // Nanpan"; read as written, every call introduced itself as Nanpan.
-    it('reads a stored Plateau persona that names Nanpan as the per-call name', () => {
-      const prompt = agentPromptFor({ ...plateau, aiPersonaPrompt: 'You are Nanpan, the official AI virtual assistant. Yes, I am Nanpan.' });
-      expect(prompt).toContain('You are {{representative_name}}, the official AI virtual assistant. Yes, I am {{representative_name}}.');
-      expect(prompt).not.toMatch(/You are Nanpan|I am Nanpan/);
-      // Another agency's persona is its own business.
+    it("keeps an agency's stored persona as written", () => {
       const other = agentPromptFor({ name: 'Clinic', slug: 'clinic', timezone: 'Africa/Lagos', welcomeMessage: null, aiPersonaPrompt: 'You are Nanpan.' });
       expect(other).toContain('You are Nanpan.');
     });
 
-    it('rotates through 100 unique Plateau State male names starting with Gwaman on every call', () => {
-      expect(PLATEAU_MALE_NAMES).toHaveLength(100);
-      expect(new Set(PLATEAU_MALE_NAMES).size).toBe(100);
-      expect(PLATEAU_MALE_NAMES[0]).toBe('Gwaman');
-
-      const firstPersona = pickPlateauMalePersona();
-      const secondPersona = pickPlateauMalePersona();
-      expect(PLATEAU_MALE_NAMES).toContain(firstPersona.name);
-      expect(PLATEAU_MALE_NAMES).toContain(secondPersona.name);
-      expect(secondPersona.name).not.toBe(firstPersona.name);
-
-      const dynamicMorning = renderWelcome(plateau, new Date('2026-11-13T07:00:00Z'), firstPersona);
-      expect(dynamicMorning).toBe(
-        `<governor>Good morning, and welcome to the Plateau State Government Citizen Contact Centre. Our virtual assistant will help you now.</governor> <break time="1.0s" /> I'm ${firstPersona.name}, the virtual assistant with the Ministry of Information. ${NDPA_NOTICE} May I have your full name?`
-      );
-    });
-
-    // Nanpan's own spoken handoff after `</governor>` stays concise even with the
-    // mandatory NDPA disclosure (<= 45 words) before its question.
+    // The opening stays concise even with the mandatory NDPA disclosure.
     const words = (s: string) => s.trim().split(/\s+/).length;
     it('every opening stays concise and includes the NDPA disclosure before its question', () => {
-      const nanpanPart = renderWelcome(plateau, new Date('2026-11-13T07:00:00Z')).replace(/^<governor>[\s\S]*?<\/governor>\s*/, '').replace(/^<break[^>]*\/>\s*/, '');
-      expect(nanpanPart).toContain(NDPA_NOTICE);
-      expect(words(nanpanPart)).toBeLessThanOrEqual(45);
+      const opening = renderWelcome(plateau, new Date('2026-11-13T07:00:00Z'));
+      expect(opening).toContain(NDPA_NOTICE);
+      expect(words(opening)).toBeLessThanOrEqual(60);
       const def = agentDefinitionFor(plateau, ['t1']) as any;
       // English only: no Hausa preset, so no second opening.
       expect(def.conversationConfig.languagePresets).toEqual({});
@@ -1031,8 +986,8 @@ describe('The Contact Centre script on the phone line', () => {
     it('no source of the prompt still asks the dropped questions or makes them compulsory', () => {
       const sources = {
         'the shared prompt': SYSTEM_PROMPT,
-        'the Plateau persona': plateau.aiPersonaPrompt,
-        'the composed Plateau prompt': agentPromptFor(plateau),
+        'the PLASCHEMA persona': plateau.aiPersonaPrompt,
+        'the composed PLASCHEMA prompt': agentPromptFor(plateau),
       };
       for (const [where, text] of Object.entries(sources)) {
         for (const pattern of [...DROPPED_QUESTIONS, ...COMPULSION]) {

@@ -98,7 +98,7 @@ describe('the caller\'s voice says man or woman', () => {
     expect(LANGUAGE_RULE).toMatch(/for a woman say "ita ce", for a man "shi ne"/);
     expect(LANGUAGE_RULE).toMatch(/"Shugaban … shi ne …" for a man\)\. Never mix them/);
     for (const g of ['male', 'female'] as const) expect(callerGenderNote(g)).toMatch(/never ask the caller whether they are a man or a woman/);
-    const tool = localToolDefinitions({ contactCentre: true }).find((t) => t.function.name === 'update-caller-profile')!;
+    const tool = localToolDefinitions().find((t) => t.function.name === 'update-caller-profile')!;
     expect(JSON.stringify(tool.function.parameters)).toMatch(/NEVER ask a caller whether they are a man or a woman/);
   });
 });
