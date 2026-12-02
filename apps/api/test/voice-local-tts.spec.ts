@@ -12,7 +12,6 @@ import {
   resetSpitchCircuit,
   spitchCircuitState,
   SpitchTts,
-  StaticGovernorAudio,
   YarnGptTts,
   spitchDeadlineMs,
   spitchSlotsInUse,
@@ -124,19 +123,19 @@ describe('voice-local TTS providers & PCM downsampling', () => {
     expect(forPlayback(Buffer.alloc(1600)).length).toBe(1600);
   });
 
-  it('re-renders cached clips from resampled engines after a resampler change, never the Governor\'s ElevenLabs clips', () => {
+  it('re-renders cached clips from resampled engines after a resampler change, never ElevenLabs clips', () => {
     const spitch = new CachedSpeech(new SpitchTts({ key: 'k', voice: 'jude' }), null);
     const legacySpitchKey = require('../src/voice-local/tts-cache').TtsCache.keyOf(
       { engine: 'spitch', voice: 'jude', rate: '1.0', format: 'slin8k' },
       'Hello.',
     );
     expect(spitch.key('Hello.')).not.toBe(legacySpitchKey);
-    const gov = new CachedSpeech(new ElevenLabsTts('k', 'gov', 'm', { stability: 0.5, similarityBoost: 0.5, speed: 0.9 }) as any, null);
-    const legacyGovKey = require('../src/voice-local/tts-cache').TtsCache.keyOf(
-      { engine: 'elevenlabs', voice: 'gov', rate: '', format: 'slin8k' },
+    const eleven = new CachedSpeech(new ElevenLabsTts('k', 'el', 'm', { stability: 0.5, similarityBoost: 0.5, speed: 0.9 }) as any, null);
+    const legacyElevenKey = require('../src/voice-local/tts-cache').TtsCache.keyOf(
+      { engine: 'elevenlabs', voice: 'el', rate: '', format: 'slin8k' },
       'Good morning.',
     );
-    expect(gov.key('Good morning.')).toBe(legacyGovKey);
+    expect(eleven.key('Good morning.')).toBe(legacyElevenKey);
   });
 
   it('never lets more Spitch requests run at once than the limit, even as slots are handed over', async () => {
@@ -377,32 +376,6 @@ describe('voice-local TTS providers & PCM downsampling', () => {
     expect(isCacheable('To help us resolve your issue, this call is being recorded.', ['Steven'])).toBe(true);
   });
 
-  it('plays ONLY the 3 approved studio Governor WAV recordings with zero network TTS calls', async () => {
-    const gov = StaticGovernorAudio.fromDisk();
-    expect(gov).not.toBeNull();
-    const realFetch = global.fetch;
-    let fetchCalls = 0;
-    global.fetch = (async () => {
-      fetchCalls++;
-      throw new Error('must never call network TTS for approved Governor greetings');
-    }) as any;
-    try {
-      const morning = await gov!.synthesize('Good morning, and welcome to the Plateau State Government Citizen Contact Centre.');
-      const afternoon = await gov!.synthesize('Good afternoon, and welcome to the Plateau State Government Citizen Contact Centre.');
-      const evening = await gov!.synthesize('Good evening, and welcome to the Plateau State Government Citizen Contact Centre.');
-      // All 3 approved clips are ~8.7–8.9s at 8 kHz 16-bit mono (~139 KB each) and distinct.
-      expect(morning.length).toBeGreaterThan(100_000);
-      expect(afternoon.length).toBeGreaterThan(100_000);
-      expect(evening.length).toBeGreaterThan(100_000);
-      expect(morning.equals(afternoon)).toBe(false);
-      expect(afternoon.equals(evening)).toBe(false);
-      expect(morning.equals(evening)).toBe(false);
-      expect(fetchCalls).toBe(0);
-    } finally {
-      global.fetch = realFetch;
-    }
-  });
-
   it('pre-buffers multi-sentence replies so a slower second sentence never causes a mid-speech silence gap', async () => {
     const tone = (ms: number) => {
       const buf = Buffer.alloc(ms * 16);
@@ -436,7 +409,6 @@ describe('voice-local TTS providers & PCM downsampling', () => {
           return { send: () => undefined, close: () => undefined };
         },
         assistantVoice: new CachedSpeech(engine as any, null),
-        governorVoice: null,
         llm: async function* () {
           yield { type: 'text', delta: 'Sure, I can help you with that. ' };
           yield { type: 'text', delta: 'The water project in Jos North is currently active.' };

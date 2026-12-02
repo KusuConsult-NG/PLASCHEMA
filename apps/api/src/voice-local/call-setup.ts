@@ -171,8 +171,8 @@ export function callSystemPrompt(
 /**
  * The opening, at THIS moment's clock (firstMessageFor has no clock and says
  * "Hello" for {greeting}, and no pre-rendered "Good morning/afternoon/evening"
- * clip ever matched). An agency opening with a Governor part keeps it for
- * every caller; otherwise the conversation-start override, else the default.
+ * clip ever matched): the conversation-start override, else the agency's
+ * welcome rendered at the call's clock, else the default.
  */
 export function callOpening(
   org: AgentOrganization,
@@ -205,8 +205,9 @@ export function withoutClosingQuestion(opening: string): string {
 }
 
 function openingTemplate(org: AgentOrganization, persona: TeamPersona, now: Date, override?: string): string {
-  const hasGovernorIntro = /<governor>/i.test(org.welcomeMessage ?? '');
-  return hasGovernorIntro ? openingForUnknownCaller(renderWelcome(org, now, persona)) : (override ?? firstMessageFor(org, persona));
+  if (override) return override;
+  // At this call's clock: "Good morning", not the stored copy's "Hello".
+  return org.welcomeMessage ? openingForUnknownCaller(renderWelcome(org, now, persona)) : firstMessageFor(org, persona);
 }
 
 /** The question an opening ends with ("How may I help you today?"), if it ends with one. */

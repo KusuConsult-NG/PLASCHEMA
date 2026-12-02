@@ -32,7 +32,6 @@ async function call(opts: { reply: string; said?: string; lang?: 'ha' | 'pcm'; s
       },
       assistantVoice: voice,
       hausaVoice: voice,
-      governorVoice: null,
       llm: async function* (m: ChatMessage[]): AsyncGenerator<LlmEvent> {
         const last = m[m.length - 1];
         if (last.role === 'tool') {

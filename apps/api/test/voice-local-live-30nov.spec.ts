@@ -59,7 +59,6 @@ async function call(model: Model, opts: { lang?: 'ha'; opening?: string } = {}) 
       },
       assistantVoice: assistant,
       hausaVoice: hausa,
-      governorVoice: null,
       llm: (m: ChatMessage[], _t: unknown, signal?: AbortSignal) => {
         requests.push(m.map((x) => ({ ...x })) as ChatMessage[]);
         return model(m, ++n, signal);

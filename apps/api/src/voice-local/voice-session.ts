@@ -54,8 +54,6 @@ export interface SessionDeps {
   hausaVoice?: CachedSpeech | null;
   /** The owner's recording of the Hausa welcome (8 kHz slin); null or absent synthesises it in the Hausa voice. */
   hausaWelcome?: Buffer | null;
-  /** The Governor's voice for `<governor>` in the opening; null speaks it in the assistant's voice. */
-  governorVoice: CachedSpeech | null;
   llm(messages: ChatMessage[], tools: OpenAiTool[], signal: AbortSignal, onUsage?: OnUsage): AsyncIterable<LlmEvent>;
   tools: OpenAiTool[];
   /** Optional: prime the model provider's prompt cache while the opening plays. */
@@ -67,7 +65,7 @@ export interface SessionDeps {
 
 export interface SessionSetup {
   systemPrompt: string;
-  /** The opening as stored, with `<governor>` and `<break>` markup intact. */
+  /** The opening as stored, with `<break>` markup intact. */
   opening: string;
   /** Words that identify this caller (their name): never written to the speech cache. */
   personal: string[];
@@ -856,7 +854,7 @@ export class VoiceSession {
     // level, so a cough or a generator does not cut the assistant off.
     // Never while the opening is still before its question: the greeting and
     // the recording notice are played whole, and a caller saying "good evening"
-    // back to the Governor is not talking over anyone.
+    // back to the greeting is not talking over anyone.
     if (this.inGreeting()) return;
     const loudFor = this.lastLoudAt ? this.now() - this.lastLoudAt : null;
     if ((this.playQueue.length > 0 || this.responding) && isBargeIn(text, loudFor)) {
@@ -960,7 +958,7 @@ export class VoiceSession {
     this.nudges = 0;
     if (this.inGreeting()) {
       // Before the opening has asked its question. Answered now, "Good." (from
-      // "good evening" to the Governor) was taken as the answer to "Are you
+      // "good evening" said back to the greeting) was taken as the answer to "Are you
       // still calling from Rockhaven?", and the reply "Thank you for
       // confirming" played the moment that question ended.
       this.turnAudio = [];
@@ -1919,26 +1917,22 @@ export class VoiceSession {
   private async speakOpening(opening: string): Promise<string> {
     // Split long assistant opening text into individual sentences so static
     // lines (like the NDPA disclosure) cache independently on disk and short
-    // chunks synthesise fast in parallel while the Governor's intro is playing.
+    // chunks synthesise fast in parallel.
     const expanded = openingSentences(opening);
 
     // Kick off synthesis for all spoken segments in parallel, then enqueue in order.
     const openingStarted = this.now();
     const tasks = expanded.map((seg) => {
       if (seg.kind === 'break') return { seg, promise: null as Promise<Buffer> | null };
-      const voice = seg.kind === 'governor' && this.deps.governorVoice ? this.deps.governorVoice : this.deps.assistantVoice;
+      const voice = this.deps.assistantVoice;
       const promise = (async () => {
         try {
-          const r = await voice.speak(seg.text, { personal: this.setup.personal, alwaysCache: seg.kind === 'governor' });
+          const r = await voice.speak(seg.text, { personal: this.setup.personal });
           // How long each part of the opening took, and whether it came from
           // disk: the first thing to read when a caller reports silence.
           this.deps.log('voice_local_opening_part', { part: seg.kind, cached: r.cached, ms: this.now() - openingStarted, chars: seg.text.length });
           return r.audio;
         } catch (err) {
-          if (voice === this.deps.governorVoice) {
-            this.deps.log('voice_local_governor_unavailable', { error: (err as Error).message });
-            return (await this.deps.assistantVoice.speak(seg.text, { personal: this.setup.personal })).audio;
-          }
           // Once more before handing the caller to the backup agent: a slow
           // first render (a new speed, a cold cache) is not a dead provider.
           this.deps.log('voice_local_opening_retry', { error: (err as Error).message, chars: seg.text.length });
@@ -2377,11 +2371,10 @@ export function plain(text: string): string {
     .trim();
 }
 
-export type OpeningSegment = { kind: 'governor' | 'assistant'; text: string } | { kind: 'break'; ms: number };
+export type OpeningSegment = { kind: 'assistant'; text: string } | { kind: 'break'; ms: number };
 
 /**
- * The opening as the call speaks it: the Governor's part, pauses, and the
- * assistant's part one SENTENCE at a time (each cached and synthesised on its
+ * The opening as the call speaks it: pauses, and the assistant's words one SENTENCE at a time (each cached and synthesised on its
  * own). The prerender script uses this same function, so what it puts on disk
  * is exactly what a call asks for.
  */
@@ -2397,10 +2390,10 @@ export function openingSentences(opening: string): OpeningSegment[] {
   return out;
 }
 
-/** "<governor>…</governor> <break time="1.0s" /> I'm …" → governor, pause, assistant. */
+/** "Good morning. <break time="1.0s" /> I'm …" → assistant, pause, assistant. Other markup is not spoken. */
 export function openingSegments(opening: string): OpeningSegment[] {
   const out: OpeningSegment[] = [];
-  const re = /<governor>([\s\S]*?)<\/governor>|<break\s+time="([\d.]+)s"\s*\/>/g;
+  const re = /<break\s+time="([\d.]+)s"\s*\/>/g;
   let last = 0;
   let m: RegExpExecArray | null;
   const pushText = (raw: string) => {
@@ -2409,12 +2402,7 @@ export function openingSegments(opening: string): OpeningSegment[] {
   };
   while ((m = re.exec(opening))) {
     pushText(opening.slice(last, m.index));
-    if (m[1] !== undefined) {
-      const t = plain(m[1]);
-      if (t) out.push({ kind: 'governor', text: t });
-    } else {
-      out.push({ kind: 'break', ms: Math.min(5_000, Math.round(Number(m[2]) * 1000)) });
-    }
+    out.push({ kind: 'break', ms: Math.min(5_000, Math.round(Number(m[1]) * 1000)) });
     last = re.lastIndex;
   }
   pushText(opening.slice(last));

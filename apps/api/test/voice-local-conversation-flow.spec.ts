@@ -214,7 +214,6 @@ describe('the call loop speaks with pauses, in parts, and in the right words', (
         },
         assistantVoice: new CachedSpeech(engine as any, null),
         ...(opts.hausa ? { hausaVoice: new CachedSpeech(engine as any, null) } : {}),
-        governorVoice: null,
         llm: async function* () {
           yield { type: 'text' as const, delta: reply };
         },
@@ -395,7 +394,6 @@ describe('a report is registered only after a clear yes', () => {
           return { send: () => undefined, close: () => undefined };
         },
         assistantVoice: new CachedSpeech({ name: 't', synthesize: async () => Buffer.alloc(320) } as any, null),
-        governorVoice: null,
         llm: async function* (messages) {
           const last = messages[messages.length - 1];
           if (last.role === 'tool') {
@@ -480,7 +478,6 @@ describe('the pause before a reply is a server setting', () => {
           } as any,
           null,
         ),
-        governorVoice: null,
         llm: async function* () {
           yield { type: 'text' as const, delta: 'Thank you for that, Steven. This second sentence is slow to make.' };
         },
@@ -530,7 +527,6 @@ describe('the pause before a reply is a server setting', () => {
           } as any,
           null,
         ),
-        governorVoice: null,
         llm: async function* () {
           yield { type: 'text' as const, delta: 'Thank you, which ward and community are you calling from? This second sentence is slow to make.' };
         },
@@ -678,7 +674,6 @@ describe('checklist A4: the agent stops when the caller talks over it', () => {
           return { send: () => undefined, close: () => undefined };
         },
         assistantVoice: new CachedSpeech({ name: 't', synthesize: async () => tone } as any, null),
-        governorVoice: null,
         llm: async function* (messages) {
           const last = String(messages[messages.length - 1].content ?? '');
           answered.push(last);
@@ -729,7 +724,6 @@ describe('the caller can stop the agent with one word', () => {
           return { send: () => undefined, close: () => undefined };
         },
         assistantVoice: new CachedSpeech({ name: 't', synthesize: async () => tone } as any, null),
-        governorVoice: null,
         llm: async function* () {
           yield { type: 'text' as const, delta: 'Here is a long answer that takes a while to say.' };
         },
@@ -801,7 +795,6 @@ describe('checklist H2: a silent caller is asked whether they are there, then th
         close: () => (closed = true),
         stt: async () => ({ send: () => undefined, close: () => undefined }),
         assistantVoice: new CachedSpeech({ name: 't', synthesize: async (t: string) => (spoken.push(t), Buffer.alloc(320)) } as any, null),
-        governorVoice: null,
         now: () => Date.now() + offset,
         llm: async function* () {
           modelCalls++;
@@ -945,7 +938,6 @@ describe('multilingual phone line: English, Hausa (Amina), and Nigerian Pidgin (
         },
         assistantVoice: new CachedSpeech({ name: 'spitch', voice: 'lucy', synthesize: async (t: string) => (lucySaid.push(t), tone) } as any, null),
         hausaVoice: new CachedSpeech({ name: 'spitch', voice: 'amina', synthesize: async (t: string) => (aminaSaid.push(t), tone) } as any, null),
-        governorVoice: null,
         llm: async function* (messages) {
           const last = messages[messages.length - 1];
           if (last.role === 'user' && /Hausa/i.test(last.content)) {
@@ -1016,7 +1008,6 @@ describe('multilingual phone line: English, Hausa (Amina), and Nigerian Pidgin (
           },
           assistantVoice: voice,
           hausaVoice,
-          governorVoice: null,
           llm: async function* (messages) {
             const last = messages[messages.length - 1];
             if (phase === 'en') {

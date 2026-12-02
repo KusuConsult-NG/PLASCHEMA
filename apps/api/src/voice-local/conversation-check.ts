@@ -888,7 +888,6 @@ export async function runScenario(
         return { send: () => undefined, close: () => undefined };
       },
       assistantVoice: new CachedSpeech(engine as any, null),
-      governorVoice: null,
       llm: (m, t, s, u) => (llm === streamChat ? streamChat(m, t, s, recordingFetch, (x) => (addCheckUsage(x), u?.(x))) : llm(m, t, s)),
       tools: localToolDefinitions(),
       runTool: async (name, args) => {

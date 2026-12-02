@@ -33,7 +33,7 @@ const org = {
   industry: 'GOVERNMENT',
   timezone: 'Africa/Lagos',
   welcomeMessage:
-    '<governor>{greeting}, and welcome to the Plateau State Government Citizen Contact Centre.</governor> <break time="1.0s" /> I\'m {name}, the virtual assistant. This call is being recorded. How may I help you today?',
+    '{greeting}, and welcome to the Plateau State Government Citizen Contact Centre. <break time="1.0s" /> I\'m {name}, the virtual assistant. This call is being recorded. How may I help you today?',
 } as any;
 const persona = TEAM_PERSONAS.nanpan;
 const NOW = new Date('2026-11-28T10:00:00Z');
@@ -60,7 +60,7 @@ describe('the language question', () => {
     // This agency's own closing question.
     expect(callWelcome(org, persona, {}, NOW)).toBe('How may I help you today?');
     // An opening ending in the name question: the call's {{sip_welcome}}, a returning caller's welcome back included.
-    const named = { ...org, welcomeMessage: '<governor>{greeting}.</governor> I\'m {name}. May I have your name, please?' };
+    const named = { ...org, welcomeMessage: '{greeting}. I\'m {name}. May I have your name, please?' };
     expect(callWelcome(named, persona, { sip_welcome: 'Welcome back, Amina. How may I help you today?' }, NOW)).toBe('Welcome back, Amina. How may I help you today?');
     expect(callOpening(named, persona, { sip_welcome: 'x' }, NOW, undefined, { askLanguage: true }).endsWith(`I'm Nanpan. ${LANGUAGE_QUESTION}`)).toBe(true);
   });
@@ -181,7 +181,6 @@ describe('one language rule for the model', () => {
         },
         assistantVoice: new CachedSpeech({ name: 'spitch', voice: 'lucy', synthesize: async () => tone } as any, null),
         hausaVoice: new CachedSpeech({ name: 'spitch', voice: 'amina', synthesize: async (t: string) => (aminaSaid.push(t), tone) } as any, null),
-        governorVoice: null,
         llm: async function* (messages) {
           const last = messages[messages.length - 1];
           if (last.role === 'user' && /kashe|end/i.test(last.content)) {
@@ -224,7 +223,6 @@ describe('one language rule for the model', () => {
           },
           assistantVoice: new CachedSpeech({ name: 'spitch', voice: 'lucy', synthesize: async (t: string) => (lucySaid.push(t), tone) } as any, null),
           hausaVoice: new CachedSpeech({ name: 'spitch', voice: 'amina', synthesize: async (t: string) => (aminaSaid.push(t), tone) } as any, null),
-          governorVoice: null,
           llm: async function* () {
             llmCalls++;
             yield { type: 'text' as const, delta: 'Should not be called.' };
@@ -293,7 +291,6 @@ describe('one language rule for the model', () => {
         assistantVoice: new CachedSpeech({ name: 'spitch', voice: 'lucy', synthesize: async () => tone } as any, null),
         hausaVoice: new CachedSpeech({ name: 'spitch', voice: 'amina', synthesize: async (t: string) => (aminaSaid.push(t), tone) } as any, null),
         hausaWelcome: marker,
-        governorVoice: null,
         llm: async function* () {
           llmCalls++;
           yield { type: 'text' as const, delta: 'Should not be called.' };
@@ -374,7 +371,6 @@ describe('one language rule for the model', () => {
         },
         assistantVoice: new CachedSpeech({ name: 'spitch', voice: 'lucy', synthesize: async (t: string) => (lucySaid.push(t), tone) } as any, null),
         hausaVoice: new CachedSpeech({ name: 'spitch', voice: 'amina', synthesize: async (t: string) => (aminaSaid.push(t), tone) } as any, null),
-        governorVoice: null,
         llm: async function* () {
           yield { type: 'text' as const, delta: 'Sure, continuing in English.' };
         },
@@ -413,7 +409,6 @@ describe('one language rule for the model', () => {
         },
         assistantVoice: new CachedSpeech({ name: 'spitch', voice: 'lucy', synthesize: async (t: string) => (lucy2.push(t), tone) } as any, null),
         hausaVoice: new CachedSpeech({ name: 'spitch', voice: 'amina', synthesize: async (t: string) => (amina2.push(t), tone) } as any, null),
-        governorVoice: null,
         llm: async function* () {
           yield { type: 'text' as const, delta: 'Kayi hakuri Malam Steven. Barka da sake dawowa!' };
         },
@@ -524,7 +519,6 @@ describe('review of #183 (30 Nov 2026)', () => {
         close: () => undefined,
         stt: async () => ({ send: () => undefined, close: () => undefined }),
         ...voices(said),
-        governorVoice: null,
         llm: async function* () {},
         tools: [],
         runTool: async () => ({ ok: true }),
@@ -556,7 +550,6 @@ describe('review of #183 (30 Nov 2026)', () => {
         stt: async () => ({ send: () => undefined, close: () => undefined }),
         ...voices(said2),
         hausaWelcome: marker,
-        governorVoice: null,
         llm: async function* () {},
         tools: [],
         runTool: async () => ({ ok: true }),
@@ -585,7 +578,6 @@ describe('review of #183 (30 Nov 2026)', () => {
           return { send: () => undefined, close: () => undefined };
         },
         ...voices({ lucy: [], amina: [] }),
-        governorVoice: null,
         llm: async function* () {
           turn++;
           if (turn === 1) yield { type: 'tool_calls' as const, calls: [{ id: 't1', type: 'function', function: { name: 'set-call-language', arguments: '{"language":"pcm"}' } }] as any };
@@ -650,7 +642,6 @@ describe('Spitch Hausa STT integration in VoiceSession', () => {
         },
         assistantVoice: new CachedSpeech({ name: 'spitch', voice: 'lucy', synthesize: async () => tone } as any, null),
         hausaVoice: new CachedSpeech({ name: 'spitch', voice: 'amina', synthesize: async () => tone } as any, null),
-        governorVoice: null,
         llm: async function* (messages) {
           const last = messages[messages.length - 1];
           if (last?.role === 'user' && typeof last.content === 'string') seenByLlm.push(last.content);
@@ -708,7 +699,6 @@ describe('Spitch Hausa STT integration in VoiceSession', () => {
           return 'should not run';
         },
         assistantVoice: new CachedSpeech({ name: 'spitch', voice: 'lucy', synthesize: async () => tone } as any, null),
-        governorVoice: null,
         llm: async function* (messages) {
           const last = messages[messages.length - 1];
           if (last?.role === 'user' && typeof last.content === 'string') enSeen.push(last.content);
@@ -775,7 +765,6 @@ describe('Spitch Hausa STT integration in VoiceSession', () => {
         },
         assistantVoice: new CachedSpeech({ name: 'spitch', voice: 'lucy', synthesize: async (t: string) => (spoken.push(t), tone) } as any, null),
         hausaVoice: new CachedSpeech({ name: 'spitch', voice: 'amina', synthesize: async (t: string) => (spoken.push(t), tone) } as any, null),
-        governorVoice: null,
         llm: async function* (messages) {
           const last = [...messages].reverse().find((m) => m.role === 'user') as any;
           llmSeen.push(String(last?.content ?? ''));

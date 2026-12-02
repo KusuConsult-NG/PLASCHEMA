@@ -222,17 +222,17 @@ describe('Agent tool catalogue', () => {
 
   // Callers said the voices did not sound like the originals: the
   // multilingual v3 model with expressive mode, lowered stability and an
-  // off-1.0 speed. Two voices only: the assistant (Sarah on the PLASCHEMA
-  // line) and the inherited Governor voice, at the settings they sounded right on.
-  it('speaks in exactly two voices, on the English model, at normal speed', () => {
+  // off-1.0 speed. One voice only, the assistant's (Sarah on the PLASCHEMA
+  // line), at the settings it sounded right on.
+  it('speaks in exactly one voice, on the English model, at normal speed', () => {
     const def = agentDefinitionFor({ ...ORG, voiceId: null }, []) as any;
     const tts = def.conversationConfig.tts;
     expect(tts.modelId).toBe('eleven_flash_v2');
     expect(tts.voiceId).toBe('EXAVITQu4vr4xnSDxMaL');
     expect(tts.expressiveMode).toBeUndefined();
     expect(tts.speed).toBe(1.0);
-    expect(tts.supportedVoices.map((v: any) => [v.label, v.voiceId])).toEqual([['governor', 'pAqGcXrGBThHKNv6yJnM']]);
-    expect(tts.supportedVoices[0].speed).toBe(1.0);
+    // Sent empty, so a sync also clears the State's Governor voice from an agent that had it.
+    expect(tts.supportedVoices).toEqual([]);
   });
 
   // Calls dropped in the middle of the agent talking. ElevenLabs counts this

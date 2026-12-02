@@ -76,7 +76,6 @@ describe('on a call (after the 30 Nov 2026 revert of #193)', () => {
           return { send: () => undefined, close: () => undefined };
         },
         assistantVoice: voice,
-        governorVoice: null,
         llm: async function* (m: ChatMessage[], _t, signal): AsyncGenerator<LlmEvent> {
           requests.push(m.map((x) => ({ ...x })) as ChatMessage[]);
           await new Promise((r) => setTimeout(r, modelMs));

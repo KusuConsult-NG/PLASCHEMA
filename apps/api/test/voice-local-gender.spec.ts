@@ -119,7 +119,6 @@ describe('on a call', () => {
           return { send: () => undefined, close: () => undefined };
         },
         assistantVoice: new CachedSpeech({ name: 'test', voice: 'v', synthesize: async () => tone } as any, null),
-        governorVoice: null,
         llm: async function* (m: ChatMessage[]): AsyncGenerator<LlmEvent> {
           requests.push(m.map((x) => ({ ...x })) as ChatMessage[]);
           yield { type: 'text', delta: 'Okay.' };

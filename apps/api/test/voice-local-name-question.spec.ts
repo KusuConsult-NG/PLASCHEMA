@@ -40,7 +40,6 @@ async function call(opts: { rounds: string[]; nameOnFile?: boolean; lang?: 'ha' 
       },
       assistantVoice: voice,
       hausaVoice: voice,
-      governorVoice: null,
       llm: async function* (_m: ChatMessage[]): AsyncGenerator<LlmEvent> {
         const i = n++;
         if (i === 0) {

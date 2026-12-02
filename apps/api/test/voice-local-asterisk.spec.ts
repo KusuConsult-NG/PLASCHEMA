@@ -91,7 +91,6 @@ run('voice-local against a real Asterisk', () => {
       }
     };
     voice.assistantEngine = () => new Tone();
-    voice.governorEngine = () => new Tone();
     await app.listen(4555, '127.0.0.1');
     await voice.listen(9192);
   }, 60_000);
@@ -237,7 +236,7 @@ run('voice-local against a real Asterisk', () => {
     expect(rate).toBeLessThan(51);
 
     // Nothing dropped: the speech the caller's side recorded is as long as
-    // every sentence we synthesised (the Governor's line is the 1 s tone).
+    // every sentence we synthesised.
     // The acknowledgements are put on disk after the opening but only played when a reply is slow.
     const notPlayed = ALL_FILLERS.map((t) => asSent.spitchText(t));
     const played = spoken.filter((t) => !notPlayed.includes(t));
@@ -250,8 +249,8 @@ run('voice-local against a real Asterisk', () => {
     // eslint-disable-next-line no-console
     console.log(`speech synthesised=${expectedSpeechSecs.toFixed(2)}s sent=${sentSpeechSecs.toFixed(2)}s heard~${heardSecs.toFixed(2)}s`);
     expect(sentSpeechSecs).toBeGreaterThan(expectedSpeechSecs - 0.1);
-    // A sine is above 1500 for ~88% of its samples; the governor's tone adds 1 s.
-    expect(heardSecs).toBeGreaterThan((expectedSpeechSecs + 1) * 0.8);
+    // A sine is above 1500 for ~88% of its samples.
+    expect(heardSecs).toBeGreaterThan(expectedSpeechSecs * 0.8);
   }, 90_000);
 
   it('the caller talking over a reply stops the agent within a few frames, through Asterisk', async () => {

@@ -418,7 +418,7 @@ describe('ElevenLabs agent provisioning', () => {
 
     it('turns on the conversation-start webhook, with the agent key, on create and on every re-sync', async () => {
       process.env.ELEVENLABS_CONVERSATION_START_WEBHOOK = '1';
-      // An agent carrying the Governor voice: a post-sync voice PATCH once ran
+      // An agent still carrying the State's Governor voice: a post-sync voice PATCH once ran
       // only for such an agent, and it was the request that switched the
       // webhook back off. That PATCH is gone; this keeps the case covered.
       stubWorkspace((req) => {

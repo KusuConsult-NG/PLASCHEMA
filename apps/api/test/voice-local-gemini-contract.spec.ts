@@ -134,7 +134,6 @@ async function call(gem: ReturnType<typeof fakeGemini>, script: (say: (text: str
       },
       assistantVoice: new CachedSpeech(engine as any, null),
       hausaVoice: new CachedSpeech({ ...engine, voice: 'amina' } as any, null),
-      governorVoice: null,
       llm: (messages: ChatMessage[], tools: any[], signal: AbortSignal) => streamChat(messages, tools, signal, gem.fetchImpl) as AsyncIterable<LlmEvent>,
       warm: (m: any[], t: any[]) => warmPromptCache(m, t, gem.fetchImpl),
       tools: localToolDefinitions(),

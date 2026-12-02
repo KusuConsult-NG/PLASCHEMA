@@ -73,7 +73,6 @@ run('voice-local: a real SIP caller through the real dialplan', () => {
       return new Response(new Uint8Array(wavFile(tone.subarray(0, Math.round(24000 * 0.3 * text.split(/\s+/).length) * 2), 1, 24000)), { status: 200 });
     };
     voice.assistantEngine = () => new SpitchTts({ key: 'k', voice: 'jude' });
-    voice.governorEngine = () => new SpitchTts({ key: 'k', voice: 'gov' });
     await app.listen(4555, '127.0.0.1');
     await voice.listen(9192);
     (voice as any).cache = new TtsCache(fs.mkdtempSync(path.join(os.tmpdir(), 'sip-cache-')));

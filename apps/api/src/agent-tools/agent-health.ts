@@ -69,12 +69,6 @@ export function liveSettingsDrift(live: any, expected: any): SettingDrift[] {
   if (Array.isArray(et.supportedVoices) && voices(lt.supportedVoices) !== voices(et.supportedVoices)) {
     add('Additional voices', voices(lt.supportedVoices) || '(none)', voices(et.supportedVoices) || '(none)');
   }
-  // The Governor's speed lives on his own voice entry, not the top-level tts.
-  const govLive = (Array.isArray(lt.supportedVoices) ? lt.supportedVoices : []).find((v: any) => v?.label === 'governor');
-  const govExp = (Array.isArray(et.supportedVoices) ? et.supportedVoices : []).find((v: any) => v?.label === 'governor');
-  if (govLive && govExp && !sameNumber(num(govLive.speed), num(govExp.speed))) {
-    add('Governor speaking speed', govLive.speed, govExp.speed);
-  }
 
   // ── Turn-taking: the setting that hung up on callers mid-sentence ─────────
   const lturn = lc.turn ?? {};

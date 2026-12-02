@@ -260,9 +260,8 @@ every backup says, in its log, that it exists only on this server. Qdrant is
 not backed up: Knowledge & FAQs → Rebuild search index rebuilds it from the
 database.
 
-**A recorded greeting before the assistant** (for example the Governor's
-welcome): put an 8 kHz mono WAV in `bridge/sounds/`, for example
-`governor-welcome.wav`, set `INTRO_SOUND=/opt/bridge/sounds/governor-welcome`
+**A recorded greeting before the assistant**: put an 8 kHz mono WAV in
+`bridge/sounds/`, for example `intro.wav`, set `INTRO_SOUND=/opt/bridge/sounds/intro`
 in `infra/sip-bridge/bridge.env`, and run `./deploy.sh`.
 
 **A network that inspects TLS.** If the build fails with

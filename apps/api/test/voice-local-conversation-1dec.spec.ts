@@ -89,7 +89,6 @@ describe('C: greetings and questions about the assistant are not searched', () =
           return { send: () => undefined, close: () => undefined };
         },
         assistantVoice: voice,
-        governorVoice: null,
         llm: async function* (m: ChatMessage[]): AsyncGenerator<LlmEvent> {
           requests.push(m.map((x) => ({ ...x })) as ChatMessage[]);
           if (m[m.length - 1].role === 'tool') return void (yield { type: 'text', delta: 'Yes, I can hear you clearly. May I have your full name?' });
@@ -123,7 +122,7 @@ describe('C: greetings and questions about the assistant are not searched', () =
 });
 
 describe('C: the script', () => {
-  const org: any = { name: 'Plateau State Government Citizen Contact Centre', slug: 'plateau-state', timezone: 'Africa/Lagos', welcomeMessage: '<governor>x</governor>' };
+  const org: any = { name: 'Plateau State Government Citizen Contact Centre', slug: 'plateau-state', timezone: 'Africa/Lagos', welcomeMessage: 'x' };
   const prompt = callSystemPrompt(org, { id: 'x', name: 'Ngozi', gender: 'female' } as any, { sip_callerstatus: 'new' }, new Date('2026-12-01T10:00:00Z'));
 
   it('no description of places from memory: the examples that taught it are gone', () => {

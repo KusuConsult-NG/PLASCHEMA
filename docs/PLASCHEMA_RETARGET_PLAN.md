@@ -54,10 +54,14 @@ Still to do before any live call:
   that used the State's greeting and persona now use `scripts/setup-plaschema.js`. Every call names
   one assistant (Sarah), so `LOCAL_VOICE_ASSISTANT_GENDER` no longer picks a name; the voice follows
   the persona.
-- **Still in the code, unused by PLASCHEMA:** the Governor greeting (`<governor>` in a welcome
-  message, `StaticGovernorAudio`, `governor-takes.ts`, `data/voice-assets/governor/`, the ElevenLabs
-  Governor voice). It does nothing unless a welcome message contains `<governor>`, and PLASCHEMA's
-  does not. About 40 test files use it as a fixture, so taking it out is a separate change.
+- **Governor greeting removed:** the `<governor>` part of the opening, the approved recordings
+  (`data/voice-assets/governor/`, `StaticGovernorAudio`), the take-picking tool (`governor-takes.ts`),
+  the Governor lines in the pre-render, and the ElevenLabs Governor voice (a sync now sends no extra
+  voice, which clears it from a live agent). The whole opening is in the assistant's voice. Leftover
+  `<governor>` tags in stored text are not spoken. With no override from the conversation-start
+  webhook, the local line renders the agency's welcome at the call's clock ("Good morning").
+  `deploy/*/PHASE3.md` and `docs/reliability/` still describe the State line's Governor greeting;
+  they are records of that deployment and are covered by section 4.
 - The `create-ticket` back end still classifies and routes by State sector and MDA
   (`routedToMda`, `caseClassFor`). PLASCHEMA complaints arrive as `Healthcare`; routing them to
   PLASCHEMA's own teams (quality assurance, enrolment) is a follow-up.
@@ -97,8 +101,9 @@ Still to do:
 
 - The budget back end (`apps/api/src/budget`, `packages/database/src/budget.ts`,
   `packages/orchestrator/src/budget-answers.ts` and its Prisma tables) still exists. It answers only
-  from budget documents an agency has loaded, and PLASCHEMA has none, so callers cannot reach it. Taking
-  it out needs a schema migration.
+  from budget documents an agency has loaded, and PLASCHEMA has none, so callers cannot reach it. Its
+  routes are listed as `AWAITING_REMOVAL` in `apps/api/test/route-accounting.spec.ts`. Taking it out
+  needs a schema migration.
 - Referral teams are free text. PLASCHEMA's real teams (quality assurance, enrolment, claims) should
   be confirmed and offered as a list.
 

@@ -67,7 +67,6 @@ async function session(
         return { send: () => undefined, close: () => undefined };
       },
       assistantVoice: new CachedSpeech({ name: 't', synthesize: async () => Buffer.alloc(320) } as any, null),
-      governorVoice: null,
       llm: async function* (messages) {
         modelCalls++;
         for (const e of reply(messages)) yield e;
@@ -515,7 +514,7 @@ describe('the session enforces it', () => {
 });
 
 describe('the script sent per call', () => {
-  const org: any = { name: 'Plateau State Government Citizen Contact Centre', slug: 'plateau-state', timezone: 'Africa/Lagos', welcomeMessage: '<governor>x</governor>' };
+  const org: any = { name: 'Plateau State Government Citizen Contact Centre', slug: 'plateau-state', timezone: 'Africa/Lagos', welcomeMessage: 'x' };
   const prompt = (status: string) => callSystemPrompt(org, { id: 'x', name: 'Ngozi', gender: 'female' } as any, { sip_callerstatus: status }, new Date('2026-11-28T10:00:00Z'));
 
   it('carries only the instructions for this kind of caller, and never the rule for calls this line does not place', () => {
