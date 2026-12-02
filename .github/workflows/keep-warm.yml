@@ -68,7 +68,7 @@ jobs:
         env:
           # The repository variable wins when it is set; otherwise the MTN Cloud
           # production address.
-          API_BASE_URL: ${{ vars.API_BASE_URL || 'https://contact.plateaustate.gov.ng' }}
+          API_BASE_URL: ${{ vars.API_BASE_URL }}
         run: |
           if [ -z "$API_BASE_URL" ]; then
             # Only reachable if someone sets the variable to an empty string.

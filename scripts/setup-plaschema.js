@@ -176,27 +176,20 @@ const FAQS = [
 
 // -- Guard -------------------------------------------------------------------
 //
-// THIS SCRIPT IS OUT OF SCOPE AND DESTRUCTIVE. It is kept because the content
-// below is accurate PLASCHEMA material (the helpline number and both URLs check
-// out against plaschema.pl.gov.ng), not because it should be run here.
+// THIS IS THE PLASCHEMA HELPLINE'S SETUP SCRIPT, AND IT IS DESTRUCTIVE.
 //
-// The platform is now a Plateau State information hub whose tenants are MDAs.
-// Run unguarded, this script:
+// This repository is the PLASCHEMA Helpline (forked from the Plateau State
+// contact-centre platform). Run with --apply, this script:
 //
-//   * renames whatever organization it finds to "PLASCHEMA" -- and it matches on
-//     `name: 'Kusu Consult'` and `slug: 'ace-demo'`, so on a live deployment it
-//     renames the real agency;
-//   * `deleteMany`s every FaqEntry that organization has;
-//   * overwrites `aiPersonaPrompt` with a health-insurance helpline persona,
-//     which the orchestrator feeds to the model on every citizen message.
+//   * renames the organization it finds to "PLASCHEMA" -- it matches on
+//     `name: 'Kusu Consult'` / `slug: 'ace-demo'` (the dev seed) as well as on
+//     an existing PLASCHEMA organization;
+//   * `deleteMany`s every FaqEntry that organization has and re-seeds them;
+//   * overwrites `aiPersonaPrompt` and `welcomeMessage` with the PLASCHEMA ones;
+//   * syncs the ElevenLabs backup agent.
 //
-// It had no `--apply`, no confirmation and no check on which database it was
-// pointed at, while every comparable script here (`platform:grant`,
-// `contacts:dedupe`, `catalogue:seed`, `models:drop-dead`, `secrets:encrypt`,
-// `user:password`) is report-first. CLAUDE.md records what the missing check
-// costs: probes once pointed at production left 358 test organizations and
-// ~13,900 contacts in the live CRM.
-//
+// Probes once pointed at a production database left 358 test organizations and
+// ~13,900 contacts in a live CRM, so this stays report-first:
 // So: report-only by default, `--apply` to write, and a non-local database is
 // refused outright unless `--i-am-pointing-at-a-shared-database` is also given.
 const ARGV = process.argv.slice(2);
@@ -213,9 +206,8 @@ function refuseUnlessSafe() {
     console.error(
       'Refusing to run: DATABASE_URL does not look local.\n\n' +
       '    This script renames an organization, deletes all of its FAQs and\n' +
-      '    replaces its AI persona with a health-insurance one. The platform is\n' +
-      '    now a Plateau State information hub, so that is almost certainly not\n' +
-      '    what you want on a shared database.\n\n' +
+      '    replaces its AI persona and greeting with the PLASCHEMA ones. Check\n' +
+      '    which database DATABASE_URL points at before running it there.\n\n' +
       '    If you genuinely mean to, re-run with\n' +
       '      --apply --i-am-pointing-at-a-shared-database\n'
     );
@@ -243,10 +235,6 @@ async function main() {
       console.log('  Would DELETE   : ' + existing._count.faqEntries + ' FaqEntry row(s), replaced with ' + FAQS.length);
       console.log('  Would overwrite: aiPersonaPrompt, welcomeMessage, timezone');
       console.log('  Would load     : ' + fs.readdirSync(KB_DIR).filter(f => f.endsWith('.md')).length + ' knowledge document(s)');
-      console.log('');
-      console.log('  NOTE: this agency is served as a Plateau State information hub.');
-      console.log('        Overwriting its persona with a health-insurance one is how a');
-      console.log('        citizen asking about an MDA gets answered about premiums.');
     }
     return;
   }

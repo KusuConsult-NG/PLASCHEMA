@@ -2,7 +2,7 @@
   "name": "ace-platform",
   "version": "1.0.0",
   "private": true,
-  "description": "Customer Care Agent \u2014 AI-Powered Customer Experience for Nigerian Businesses and Government MDAs",
+  "description": "PLASCHEMA Helpline \u2014 AI voice and WhatsApp assistant for the Plateau State Contributory Healthcare Management Agency",
   "workspaces": [
     "apps/*",
     "packages/*"
