@@ -207,29 +207,6 @@ const MACHINE_FACING: Array<{ method: string; path: string; calledBy: string }> 
   { method: 'POST', path: '/api/monitoring/heartbeat', calledBy: 'Production monitor outside the server (GitHub Actions), with MONITOR_TOKEN' },
 ];
 
-/**
- * Routes whose screen was removed on purpose and which are themselves to be
- * removed: the State's budget and projects feature. PLASCHEMA has no budget,
- * and the dashboard page went first; the API, the orchestrator's budget answers
- * and the tables follow in their own change (docs/PLASCHEMA_RETARGET_PLAN.md).
- * Not a place to park a route nobody decided about.
- */
-const AWAITING_REMOVAL: Array<{ method: string; path: string }> = [
-  ['GET', '/api/budget/documents'],
-  ['POST', '/api/budget/documents'],
-  ['POST', '/api/budget/documents/:id/lines'],
-  ['GET', '/api/budget/documents/:id/validation'],
-  ['POST', '/api/budget/documents/:id/approve'],
-  ['POST', '/api/budget/documents/:id/withdraw'],
-  ['GET', '/api/budget/facets'],
-  ['GET', '/api/budget/query'],
-  ['GET', '/api/budget/projects'],
-  ['POST', '/api/budget/projects/import'],
-  ['POST', '/api/budget/projects/:id/approve'],
-  ['GET', '/api/budget/observations'],
-  ['POST', '/api/budget/observations/:id/referred'],
-].map(([method, path]) => ({ method, path }));
-
 const key = (r: { method: string; path: string }) => `${r.method} ${r.path}`;
 
 describe('Route accounting', () => {
@@ -243,7 +220,7 @@ describe('Route accounting', () => {
   });
 
   it('leaves no route unaccounted for', () => {
-    const declared = new Set([...MACHINE_FACING, ...AWAITING_REMOVAL].map(key));
+    const declared = new Set(MACHINE_FACING.map(key));
     const orphans = routes
       .filter((r) => !declared.has(key(r)) && !reachableFromWeb(r.path))
       .map((r) => `${key(r)}   (${r.file})`);
@@ -255,7 +232,7 @@ describe('Route accounting', () => {
 
   it('declares nothing that no longer exists', () => {
     const live = new Set(routes.map(key));
-    const stale = [...MACHINE_FACING, ...AWAITING_REMOVAL].filter((m) => !live.has(key(m))).map(key);
+    const stale = MACHINE_FACING.filter((m) => !live.has(key(m))).map(key);
 
     // Otherwise the list becomes documentation of routes that are gone, which
     // is worse than no list.

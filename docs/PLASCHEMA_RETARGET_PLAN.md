@@ -97,13 +97,17 @@ Done in the clean-up:
   say "team" in place of "MDA". The data fields underneath (`mdaName`, `responsibleMda`,
   `citizenNotifiedAt`, the `citizens` metric) are unchanged.
 
+Also done:
+
+- **Budget back end removed:** the budget and project-register API (`apps/api/src/budget`), its CSV
+  importer, the database helpers (`packages/database/src/budget.ts`), the WhatsApp answers about budgets
+  and projects (`packages/orchestrator/src/budget-answers.ts`) and the four tables. A database that
+  already has the tables needs
+  `packages/database/prisma/migrations/20261202000000_drop_budget_and_project_register/migration.sql`
+  run before the next `db push` (check the row counts it lists first).
+
 Still to do:
 
-- The budget back end (`apps/api/src/budget`, `packages/database/src/budget.ts`,
-  `packages/orchestrator/src/budget-answers.ts` and its Prisma tables) still exists. It answers only
-  from budget documents an agency has loaded, and PLASCHEMA has none, so callers cannot reach it. Its
-  routes are listed as `AWAITING_REMOVAL` in `apps/api/test/route-accounting.spec.ts`. Taking it out
-  needs a schema migration.
 - Referral teams are free text. PLASCHEMA's real teams (quality assurance, enrolment, claims) should
   be confirmed and offered as a list.
 
