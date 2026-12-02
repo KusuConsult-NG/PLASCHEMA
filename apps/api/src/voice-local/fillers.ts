@@ -1,0 +1,223 @@
+/**
+ * What the line says while a reply is being prepared, so the caller is not
+ * left in silence (approved by the owner on 28 Nov 2026, replacing the
+ * earlier "no fillers" rule; see AGENTS.md).
+ *
+ * The rules, all tested in voice-local-fillers.spec.ts:
+ * - never the same line twice in a call; on a very long call, once every line
+ *   has been used, the one used longest ago, never one of the last five;
+ * - the warm line only on a calm call: once the caller has mentioned
+ *   distress, only plain acknowledgements;
+ * - every line at least two words (Spitch renders a bare "Okay." as 0.09 s of
+ *   silence), and nothing personal: each is recorded once and played from disk.
+ */
+
+/** After the caller has spoken and the reply is not ready yet. */
+export const ACK_LINES = [
+  'Alright, thank you.',
+  'Thank you for that.',
+  'I understand, thank you.',
+  'Okay, I have that.',
+  'I hear you, thank you.',
+  'Noted, thank you.',
+  'That is clear, thank you.',
+  'Thank you, that helps.',
+  'Okay, I am following.',
+  'Thank you for explaining.',
+  'Alright, I have noted that.',
+  'I am with you, thank you.',
+];
+
+/** The one warm line: only on a calm call. */
+export const WARM_LINES = ['Okay. You are in good hands, I promise.'];
+
+/** While a lookup or a booking is running. */
+export const LOOKUP_LINES = [
+  'Let me check that for you.',
+  'One moment while I look that up.',
+  'I am checking that now.',
+  'Bear with me, I am looking into it.',
+  'Just a moment, I am pulling that up.',
+];
+
+/**
+ * When the answer has still not started a few seconds after the caller finished
+ * (owner-approved 30 Nov 2026): measured that day, answers took about 5 s,
+ * some 10–16 s, and callers repeated themselves into the silence.
+ */
+export const HOLD_LINES = [
+  'I heard you. Just a moment.',
+  "I'm still with you, one moment please.",
+  "Thank you for waiting, I'm nearly there.",
+  'Still here with you, just a few seconds.',
+];
+
+/**
+ * Said when the caller has been silent for 12 s, twice; the third time the call
+ * says goodbye (owner-approved 1 Dec 2026). Fixed lines, never the model: on
+ * 1 Dec 2026 a caller who had said nothing was told what they were calling for.
+ */
+export const CHECK_IN_LINES = { en: 'Hello, are you still there? Please go ahead, I am listening.', ha: 'Sannu, kuna nan? Ina sauraro, ku ci gaba.', pcm: 'Hello, you still dey there? Abeg talk, I dey hear you.' } as const;
+
+/**
+ * Added by the line when an answer from the records ends with no question
+ * (owner-approved 1 Dec 2026; the conversation check showed answers that left
+ * the caller in silence, and new callers never asked their name). `name` for a
+ * caller with no name on file; `more` for everyone else.
+ */
+export const FOLLOW_UP_LINES = {
+  name: { en: 'To get started, may I kindly know your full name?', ha: 'Don Allah, mene ne cikakken sunanku?', pcm: 'Abeg, wetin be your full name?' },
+  more: { en: 'Is there anything else I can assist you with today?', ha: 'Akwai wani abu kuma da zan iya taimaka muku da shi?', pcm: 'Anything else wey I fit help you with today?' },
+} as const;
+
+/**
+ * Added by the line when the caller's words could not be understood (a garbled fragment such as "What's she?")
+ * and the reply asked nothing (owner-approved 1 Dec 2026; C9: "Thank you for your question." and then silence).
+ */
+export const REPEAT_LINES = {
+  en: "Sorry, I didn't catch that. Could you please say it again?",
+  ha: 'Yi hakuri, ban ji sosai ba. Don Allah ku sake faɗa?',
+  pcm: 'Sorry, I no hear am well. Abeg talk am again?',
+} as const;
+
+/** Every English filler: recorded ahead of time, and never mistaken for a reply. */
+export const ALL_FILLERS = [...ACK_LINES, ...WARM_LINES, ...LOOKUP_LINES, ...HOLD_LINES];
+
+/** Owner-approved Hausa fillers (29 Nov 2026, singular, pre-rendered in Amina's voice). */
+export const HAUSA_ACK_LINES = [
+  'To, na gode.',
+  'Na ji, na gode.',
+  'Na fahimta, na gode.',
+  'Madalla, na rubuta.',
+  'Haka ne, ina tare da kai.',
+  'Na gode da wannan bayanin.',
+  'To, ya bayyana.',
+  'Na ji sosai, na gode.',
+];
+export const HAUSA_WARM_LINES = ['To, kada ka damu, muna tare da kai.'];
+export const HAUSA_LOOKUP_LINES = [
+  'Bari in duba maka yanzu.',
+  'Dan jira kadan, ina dubawa.',
+  'Ina bincika maka wannan yanzu.',
+  'Dan dakata kadan, ina duba bayanin.',
+];
+/** Worded for a man or a woman alike: recorded once for every caller. */
+export const HAUSA_HOLD_LINES = ['Na ji. Dan jira kadan.', 'Ina nan, dan jira kadan.', 'Na gode da hakuri, kusan na gama.'];
+export const ALL_HAUSA_FILLERS = [...HAUSA_ACK_LINES, ...HAUSA_WARM_LINES, ...HAUSA_LOOKUP_LINES, ...HAUSA_HOLD_LINES];
+
+/** Owner-approved Nigerian Pidgin fillers (29 Nov 2026, pre-rendered in Lucy's voice). */
+export const PIDGIN_ACK_LINES = [
+  'Okay, I don hear you.',
+  'Thank you well well.',
+  'I understand you, thank you.',
+  'No wahala, I don note am.',
+  'I dey follow you, thank you.',
+  'That one clear well well.',
+  'Okay, I don get am.',
+  'Thank you as you explain am.',
+];
+export const PIDGIN_WARM_LINES = ['No worry at all, we go sort you out.'];
+export const PIDGIN_LOOKUP_LINES = [
+  'Make I check am for you now.',
+  'Hold on small, I dey check am.',
+  'Abeg wait small, I dey look into am.',
+  'Just small time, I dey pull am up.',
+];
+export const PIDGIN_HOLD_LINES = ['I don hear you. Small time.', 'I still dey here with you, abeg wait small.', 'Thank you as you dey wait, I don almost finish.'];
+export const ALL_PIDGIN_FILLERS = [...PIDGIN_ACK_LINES, ...PIDGIN_WARM_LINES, ...PIDGIN_LOOKUP_LINES, ...PIDGIN_HOLD_LINES];
+
+/**
+ * THE ONLY FILLERS THE LINE PLAYS (owner, 2 Dec 2026): "only use 1 filler per
+ * response and it should be relevant… Use the thank you fillers only after the
+ * caller respond to the agent." So: a thank-you, at most one per reply, and
+ * only when the caller has just answered a question the agent asked. No
+ * lookup, hold or warm lines, and none on a distressed caller's words. Chosen
+ * from the lines approved above; nothing new is said.
+ */
+export const THANKS_LINES = {
+  en: ['Alright, thank you.', 'Thank you for that.', 'Noted, thank you.', 'Thank you, that helps.', 'I hear you, thank you.'],
+  ha: ['To, na gode.', 'Na ji, na gode.', 'Na fahimta, na gode.', 'Na ji sosai, na gode.'],
+  pcm: ['Thank you well well.', 'I understand you, thank you.', 'I dey follow you, thank you.'],
+} as const;
+
+/** The thank-you pool for this call's language. */
+export function thanksPool(lang: 'en' | 'ha' | 'pcm' = 'en'): readonly string[] {
+  return THANKS_LINES[lang] ?? THANKS_LINES.en;
+}
+
+/** Whether the agent's last words to the caller asked them something: only then is their reply thanked. */
+export function agentAskedSomething(agentWords: string): boolean {
+  return /\?\s*["”’']?\s*$/.test(agentWords.trim());
+}
+
+/** A line is not reused while it is among the last this many said. */
+export const RECENT_BLOCK = 5;
+
+/**
+ * Words that mean the caller is distressed or reporting harm (English, Hausa,
+ * and Nigerian Pidgin). Once heard, the warm line is not used for the rest of
+ * the call. Errs on the side of calm: "fired from my job" also counts, while
+ * everyday calm phrases like "no wahala" do not.
+ */
+const DISTRESS =
+  /\b(emergenc\w*|fire|burn\w*|attack\w*|kill\w*|murder\w*|died|dead|death|die|dying|accident\w*|robb\w*|thie\w*|tief|ole|stolen|kidnap\w*|abduct\w*|bandit\w*|sick|ill|hospital\w*|bleed\w*|blood|flood\w*|violen\w*|fight\w*|beat(en|ing)?|rape\w*|assault\w*|shoot\w*|shot|gun\w*|injur\w*|hurt\w*|wound\w*|stab\w*|missing|threat\w*|danger\w*|scared|afraid|crying|help me|please help|urgent\w*|katakata|kasala|kaccident|gobara|wuta|ambaliya|masifa|gaggawa|hari|farmaki|rikici|barayi|barawo|fashi|sata|garkuwa|sace|harbi|harbe|bindiga|kisa|kashe|fyade|mutuwa|mutu|rasu|hatsari|rauni|jini|ciwo|rashin lafiya|asibiti|tsoro|kuka|ku taimaka|a taimaka|taimakon gaggawa)\b/i;
+
+/** Fold Hausa hooked consonants (ɗ/ɓ/ƙ/ƴ) to ASCII so orthography and plain ASR both match. */
+function foldHausa(text: string): string {
+  return text.toLowerCase().replace(/[ɗḍ]/g, 'd').replace(/[ɓḅ]/g, 'b').replace(/[ƙḳ]/g, 'k').replace(/ƴ/g, 'y');
+}
+
+export function isDistress(words: string): boolean {
+  return DISTRESS.test(foldHausa(words));
+}
+
+/**
+ * The next filler from `pool`: one not yet said in this call (chosen at
+ * random), else the one said longest ago that is not among the last
+ * RECENT_BLOCK, else none. `said` is every filler said in this call, in order.
+ */
+export function pickFiller(pool: readonly string[], said: readonly string[], random: () => number = Math.random): string | null {
+  const fresh = pool.filter((l) => !said.includes(l));
+  if (fresh.length) return fresh[Math.min(fresh.length - 1, Math.floor(random() * fresh.length))];
+  const recent = new Set(said.slice(-RECENT_BLOCK));
+  const lastUse = (l: string) => said.lastIndexOf(l);
+  const allowed = pool.filter((l) => !recent.has(l)).sort((a, b) => lastUse(a) - lastUse(b));
+  return allowed[0] ?? null;
+}
+
+/** The acknowledgement pool for this call: the warm line only while the call is calm. */
+export function ackPool(calm: boolean, lang: 'en' | 'ha' | 'pcm' = 'en'): string[] {
+  if (lang === 'ha') return calm ? [...HAUSA_ACK_LINES, ...HAUSA_WARM_LINES] : [...HAUSA_ACK_LINES];
+  if (lang === 'pcm') return calm ? [...PIDGIN_ACK_LINES, ...PIDGIN_WARM_LINES] : [...PIDGIN_ACK_LINES];
+  return calm ? [...ACK_LINES, ...WARM_LINES] : [...ACK_LINES];
+}
+
+/** The still-with-you pool for this call's language. */
+export function holdPool(lang: 'en' | 'ha' | 'pcm' = 'en'): readonly string[] {
+  if (lang === 'ha') return HAUSA_HOLD_LINES;
+  if (lang === 'pcm') return PIDGIN_HOLD_LINES;
+  return HOLD_LINES;
+}
+
+/** The lookup/checking pool for this call's language. */
+export function lookupPool(lang: 'en' | 'ha' | 'pcm' = 'en'): readonly string[] {
+  if (lang === 'ha') return HAUSA_LOOKUP_LINES;
+  if (lang === 'pcm') return PIDGIN_LOOKUP_LINES;
+  return LOOKUP_LINES;
+}
+
+/**
+ * After a filler, the reply's own opening "Thank you." / "Okay," would be
+ * heard twice in a row ("Thank you for that. Thank you. Which ward…"). That
+ * opening is dropped, but only where what follows is a full clause: "Thank
+ * you, Amina." keeps the caller's name.
+ */
+export function withoutEchoedAck(sentence: string): string {
+  const m = sentence.match(/^\s*(thank you|thanks|okay|ok|alright|all right|noted|i understand)\s*[,.!]\s+(\S+)(\s[\s\S]*)?$/i);
+  if (!m) return sentence;
+  const first = m[2];
+  const rest = `${first}${m[3] ?? ''}`.trim();
+  if (/[,.!?;:]$/.test(first)) return sentence; // "Thank you, Amina." — a name, keep it
+  if (rest.split(/\s+/).length < 3) return sentence;
+  return rest.charAt(0).toUpperCase() + rest.slice(1);
+}

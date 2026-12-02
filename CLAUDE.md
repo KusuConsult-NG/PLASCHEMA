@@ -1,0 +1,21 @@
+# CLAUDE.md — Engineering & Operational Rules
+
+This project is the live **Plateau State Government Citizen Contact Centre** (`https://contact.plateaustate.gov.ng`, toll-free `+2348000000456`).
+
+Read and obey **`AGENTS.md`** in full before making any code, infrastructure, or documentation change. All rules in `AGENTS.md` apply equally to Claude Code, Google Antigravity, and human engineers.
+
+## Quick Mandatory Checklist Before Every Change
+
+- [ ] **Branch isolation:** Work on a dedicated branch (`stabilisation/*` or `fix/*`); never push untested edits directly to `main` or modify production while another agent is active.
+- [ ] **No banned providers:** Never introduce Microsoft Azure, Africa's Talking, DigitalOcean, Render, or Supabase.
+- [ ] **Preserve production data & assets:** Never delete citizen records, recordings (`/data/files`), transcripts, tickets, the 200 Plateau State personas, 82 indexed documents (369 chunks), or 545 tracked projects.
+- [ ] **Protect voice invariants:**
+  - Keep the production 20-call ceiling (`MAX_CONCURRENT_CALLS=20` in `bridge.env` / `LOCAL_VOICE_MAX_CALLS=20` in `server.env`; code default `30` when unset).
+  - Keep Spitch punctuation stripping (no spoken `"full stop"` / `"comma"`).
+  - Keep `SpitchTts` semaphore + circuit breaker (`spitchCircuitState()` fast-fail in `LocalVoiceService.register()`).
+  - Never cache citizen PII in `tts-cache` (`isCacheable()`).
+  - Fillers (owner's rule, 2 Dec 2026): only a thank-you from `THANKS_LINES` in `voice-local/fillers.ts`, at most one per reply, only after the caller has answered a question the agent asked; no lookup, hold or warm lines, none on distress, never repeated in a call; never add lookup-bridge phrases to the model's instructions.
+- [ ] **Protect Docker builds & secrets:** Never commit `server.env`, `bridge.env`, or credentials. Keep `deploy/single-server/backups` and `deploy/single-server/server.env` in `.dockerignore`.
+- [ ] **Model changes:** never change `LOCAL_VOICE_LLM_MODEL` / `LLM_BASE_URL` / the model key without running `conversation-check.js` against the real model; `deploy.sh` runs its quick `--refusals-only` check itself and stops on a refusal.
+- [ ] **Verify before claiming done:** Run `npm --workspace=@ace/api run build`, Jest regression tests, and confirm **100% green GitHub Actions CI** before recommending deployment or live test calls.
+- [ ] **Honest reporting:** Never fabricate test outputs, load numbers, or vendor SLA claims. Distinguish directly verified facts from items requiring user or vendor confirmation (see `docs/reliability/USER_ACTIONS_REQUIRED.md`).

@@ -1,0 +1,198 @@
+# Customer Care Agent CI
+#
+# Mirrors the verification pipeline that was proven locally: full monorepo
+# build, all seven package unit suites, the Jest API integration suite
+# against a real PostgreSQL 16 + Redis, and the Playwright browser e2e
+# suite against the fully booted stack.
+#
+# Test-only secrets below are deliberately dummy values — startup env
+# validation requires them to be PRESENT, not real. No third-party calls
+# succeed in CI (OpenAI/Meta/Twilio paths degrade gracefully by design).
+
+name: CI
+
+on:
+  push:
+    branches: [main]
+  pull_request:
+
+env:
+  DATABASE_URL: postgresql://ace:ace@localhost:5432/ace_ci
+  DIRECT_URL: postgresql://ace:ace@localhost:5432/ace_ci
+  JWT_SECRET: ci_only_jwt_secret_that_is_long_enough_1234
+  JWT_REFRESH_SECRET: ci_only_refresh_secret_that_is_long_enough
+  OPENAI_API_KEY: sk-ci-dummy
+  WHATSAPP_APP_SECRET: ci-app-secret
+  WHATSAPP_VERIFY_TOKEN: ci-verify-token
+  REDIS_URL: redis://localhost:6379
+  # Credentials are encrypted at rest. Without a key the API refuses to store a
+  # tenant credential at all — deliberately — so CI needs one to exercise those
+  # paths. A fixed throwaway: it protects nothing real and must never be reused.
+  ENCRYPTION_KEY: Y2lfb25seV9lbmNyeXB0aW9uX2tleV8zMmJ5dGVzISE=
+
+jobs:
+  build-and-test:
+    # Pinned to Ubuntu 24.04 LTS (matches production host and avoids ubuntu-latest
+    # rolling to 26.04 where Playwright's --with-deps font packages fail apt).
+    runs-on: ubuntu-24.04
+    timeout-minutes: 25
+
+    services:
+      postgres:
+        image: postgres:16
+        env:
+          POSTGRES_USER: ace
+          POSTGRES_PASSWORD: ace
+          POSTGRES_DB: ace_ci
+        ports: ['5432:5432']
+        options: >-
+          --health-cmd "pg_isready -U ace"
+          --health-interval 5s
+          --health-timeout 5s
+          --health-retries 10
+      redis:
+        image: redis:7
+        ports: ['6379:6379']
+        options: >-
+          --health-cmd "redis-cli ping"
+          --health-interval 5s
+          --health-timeout 5s
+          --health-retries 10
+
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 20
+          cache: npm
+
+      - name: Install dependencies
+        run: npm ci
+
+      - name: Generate Prisma client
+        run: npx prisma generate --schema=packages/database/prisma/schema.prisma
+
+      - name: Push Prisma schema to CI database
+        run: npx prisma db push --schema=packages/database/prisma/schema.prisma --skip-generate
+
+      # EXCLUDE cannot be expressed in schema.prisma, so `db push` never creates
+      # it and it has to be applied by hand. Selected by CONTENT rather than by
+      # name, so a future EXCLUDE migration is picked up without anyone
+      # remembering to edit this file — the previous version named one file, and
+      # a second constraint would have sat in the repo unapplied while CI
+      # reported the guarantee as holding.
+      #
+      # NOT the whole migrations directory. The rest are hand-written schema
+      # changes for databases that predate them; on a fresh CI database `db push`
+      # has already created all of it, so re-running them collides outright
+      # (`type "SelfieRequestStatus" already exists`).
+      #
+      # Selected by an explicit `-- SQL-ONLY-MIGRATION` marker on the first
+      # line, not by grepping for EXCLUDE. The previous version matched the SQL
+      # itself, and the comment above it already predicted the failure: a
+      # SQL-only constraint that is NOT an exclusion — a trigger, a CHECK, a
+      # unique index `db push` refuses without --accept-data-loss — matched
+      # nothing and would have sat in the repo unapplied while CI reported
+      # every guarantee as holding. Adding the marker to a new file is now the
+      # whole step.
+      - name: Apply SQL-only constraints
+        run: |
+          set -e
+          found=$(grep -l 'SQL-ONLY-MIGRATION' packages/database/prisma/migrations/*/migration.sql | sort)
+          test -n "$found" || { echo "no SQL-ONLY-MIGRATION files found — did they move?"; exit 1; }
+          # The booking constraint must be among them: it is the guarantee a
+          # silent miss costs the most, so its absence here is a failure rather
+          # than a quiet pass.
+          echo "$found" | grep -q 'booking_overlap_constraint' \
+            || { echo "the booking EXCLUDE migration lost its marker"; exit 1; }
+          for m in $found; do
+            echo "── $m"
+            PGPASSWORD=ace psql -h localhost -U ace -d ace_ci -v ON_ERROR_STOP=1 -f "$m"
+          done
+
+      - name: Build all workspaces
+        run: npx turbo run build
+
+      - name: Package unit suites
+        run: |
+          set -e
+          for p in orchestrator telephony-sdk whatsapp-sdk pdf-generator scheduling-engine; do
+            echo "── $p ──"
+            (cd "packages/$p" && node test/run-test.js)
+          done
+
+      # A SECOND set of package suites, and they were never run here.
+      #
+      # The loop above runs each package's plain-node `test/run-test.js`. The
+      # jest `*.spec.ts` suites beside them — orchestrator, telephony-sdk,
+      # database — are a different runner and had no CI step at all, so a change
+      # that broke one of them merged green. That is exactly what happened to the
+      # orchestrator suite when phone-number normalisation landed.
+      - name: Package jest suites
+        run: npm run test:packages
+
+      - name: API integration tests (Jest, live PostgreSQL)
+        working-directory: apps/api
+        run: npx jest --forceExit
+
+      - name: Install Playwright Chromium
+        working-directory: apps/web
+        run: npx playwright install --with-deps chromium
+
+      # The e2e suites sign in as the seeded demo admin (admin@acedemo.com)
+      # instead of registering their own organizations — registering is
+      # throttled 5/min per IP, and a CI job is one IP. Without this step every
+      # e2e login 401s against an empty database, which is exactly how the
+      # whole Playwright step has been failing since the specs switched to the
+      # seeded user. Runs after the API jest step so its data cannot bleed into
+      # those assertions.
+      - name: Seed demo data for e2e
+        run: node packages/database/prisma/seed.js
+
+      - name: Boot API + web for e2e
+        run: |
+          node apps/api/dist/main.js > /tmp/api.log 2>&1 &
+          (cd apps/web && npx next start -p 3000 > /tmp/web.log 2>&1 &)
+          for i in $(seq 1 30); do
+            a=$(curl -s -o /dev/null -w "%{http_code}" http://localhost:4000/api/health || true)
+            w=$(curl -s -o /dev/null -w "%{http_code}" http://localhost:3000/login || true)
+            [ "$a" = "200" ] && [ "$w" = "200" ] && break
+            sleep 2
+          done
+          echo "api=$a web=$w"
+          [ "$a" = "200" ] && [ "$w" = "200" ]
+
+      - name: Playwright e2e (full stack)
+        working-directory: apps/web
+        run: npx playwright test
+
+      - name: Surface server logs on failure
+        if: failure()
+        run: |
+          echo "── api.log ──"; tail -80 /tmp/api.log || true
+          echo "── web.log ──"; tail -40 /tmp/web.log || true
+
+  # The real backup.sh and restore.sh, end to end, against the production
+  # Postgres 17 and Qdrant v1.12.6 images with synthetic data: back up
+  # (encrypted, copied off-server), lose the server, restore onto an empty one
+  # from the off-site copy only, and compare everything. Added 28 Nov 2026,
+  # when this drill found that encrypted backups never left the server and
+  # the knowledge-base snapshot could not be restored.
+  disaster-recovery-drill:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@v4
+      - name: Install rclone (the off-site copy tool backup.sh uses)
+        run: sudo apt-get update -q && sudo apt-get install -y -q rclone
+      - name: backup.sh keeps a backup when a recording is written mid-call, and fails on anything else
+        run: bash deploy/single-server/tests/backup-tar-test.sh
+      - name: Back up, lose the server, restore from the off-site copy
+        run: bash deploy/single-server/tests/dr-drill.sh
+      - name: Deploy keeps the previous images; rollback restores them
+        run: bash deploy/single-server/tests/release-test.sh
+      - name: The production monitor judges failures right and opens one alert issue
+        run: bash scripts/monitor/tests/monitor-test.sh
+      - name: Deploy checks CI, root-only backups and the model before changing anything; keeps logs
+        run: bash deploy/single-server/tests/deploy-gates-test.sh
