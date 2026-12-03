@@ -11,9 +11,14 @@
 
 name: CI
 
+# Every push to every branch, and every pull request (3 Dec 2026). It used to
+# run only on main and pull requests, so a pushed branch could sit untested.
+# deploy.sh (release.sh) deploys only a commit on main whose build-and-test and
+# disaster-recovery-drill jobs both passed: renaming either job means updating
+# REQUIRED_CI_CHECKS there too.
 on:
   push:
-    branches: [main]
+    branches: ['**']
   pull_request:
 
 env:
@@ -113,6 +118,11 @@ jobs:
 
       - name: Build all workspaces
         run: npx turbo run build
+
+      # Its own step, so a type error in either app fails CI as a type error,
+      # and keeps failing it even if a build is ever set to ignore type errors.
+      - name: Typecheck the API and the dashboard
+        run: npm run typecheck
 
       - name: Package unit suites
         run: |
