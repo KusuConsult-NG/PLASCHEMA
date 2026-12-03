@@ -928,8 +928,30 @@ function DealsKanban({ data, loading, onAdd, onRefresh, onDelete, onQuote }: { d
 // ─────────────────────────── Tickets Table ────────────────────────────
 function TicketsTable({ data, loading, onAdd, onRefresh, onDelete }: { data: any[]; loading: boolean; onAdd: () => void; onRefresh: () => void; onDelete: (id: string) => void }) {
   const [changeError, setChangeError] = useState<string | null>(null);
+  const [callbackNotice, setCallbackNotice] = useState<string | null>(null);
   const updateStatus = async (id: string, status: string) => {
-    setChangeError(await patchState(`${API_URL}/api/crm/tickets/${id}/status`, { status }));
+    setChangeError(null);
+    setCallbackNotice(null);
+    const token = localStorage.getItem('ace_token');
+    try {
+      const res = await apiFetch(`${API_URL}/api/crm/tickets/${id}/status`, {
+        method: 'PATCH',
+        headers: { 'Content-Type': 'application/json', Authorization: `Bearer ${token}` },
+        body: JSON.stringify({ status }),
+      });
+      const payload = await res.json().catch(() => null);
+      if (!res.ok) {
+        setChangeError(
+          (Array.isArray(payload?.message) ? payload.message.join(' ') : payload?.message) ||
+          `That change was refused (HTTP ${res.status}).`
+        );
+      } else if (payload?.resolutionCallback?.reference) {
+        const pref = payload.resolutionCallback.preferredTime ? ` (${payload.resolutionCallback.preferredTime})` : '';
+        setCallbackNotice(`Resolution callback scheduled — ref ${payload.resolutionCallback.reference}${pref}.`);
+      }
+    } catch {
+      setChangeError('Could not reach the server to make that change.');
+    }
     onRefresh();
   };
 
@@ -955,6 +977,12 @@ function TicketsTable({ data, loading, onAdd, onRefresh, onDelete }: { data: any
   return (
     <>
       <ChangeError message={changeError} onDismiss={() => setChangeError(null)} />
+      {callbackNotice && (
+        <div role="status" className="mx-5 my-3 flex items-center justify-between gap-2 rounded-xl border border-emerald-200 dark:border-emerald-800 bg-emerald-50 dark:bg-emerald-950/40 px-3.5 py-2 text-xs font-semibold text-emerald-800 dark:text-emerald-300">
+          <span>{callbackNotice}</span>
+          <button type="button" onClick={() => setCallbackNotice(null)} className="underline text-[11px]">Dismiss</button>
+        </div>
+      )}
     <table className="w-full text-sm text-left">
       <thead className="bg-white dark:bg-slate-900/80 border border-slate-200 dark:border-slate-800 shadow-sm border-b border-slate-200 dark:border-slate-800 text-slate-600 dark:text-slate-400">
         <tr>

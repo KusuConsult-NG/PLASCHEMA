@@ -18,6 +18,7 @@ import {
 import { AgentToolsService } from '../src/agent-tools/agent-tools.service';
 import { CasesService } from '../src/cases/cases.service';
 import { CrmService } from '../src/crm/crm.service';
+import { CallbacksController } from '../src/telephony/callbacks.controller';
 
 const mockOutboundHours = db.outboundContactHoursFrom as jest.Mock;
 const mockNewReference = db.newReference as jest.Mock;
@@ -467,6 +468,50 @@ describe('Callback scheduling — convenient times & automatic resolution callba
       });
       expect(optedOut.resolutionCallback).toBeUndefined();
       expect(mockCallbackLock).not.toHaveBeenCalled();
+    });
+  });
+
+  describe('CallbacksController.reschedule', () => {
+    it('reschedules an open callback from a natural preferredTime phrase without dueAt', async () => {
+      const ctrl = new CallbacksController({} as any);
+      const updateManyMock = jest
+        .spyOn(db.prisma.callbackRequest, 'updateMany')
+        .mockResolvedValue({ count: 1 } as any);
+      jest
+        .spyOn(db.prisma.callbackRequest, 'findUnique')
+        .mockResolvedValue({ id: 'cb-99', reference: '90123' } as any);
+
+      const res = await ctrl.reschedule(
+        { user: { organizationId: 'org-1', userId: 'u-1', role: 'AGENT' } as any },
+        'cb-99',
+        { preferredTime: 'tomorrow at 10am' },
+      );
+
+      expect(res.ok).toBe(true);
+      expect(res.reference).toBe('90123');
+      expect(res.preferredTime).toBe('tomorrow at 10am');
+      expect(Date.parse(res.dueAt)).toBeGreaterThan(Date.now());
+      expect(updateManyMock).toHaveBeenCalledWith(
+        expect.objectContaining({
+          where: expect.objectContaining({ id: 'cb-99', organizationId: 'org-1' }),
+          data: expect.objectContaining({
+            status: 'PENDING',
+            preferredTime: 'tomorrow at 10am',
+            promisedText: 'tomorrow at 10am',
+          }),
+        }),
+      );
+    });
+
+    it('rejects unrecognisable preferredTime when dueAt is omitted', async () => {
+      const ctrl = new CallbacksController({} as any);
+      await expect(
+        ctrl.reschedule(
+          { user: { organizationId: 'org-1', userId: 'u-1', role: 'AGENT' } as any },
+          'cb-99',
+          { preferredTime: 'whenever you feel like it' },
+        ),
+      ).rejects.toThrow(/Could not understand preferredTime/i);
     });
   });
 });

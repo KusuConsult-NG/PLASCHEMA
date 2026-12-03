@@ -10,7 +10,7 @@ import { Roles } from '../common/decorators/roles.decorator';
 import { AuthUser } from '@ace/shared-types';
 import { CallbackDispatcherService } from './callback-dispatcher.service';
 import { outboundLineFor, INFOBIP_RETIRED_REASON } from './outbound-line';
-import { parseConvenientCallbackTime } from './callback-scheduling';
+import { parseConvenientCallbackTime, parseNaturalPreferredTime } from './callback-scheduling';
 
 /**
  * The queue of citizens we owe a call.
@@ -275,21 +275,49 @@ export class CallbacksController {
     return { ok: true, reference: await referenceOf(id) };
   }
 
-  /** Move the promise to a time agreed with the citizen. Does not spend an attempt. */
+  /** Move the promise to a time agreed with the enrollee. Does not spend an attempt. */
   @Patch(':id/reschedule')
   @Roles('OWNER', 'ADMIN', 'AGENT')
-  async reschedule(@Req() req: { user: AuthUser }, @Param('id') id: string, @Body() body: { dueAt: string; preferredTime?: string }) {
-    if (!body?.dueAt || Number.isNaN(Date.parse(body.dueAt))) throw new BadRequestException('dueAt must be a date.');
+  async reschedule(
+    @Req() req: { user: AuthUser },
+    @Param('id') id: string,
+    @Body() body: { dueAt?: string; preferredTime?: string }
+  ) {
+    const cleanPref = body?.preferredTime !== undefined ? body.preferredTime?.trim().slice(0, 200) || null : undefined;
+    let dueAt: Date;
+
+    if (body?.dueAt?.trim()) {
+      if (Number.isNaN(Date.parse(body.dueAt))) {
+        throw new BadRequestException('dueAt must be a date.');
+      }
+      dueAt = new Date(body.dueAt);
+    } else if (cleanPref) {
+      const parsed = parseNaturalPreferredTime(cleanPref);
+      if (!parsed) {
+        throw new BadRequestException('Could not understand preferredTime — provide a date/time or phrase like "tomorrow at 10am".');
+      }
+      const hours = await outboundContactHoursFrom(prisma, req.user.organizationId);
+      dueAt = nextServiceTime(parsed, hours);
+    } else {
+      throw new BadRequestException('dueAt must be a date.');
+    }
+
     const updated = await prisma.callbackRequest.updateMany({
       where: { id, organizationId: req.user.organizationId, status: { in: ['PENDING', 'DUE', 'FAILED'] } },
       data: {
-        dueAt: new Date(body.dueAt),
+        dueAt,
         status: 'PENDING',
-        ...(body.preferredTime !== undefined ? { preferredTime: body.preferredTime?.slice(0, 200) || null } : {}),
+        ...(cleanPref !== undefined ? { preferredTime: cleanPref } : {}),
+        ...(cleanPref ? { promisedText: cleanPref } : {}),
       },
     });
     if (updated.count !== 1) throw new BadRequestException('Only an open or failed callback can be rescheduled.');
-    return { ok: true, reference: await referenceOf(id) };
+    return {
+      ok: true,
+      reference: await referenceOf(id),
+      dueAt: dueAt.toISOString(),
+      ...(cleanPref !== undefined ? { preferredTime: cleanPref } : {}),
+    };
   }
 
   /** Close one off by hand — the officer rang from their own phone. */

@@ -16,6 +16,14 @@ still state-government-specific and the order in which it is being changed.
 - `scripts/setup-plaschema.js`: now the primary setup script (it still writes only after a report
   and `--apply`, and refuses a non-local database unless told otherwise).
 - The Jest cache that was committed upstream (`apps/api/.jest-cache`) is not copied, and is ignored.
+- **Spitch-only voice stack & env-configurable integrations (PR #4, 3 Dec 2026):** Removed ElevenLabs and prohibited Microsoft Azure configuration from the SIP bridge, env templates/validation, TTS auto-selection, `VoiceReadinessService`, `ProviderHealthService`, and `AGENTS.md`. Added health probes for Paystack, PLASCHEMA Enrolment API, and Twilio SMS; made enrolment paths, informal premiums, and Paystack fallback email domain env-configurable; cleaned State-government STT vocabulary and stale Supabase metadata flags.
+- **Live human takeover, full-call WAV playback, convenient-time & resolution callbacks (PR #5, 3 Dec 2026):**
+  - Active Spitch/Asterisk calls appear in the live Agent Console feed with zero ElevenLabs config.
+  - Clicking "Transfer to a person" speaks a language-aware Spitch handoff announcement (`en`/`ha`/`pcm`) and transfers the call to PLASCHEMA's human agent queue over Asterisk `PJSIP`.
+  - Asterisk `MixMonitor` records full-call WAV audio (including post-takeover human audio) and uploads it to `/api/voice-local/recording/:uuid` for playback on Call History and Cases.
+  - AI agent (`request-callback`) and dashboard (`/callbacks`) support booking and rescheduling callbacks at the enrollee's convenient time (`preferredTime` natural WAT phrases or explicit `scheduledFor`/`dueAt`) and remember it on `contact.metadata.preferredCallbackTime`.
+  - Resolving a case (`POST /api/cases/:id/stage`) or CRM ticket (`PATCH /api/crm/tickets/:id/status`) automatically queues a resolution callback (without duplicating open callbacks, honouring saved convenient times, skipping anonymous/withheld callers).
+- **GitHub branch protection on `main` (3 Dec 2026):** Enforced PR-only merges (`enforce_admins: true`, `strict: true`) requiring both `build-and-test` and `disaster-recovery-drill` CI checks.
 
 ## Still state-government-specific
 
