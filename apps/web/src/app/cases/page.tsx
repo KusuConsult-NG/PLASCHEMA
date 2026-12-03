@@ -297,8 +297,45 @@ function CaseDetail({ c, members, busy, isLiaison, liaisonMda, act }: {
             }).then(() => setRefer({ mdaName: '', liaisonName: '', liaisonContact: '', note: '', dueAt: '' })));
           }}>
             <p className="text-[11px] font-semibold text-slate-500 uppercase tracking-wide">Refer to a team</p>
+            <div className="flex flex-wrap gap-1.5">
+              {[
+                'Quality Assurance & Standards',
+                'Enrolment & ID Cards',
+                'Claims & Billing',
+                'Provider Network',
+                'Enrollee Support Desk',
+              ].map((team) => (
+                <button
+                  key={team}
+                  type="button"
+                  onClick={() => setRefer({ ...refer, mdaName: team })}
+                  className={`px-2 py-0.5 rounded-full text-[11px] border transition-colors ${
+                    refer.mdaName === team
+                      ? 'bg-emerald-600 text-white border-emerald-600'
+                      : 'bg-white dark:bg-slate-900 text-slate-600 dark:text-slate-300 border-slate-300 dark:border-slate-700 hover:border-emerald-500'
+                  }`}
+                >
+                  {team}
+                </button>
+              ))}
+            </div>
             <div className="grid gap-2 sm:grid-cols-2">
-              <input className={input} required value={refer.mdaName} onChange={(e) => setRefer({ ...refer, mdaName: e.target.value })} placeholder="Team (e.g. Quality Assurance, Enrolment)" aria-label="Team name" />
+              <input
+                className={input}
+                required
+                list="plaschema-referral-teams"
+                value={refer.mdaName}
+                onChange={(e) => setRefer({ ...refer, mdaName: e.target.value })}
+                placeholder="Team (e.g. Quality Assurance & Standards)"
+                aria-label="Team name"
+              />
+              <datalist id="plaschema-referral-teams">
+                <option value="Quality Assurance & Standards" />
+                <option value="Enrolment & ID Cards" />
+                <option value="Claims & Billing" />
+                <option value="Provider Network" />
+                <option value="Enrollee Support Desk" />
+              </datalist>
               <input type="date" className={input} value={refer.dueAt} onChange={(e) => setRefer({ ...refer, dueAt: e.target.value })} aria-label="Response due" />
               <input className={input} value={refer.liaisonName} onChange={(e) => setRefer({ ...refer, liaisonName: e.target.value })} placeholder="Liaison officer (optional)" aria-label="Liaison officer" />
               <input className={input} value={refer.liaisonContact} onChange={(e) => setRefer({ ...refer, liaisonContact: e.target.value })} placeholder="Liaison contact (optional)" aria-label="Liaison contact" />

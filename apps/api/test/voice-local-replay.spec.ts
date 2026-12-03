@@ -209,17 +209,33 @@ describe('the case list', () => {
     return f;
   };
 
-  it('is valid as committed: call ids only, each with its language and why it is there', () => {
+  it('is valid as committed: carries no inherited State contact-centre call IDs', () => {
     const cases = loadCases();
-    expect(cases.length).toBeGreaterThanOrEqual(6);
     for (const c of cases) {
       expect(c.callSid).toMatch(/^local-[0-9a-f-]{36}$/);
       expect(c.why.length).toBeGreaterThan(10);
+      expect(c.why).not.toMatch(/PICTDA|Mutfwang/i);
     }
-    expect(cases.map((c) => c.callSid)).toContain('local-95994c45-1e18-4bef-b47c-51bb0c7a2dfe');
+    expect(cases.map((c) => c.callSid)).not.toContain('local-95994c45-1e18-4bef-b47c-51bb0c7a2dfe');
   });
 
-  it('refuses a malformed list rather than becoming an empty gate', () => {
+  it('accepts a valid PLASCHEMA case list and explicit pre-launch bootstrap state', () => {
+    const valid = loadCases(
+      write({
+        cases: [
+          {
+            callSid: 'local-11111111-2222-3333-4444-555555555555',
+            language: 'en',
+            why: 'PLASCHEMA P9 enrolment regression case.',
+          },
+        ],
+      }),
+    );
+    expect(valid).toHaveLength(1);
+    expect(loadCases(write({ bootstrapPendingFirstCalls: true, cases: [] }))).toEqual([]);
+  });
+
+  it('refuses a malformed or accidentally empty list rather than becoming an empty gate', () => {
     expect(() => loadCases(write({ cases: [] }))).toThrow('no replay cases');
     expect(() => loadCases(write({ cases: [{ callSid: 'abc', language: 'en', why: 'x' }] }))).toThrow('valid callSid');
     expect(() => loadCases(write({ cases: [{ callSid: 'local-95994c45-1e18-4bef-b47c-51bb0c7a2dfe', language: 'fr', why: 'x' }] }))).toThrow('no language');

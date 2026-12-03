@@ -1,55 +1,5 @@
 {
-  "about": "Recorded calls replayed through every release by apps/api/src/voice-local/replay.ts (owner-approved release gate, 2 Dec 2026). Call ids only: the audio stays on the server. Each production defect adds its call here.",
-  "cases": [
-    {
-      "callSid": "local-b17e9bea-97cf-443e-bfb5-d7550e4343b3",
-      "language": "pcm",
-      "why": "1 Dec 2026: Pidgin returning caller ('Hello?' re-ask -> 'Pidgin.' -> location check in Pidgin); ensures Pidgin replay coverage."
-    },
-    {
-      "callSid": "local-a54b9f63-0f2b-4ac6-b7a9-d0ff5d8502fc",
-      "language": "ha",
-      "why": "1 Dec 2026: Hausa Spitch STT benchmark call ('Eh' heard as 'Er?', 128-char Hausa turn transcribed cleanly by Spitch)."
-    },
-    {
-      "callSid": "local-c6e45f64-8e11-40f2-adc5-f7241d072ca0",
-      "language": "en",
-      "why": "2 Dec 2026: heldFacts/heldOffice pushed { role: 'assistant', content: null } without tool_calls, causing OpenAI HTTP 400 and mid-call failover to ElevenLabs."
-    },
-    {
-      "callSid": "local-e53f8b1f-427f-405e-8fd5-a00477338e27",
-      "language": "en",
-      "why": "2 Dec 2026: 'PICTDA' heard as 'Victor'; wrong former DG (Hon. Gabriel Bako) read from adjacent agency chunk instead of Mr. Daser David."
-    },
-    {
-      "callSid": "local-95994c45-1e18-4bef-b47c-51bb0c7a2dfe",
-      "language": "en",
-      "why": "1 Dec 2026: 'PICTDA' heard as 'Pidgin. Pidgin. Pigga.' switched an English call to Pidgin; 'who eats that tongue' was declined as a topic four times (#211)."
-    },
-    {
-      "callSid": "local-359e92dd-a52d-47b1-98f3-c1d54842a3cb",
-      "language": "en",
-      "why": "26 Nov 2026: boosted place names inserted into speech ('I'm Kabong', 'What Rock', 'East'); the caller was told the line was noisy (#145)."
-    },
-    {
-      "callSid": "local-9aab4a3d-5bb8-4e6f-a582-6ae44661b7d8",
-      "language": "en",
-      "why": "26 Nov 2026: 'Gyel B' heard as 'Galby' and saved as 'Galby, Kabong ward' without a read-back (#144)."
-    },
-    {
-      "callSid": "local-336c5f94-3e76-4210-a74a-e56fa94531c0",
-      "language": "en",
-      "why": "26 Nov 2026: a garbled correction of the caller's ward was saved and thanked without a read-back (#144)."
-    },
-    {
-      "callSid": "local-0cad7fbe-58b2-41a2-977c-0b15646839b3",
-      "language": "en",
-      "why": "26 Nov 2026: Plateau names misheard in the welcome-back sentence ('just south' for Jos South)."
-    },
-    {
-      "callSid": "local-5046b837-ce2e-4901-874d-7129852fc8c3",
-      "language": "en",
-      "why": "26 Nov 2026: 'Good evening' said during the greeting; 'full stop' spoken; questions answered with stage directions (#142)."
-    }
-  ]
+  "about": "Recorded PLASCHEMA Helpline calls replayed through every release by apps/api/src/voice-local/replay.ts (owner-approved release gate). Call IDs only: audio stays on the server. The inherited Plateau State Citizen Contact Centre call IDs have been removed; add PLASCHEMA's own recorded calls here (and remove bootstrapPendingFirstCalls) once the helpline begins taking live calls.",
+  "bootstrapPendingFirstCalls": true,
+  "cases": []
 }
