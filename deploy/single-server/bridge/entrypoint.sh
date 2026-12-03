@@ -22,5 +22,5 @@ touch /var/log/asterisk/full /var/log/asterisk/messages
 chown -R asterisk:asterisk /var/log/asterisk
 tail -n0 -F /var/log/asterisk/full &
 ( while sleep 86400; do : > /var/log/asterisk/full; : > /var/log/asterisk/messages; done ) &
-echo "==> Bridge starting. In ElevenLabs, this server's public IP must be in the phone number's allowed addresses."
+echo "==> PLASCHEMA SIP bridge starting (AudioSocket local voice pipeline)."
 exec asterisk -f -U asterisk -G asterisk -vvv

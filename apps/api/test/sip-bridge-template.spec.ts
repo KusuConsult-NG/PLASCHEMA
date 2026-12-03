@@ -26,11 +26,14 @@ describe('the bridge dialplan', () => {
     expect(code.slice(from, to)).not.toMatch(/JITTERBUFFER/);
   });
 
-  it('keeps the jitter buffer on the ElevenLabs path, where it was added for skipped words', () => {
-    const dial = code.indexOf('Dial(PJSIP/elevenlabs/');
-    expect(dial).toBeGreaterThan(-1);
-    const before = code.slice(0, dial).split('\n').slice(-3).join('\n');
-    expect(before).toMatch(/JITTERBUFFER\(adaptive\)/);
+  it('has no ElevenLabs SIP routing and defaults to the local Spitch voice line', () => {
+    const pjsip = fs.readFileSync(path.join(__dirname, '../../../infra/sip-bridge/templates/pjsip.conf.template'), 'utf8');
+    const render = fs.readFileSync(path.join(__dirname, '../../../infra/sip-bridge/render.sh'), 'utf8');
+    expect(code).not.toContain('PJSIP/elevenlabs');
+    expect(code).not.toContain('ELEVENLABS_SIP');
+    expect(pjsip).not.toContain('elevenlabs');
+    expect(render).not.toContain('ELEVENLABS_SIP');
+    expect(render).toContain('LOCAL_VOICE="${LOCAL_VOICE:-1}"');
   });
 
   // The waiting room ([queue]). Proven on a real Asterisk by

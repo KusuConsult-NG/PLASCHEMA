@@ -13,7 +13,9 @@ import { PlaschemaEnrolmentService } from '../src/enrolment/enrolment.service';
 import { MockPlaschemaEnrolmentAdapter } from '../src/enrolment/mock-enrolment.adapter';
 
 describe('Payment Collection (Paystack behind PaymentProvider interface)', () => {
+  const savedEnv = { ...process.env };
   afterEach(() => {
+    process.env = { ...savedEnv };
     jest.restoreAllMocks();
   });
 
@@ -245,6 +247,64 @@ describe('Payment Collection (Paystack behind PaymentProvider interface)', () =>
         provider: 'remita',
         amountNaira: 12000,
       });
+    });
+
+    it('honours PLASCHEMA_INFORMAL_*_NAIRA and PAYSTACK_FALLBACK_EMAIL_DOMAIN env overrides', async () => {
+      process.env.PLASCHEMA_INFORMAL_INDIVIDUAL_NAIRA = '15000';
+      process.env.PLASCHEMA_INFORMAL_FAMILY_NAIRA = '60000';
+      process.env.PAYSTACK_FALLBACK_EMAIL_DOMAIN = 'receipts.plaschema.org';
+
+      expect(resolvePlanAmountKobo('Informal Sector Plan')).toBe(1_500_000);
+      expect(resolvePlanAmountKobo('Informal Sector Family Plan')).toBe(6_000_000);
+
+      let capturedEmail = '';
+      const spyProvider: PaymentProvider = {
+        name: 'paystack',
+        isConfigured: () => true,
+        initializePayment: async (req) => {
+          capturedEmail = req.email;
+          return {
+            ok: true,
+            provider: 'paystack',
+            reference: req.reference,
+            authorizationUrl: `https://checkout.paystack.com/${req.reference}`,
+            amountKobo: req.amountKobo,
+            currency: 'NGN',
+          };
+        },
+        verifyPayment: async (reference) => ({
+          ok: true,
+          provider: 'paystack',
+          reference,
+          status: 'PENDING',
+          amountKobo: 1_500_000,
+          currency: 'NGN',
+        }),
+        verifyWebhookSignature: () => true,
+        parseWebhookEvent: () => null,
+      };
+
+      const contactRow: any = {
+        id: '33333333-3333-3333-4444-555555555555',
+        organizationId: 'org-plaschema',
+        phoneNumber: '+2348091239999',
+        fullName: 'Daniel Dung',
+        email: null,
+        tags: ['enrollment-pending'],
+        metadata: { paymentStatus: 'PENDING' },
+      };
+      jest.spyOn(prisma.contact, 'findFirst').mockResolvedValue(contactRow);
+      jest.spyOn(prisma.contact, 'update').mockResolvedValue(contactRow);
+      jest.spyOn(prisma.note, 'create').mockResolvedValue({ id: 'n2' } as any);
+
+      const payments = new PaymentsService(new PlaschemaEnrolmentService());
+      payments.setProvider(spyProvider);
+
+      const res = await payments.initiateEnrolmentPayment('org-plaschema', contactRow.id, {
+        planType: 'Informal Sector Plan',
+      });
+      expect(res).toMatchObject({ ok: true, amountNaira: 15000 });
+      expect(capturedEmail).toBe('enrollee-33333333@receipts.plaschema.org');
     });
   });
 });

@@ -152,7 +152,7 @@ describe('voice readiness', () => {
   const fullyConfiguredEnv = () => {
     setEnv('API_BASE_URL', 'https://api.readiness.example');
     setEnv('API_URL', undefined);
-    setEnv('ELEVENLABS_API_KEY', 'el_readiness_key');
+    setEnv('SPITCH_API_KEY', 'sp_readiness_key');
     setEnv('DEEPGRAM_API_KEY', 'dg_readiness_key');
     setEnv('OPENAI_API_KEY', 'sk_readiness_key');
   };
@@ -176,10 +176,10 @@ describe('voice readiness', () => {
   it('is BLOCKED, not ready, when the caller would hear silence', async () => {
     await workingLine();
     fullyConfiguredEnv();
-    setEnv('ELEVENLABS_API_KEY', undefined);
+    setEnv('SPITCH_API_KEY', undefined);
 
     const { body } = await get();
-    // The whole point. A call with no TTS connects, Twilio marks it completed,
+    // The whole point. A call with no TTS connects, the carrier marks it completed,
     // and the caller hears nothing at all — so this must never read "ready".
     expect(body.state).toBe('blocked');
     expect(check(body, 'tts').state).toBe('blocked');
@@ -291,18 +291,13 @@ describe('voice readiness', () => {
     expect(check(body, 'telephony_config').consequence).toMatch(/not currently configured/);
   });
 
-  it('names which engine will answer once the number is cut over', async () => {
+  it('names which engine will answer when LOCAL_VOICE_PIPELINE is toggled', async () => {
     await workingLine();
     fullyConfiguredEnv();
-    await prisma.hostedAgentConfig.create({
-      data: { organizationId: orgId, agentId: 'agent_x', phoneNumberId: 'pn_x', isActive: true },
-    });
+    setEnv('LOCAL_VOICE_PIPELINE', '1');
 
     const { body } = await get();
-    // After the import, ElevenLabs answers Twilio directly and the
-    // media-stream path is bypassed — so an operator debugging silence needs
-    // to know which engine they are debugging.
-    expect(check(body, 'engine').detail).toMatch(/ElevenLabs hosted agent owns this number/);
+    expect(check(body, 'engine').detail).toMatch(/PLASCHEMA local voice pipeline.*Spitch/i);
   });
 
   it('never returns a credential value', async () => {
@@ -312,7 +307,7 @@ describe('voice readiness', () => {
     const raw = JSON.stringify((await get()).body);
     // The stored token, and the env-held keys, must not appear anywhere.
     expect(raw).not.toContain('a'.repeat(32));
-    expect(raw).not.toContain('el_readiness_key');
+    expect(raw).not.toContain('sp_readiness_key');
     expect(raw).not.toContain('dg_readiness_key');
     expect(raw).not.toContain('sk_readiness_key');
     // A ciphertext must not leak either: masking the stored value instead of
@@ -380,8 +375,8 @@ describe('voice readiness', () => {
   // owner sees every check in the same state, in plain words, with no server
   // variable names, internal URLs or log event names.
   it('gives an agency owner the same states without the platform internals', async () => {
-    process.env.API_BASE_URL = 'http://localhost:4000';
-    delete process.env.ELEVENLABS_API_KEY;
+    setEnv('API_BASE_URL', 'http://localhost:4000');
+    setEnv('SPITCH_API_KEY', undefined);
     const operator = (await get(operatorToken)).body;
     const owner = (await get(ownerToken)).body;
     expect(owner.state).toBe(operator.state);
@@ -389,6 +384,6 @@ describe('voice readiness', () => {
     const platform = owner.checks.filter((c: any) => ['api_base_url', 'tts', 'stt', 'synthesis', 'engine', 'deployment_carrier'].includes(c.id));
     expect(JSON.stringify(platform)).not.toMatch(/[A-Z]{3,}_[A-Z_]{3,}|localhost|TwiML/);
     expect(owner.note).toBeUndefined();
-    expect(JSON.stringify(operator)).toMatch(/API_BASE_URL|ELEVENLABS_API_KEY/);
+    expect(JSON.stringify(operator)).toMatch(/API_BASE_URL|SPITCH_API_KEY/);
   });
 });

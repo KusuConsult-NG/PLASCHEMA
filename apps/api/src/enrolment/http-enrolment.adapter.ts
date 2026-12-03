@@ -18,7 +18,15 @@ export interface HttpEnrolmentConfig {
   baseUrl: string;
   apiKey: string;
   timeoutMs?: number;
+  createPath?: string;
+  statusPath?: string;
+  activatePath?: string;
   fetchImpl?: typeof fetch;
+}
+
+function normalizePath(raw: string | undefined, fallback: string): string {
+  const cleaned = (raw ?? '').trim() || fallback;
+  return cleaned.startsWith('/') ? cleaned : `/${cleaned}`;
 }
 
 function normalizeCoverStatus(raw: unknown): EnrolmentCoverStatus {
@@ -48,7 +56,9 @@ function normalizeCardStatus(raw: unknown): EnrolmentCardStatus | undefined {
 /**
  * Live HTTP adapter for PLASCHEMA's external enrolment system.
  *
- * Driven by `PLASCHEMA_ENROLMENT_API_URL` and `PLASCHEMA_ENROLMENT_API_KEY`.
+ * Driven by `PLASCHEMA_ENROLMENT_API_URL` and `PLASCHEMA_ENROLMENT_API_KEY`
+ * (with optional path overrides `PLASCHEMA_ENROLMENT_CREATE_PATH`,
+ * `PLASCHEMA_ENROLMENT_STATUS_PATH`, and `PLASCHEMA_ENROLMENT_ACTIVATE_PATH`).
  * Every network/timeout/5xx failure returns `{ ok: false, unavailable: true }`
  * so the helpline degrades cleanly to the local `enrollment-pending` queue and
  * desk-officer callback flow without dropping a call.
@@ -58,12 +68,18 @@ export class HttpPlaschemaEnrolmentAdapter implements PlaschemaEnrolmentAdapter 
   private readonly baseUrl: string;
   private readonly apiKey: string;
   private readonly timeoutMs: number;
+  private readonly createPath: string;
+  private readonly statusPath: string;
+  private readonly activatePath: string;
   private readonly fetchImpl: typeof fetch;
 
   constructor(config: HttpEnrolmentConfig) {
     this.baseUrl = config.baseUrl.replace(/\/+$/, '');
     this.apiKey = config.apiKey.trim();
     this.timeoutMs = config.timeoutMs ?? DEFAULT_TIMEOUT_MS;
+    this.createPath = normalizePath(config.createPath, '/enrolments');
+    this.statusPath = normalizePath(config.statusPath, '/enrolments/status');
+    this.activatePath = normalizePath(config.activatePath, '/enrolments/activate');
     this.fetchImpl = config.fetchImpl ?? fetch;
   }
 
@@ -85,7 +101,7 @@ export class HttpPlaschemaEnrolmentAdapter implements PlaschemaEnrolmentAdapter 
       return { ok: false, unavailable: true, error: 'PLASCHEMA enrolment API is not configured.' };
     }
     try {
-      const res = await this.fetchImpl(`${this.baseUrl}/enrolments`, {
+      const res = await this.fetchImpl(`${this.baseUrl}${this.createPath}`, {
         method: 'POST',
         headers: this.headers(),
         body: JSON.stringify({
@@ -155,7 +171,7 @@ export class HttpPlaschemaEnrolmentAdapter implements PlaschemaEnrolmentAdapter 
     }
 
     try {
-      const res = await this.fetchImpl(`${this.baseUrl}/enrolments/status?${qs.toString()}`, {
+      const res = await this.fetchImpl(`${this.baseUrl}${this.statusPath}?${qs.toString()}`, {
         method: 'GET',
         headers: this.headers(),
         signal: AbortSignal.timeout(this.timeoutMs),
@@ -215,9 +231,10 @@ export class HttpPlaschemaEnrolmentAdapter implements PlaschemaEnrolmentAdapter 
       return { ok: false, unavailable: true, error: 'PLASCHEMA enrolment API is not configured.' };
     }
     try {
-      const endpoint = req.enrolleeId
-        ? `${this.baseUrl}/enrolments/${encodeURIComponent(req.enrolleeId)}/confirm-payment`
-        : `${this.baseUrl}/enrolments/activate`;
+      const endpoint =
+        req.enrolleeId && this.activatePath === '/enrolments/activate'
+          ? `${this.baseUrl}${this.createPath}/${encodeURIComponent(req.enrolleeId)}/confirm-payment`
+          : `${this.baseUrl}${this.activatePath}`;
 
       const res = await this.fetchImpl(endpoint, {
         method: 'POST',

@@ -32,14 +32,6 @@ const ENV_VALIDATION = join(__dirname, '..', 'src', 'config', 'env.validation.ts
  * whether it was a decision or an oversight.
  */
 const DELIBERATELY_OMITTED: Record<string, string> = {
-  ELEVENLABS_ALLOW_SHARED_WORKSPACE:
-    'Single-tenant opt-in. Setting it would put every tenant\'s numbers, ' +
-    'WhatsApp lines and transcripts in one ElevenLabs workspace.',
-  ELEVENLABS_SIGNATURE_HEADER:
-    'Override for the post-call signature header name. The documented default ' +
-    'is used unless a live delivery proves otherwise.',
-  ELEVENLABS_CONVERSATION_START_WEBHOOK:
-    'Opt-in for the conversation-initiation webhook, off until a workspace-level webhook is configured in ElevenLabs.',
   ALLOW_MISSING_BOOKING_CONSTRAINT:
     'Deliberate opt-out for a deployment that takes no bookings. Declaring it ' +
     'in the template invites someone to set it to get past a failing boot.',

@@ -49,8 +49,8 @@ export const PLATEAU_PLACES: readonly string[] = [
 export const PLATEAU_PEOPLES: readonly string[] = ['Berom', 'Ngas', 'Mwaghavul', 'Tarok', 'Goemai', 'Afizere', 'Irigwe'];
 export const PLATEAU_GIVEN_NAMES: readonly string[] = ['Joy', 'Sunday', 'Gyang', 'Dachung', 'Davou', 'Pam', 'Dung', 'Chundung', 'Nanret', 'Ladi'];
 
-/** Names of the State's own bodies and people a caller asks about. */
-export const PLATEAU_ORG_WORDS: readonly string[] = ['Plateau', 'Jos', 'PLASCHEMA', 'SUBEB', 'SEMA', 'Operation Rainbow', 'Mutfwang', 'Naanlong'];
+/** PLASCHEMA scheme and healthcare terms callers ask about. */
+export const PLATEAU_ORG_WORDS: readonly string[] = ['Plateau', 'Jos', 'PLASCHEMA', 'BHCPF', 'TISHIP', 'Equity'];
 
 /**
  * What the SERVER'S OWN LINE (Deepgram) is told to expect — measured, not the
@@ -60,13 +60,12 @@ export const PLATEAU_ORG_WORDS: readonly string[] = ['Plateau', 'Jos', 'PLASCHEM
  * project" as "What Rock", "accomplished East", "Kowa", "Foron", and "Gyel" in
  * a call where nobody said it), the assistant answered nonsense and told the
  * caller the line was noisy — and no setting heard "Gyel B" or "Kabong" right
- * anyway. Only nova-3 with these words alone got every question right ("Caleb
- * Mutfwang" three times out of three) and inserted nothing in any call. A
- * misheard community is caught by the read-back instead (update-caller-profile).
- * The ElevenLabs agent keeps the full list: its speech engine was not measured.
+ * anyway. Keeping the boost list short (only the 17 LGAs, core PLASCHEMA scheme
+ * terms, and the call languages) avoids false insertions while catching key terms.
+ * A misheard community is caught by the read-back instead (update-caller-profile).
  */
 export function localLineRecognitionTerms(): string[] {
-  return [...new Set([...PLATEAU_LGAS, 'Caleb Mutfwang', 'Plateau', 'PLASCHEMA', 'SUBEB', 'SEMA', 'Hausa', 'Pidgin'])];
+  return [...new Set([...PLATEAU_LGAS, 'Plateau', 'PLASCHEMA', 'BHCPF', 'TISHIP', 'Equity', 'Hausa', 'Pidgin'])];
 }
 
 /** Every place a caller may name: the 17 LGAs and the communities and wards above, once each. */

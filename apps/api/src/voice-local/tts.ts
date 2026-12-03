@@ -557,17 +557,17 @@ export function assistantGenderFromEnv(): 'male' | 'female' | undefined {
 
 /**
  * Resolve the assistant's TTS engine from environment variables.
- * Honours `LOCAL_VOICE_TTS_PROVIDER` (`spitch` | `yarngpt` | `azure` | `openai` | `deepgram`) when set;
- * otherwise prefers Spitch (Nigerian English/languages), then YarnGPT, then Azure, then OpenAI, then Deepgram.
+ * Honours `LOCAL_VOICE_TTS_PROVIDER` (`spitch` | `yarngpt` | `openai` | `deepgram`) when set;
+ * otherwise prefers Spitch (primary Nigerian TTS), then YarnGPT, then OpenAI, then Deepgram.
+ * Microsoft Azure is intentionally excluded per AGENTS.md §1.2.
  */
 export function assistantTtsFromEnv(gender?: 'male' | 'female'): SpeechEngine | null {
   const preferred = process.env.LOCAL_VOICE_TTS_PROVIDER?.trim().toLowerCase();
   if (preferred === 'spitch') return SpitchTts.fromEnv(gender);
   if (preferred === 'yarngpt') return YarnGptTts.fromEnv();
-  if (preferred === 'azure') return AzureTts.fromEnv();
   if (preferred === 'openai') return OpenAiTts.fromEnv();
   if (preferred === 'deepgram') return DeepgramTts.fromEnv();
-  return SpitchTts.fromEnv(gender) ?? YarnGptTts.fromEnv() ?? AzureTts.fromEnv() ?? OpenAiTts.fromEnv() ?? DeepgramTts.fromEnv();
+  return SpitchTts.fromEnv(gender) ?? YarnGptTts.fromEnv() ?? OpenAiTts.fromEnv() ?? DeepgramTts.fromEnv();
 }
 
 /**

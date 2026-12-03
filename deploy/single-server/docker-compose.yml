@@ -98,7 +98,7 @@ services:
       TRUST_PROXY: "1"
       STORAGE_DIR: /data/files
       # Empty unless EXTRA_CA_CERT is set (a network that re-signs TLS): then
-      # the API's calls to OpenAI, ElevenLabs, Meta, … trust that CA as well.
+      # the API's calls to OpenAI, Spitch, Meta, Paystack, … trust that CA as well.
       NODE_EXTRA_CA_CERTS: /etc/ssl/extra-ca.pem
       # Files live on this server's disk (the `files` volume, backed up
       # nightly). Blank here so a SUPABASE_URL copied over from the old
@@ -197,7 +197,7 @@ services:
 
   # A NAMED Cloudflare Tunnel: the way in when no inbound port is open. It
   # connects OUT to Cloudflare and carries the dashboard, the API, WhatsApp
-  # and ElevenLabs' webhooks to Caddy's internal :8080 listener. Runs only
+  # and Paystack webhooks to Caddy's internal :8080 listener. Runs only
   # when CLOUDFLARE_TUNNEL_TOKEN is set (lib.sh turns the profile on). The
   # route (public hostname -> http://caddy:8080) is set in Cloudflare's
   # dashboard, not here. Pinned: a tunnel daemon that updates itself is a

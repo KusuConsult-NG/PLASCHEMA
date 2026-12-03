@@ -14,12 +14,19 @@ import { MockPaymentProvider } from './mock-payment.provider';
 
 const log = new AceLogger('PaymentsService');
 
-/** Default PLASCHEMA informal-sector premiums in kobo (1 NGN = 100 kobo). */
+/** Default PLASCHEMA informal-sector premiums in kobo (overridable via env without a code change). */
 export const INFORMAL_INDIVIDUAL_KOBO = 12_000 * 100;
 export const INFORMAL_FAMILY_KOBO = 50_000 * 100;
 
+function envNairaToKobo(key: string, fallbackKobo: number): number {
+  const raw = Number(process.env[key]?.trim());
+  return Number.isFinite(raw) && raw > 0 ? Math.round(raw * 100) : fallbackKobo;
+}
+
 /**
  * Computes the expected premium in kobo for a plan.
+ * Honours `PLASCHEMA_INFORMAL_INDIVIDUAL_NAIRA` and `PLASCHEMA_INFORMAL_FAMILY_NAIRA`
+ * when set so fee updates never require a code deploy.
  * Returns 0 for no-cost schemes (Equity, BHCPF) and payroll-deducted Formal Sector.
  */
 export function resolvePlanAmountKobo(
@@ -36,9 +43,9 @@ export function resolvePlanAmountKobo(
   // Formal Sector is deducted via payroll (1.75% employee + 3.25% employer), not paid via checkout link.
   if (/\bformal\b/.test(text) && !/\binformal\b/.test(text)) return 0;
   if (/family|household|spouse|children|dependents?/.test(text)) {
-    return INFORMAL_FAMILY_KOBO;
+    return envNairaToKobo('PLASCHEMA_INFORMAL_FAMILY_NAIRA', INFORMAL_FAMILY_KOBO);
   }
-  return INFORMAL_INDIVIDUAL_KOBO;
+  return envNairaToKobo('PLASCHEMA_INFORMAL_INDIVIDUAL_NAIRA', INFORMAL_INDIVIDUAL_KOBO);
 }
 
 export type InitiatePaymentOutcome =
@@ -155,7 +162,8 @@ export class PaymentsService {
     if (!contact) throw new NotFoundException('Contact not found');
 
     const reference = `PLAS-${contact.id.slice(0, 8).toUpperCase()}-${randomBytes(4).toString('hex').toUpperCase()}`;
-    const fallbackEmail = `enrollee-${contact.id.slice(0, 8).toLowerCase()}@payments.plaschema.pl.gov.ng`;
+    const emailDomain = (process.env.PAYSTACK_FALLBACK_EMAIL_DOMAIN?.trim() || 'payments.plaschema.pl.gov.ng').replace(/^@+/, '');
+    const fallbackEmail = `enrollee-${contact.id.slice(0, 8).toLowerCase()}@${emailDomain}`;
     const email = opts.email?.trim() || contact.email?.trim() || fallbackEmail;
     const base = (process.env.API_BASE_URL || process.env.WEB_BASE_URL || 'http://localhost:4000').replace(/\/+$/, '');
     const callbackUrl = opts.callbackUrl ?? `${base}/api/public/payments/verify/${encodeURIComponent(reference)}`;

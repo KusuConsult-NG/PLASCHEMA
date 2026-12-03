@@ -242,5 +242,53 @@ describe('PLASCHEMA Enrolment Service Adapter', () => {
       expect(live.speak).toContain('PLASCHEMA/2026/00100421');
       expect(live.speak).toContain('General Hospital Bukuru');
     });
+
+    it('honours custom PLASCHEMA_ENROLMENT_*_PATH overrides from env', async () => {
+      const realFetch = global.fetch;
+      const seenUrls: string[] = [];
+      global.fetch = (async (input: any) => {
+        seenUrls.push(String(input));
+        return new Response(
+          JSON.stringify({ enrolleeId: 'PLAS/2026/CUSTOM1', coverStatus: 'PENDING_PAYMENT', found: true }),
+          { status: 200 },
+        );
+      }) as any;
+
+      try {
+        process.env.PLASCHEMA_ENROLMENT_API_URL = 'https://api.plaschema.pl.gov.ng/v2';
+        process.env.PLASCHEMA_ENROLMENT_API_KEY = 'live-key';
+        process.env.PLASCHEMA_ENROLMENT_CREATE_PATH = '/members/register';
+        process.env.PLASCHEMA_ENROLMENT_STATUS_PATH = '/members/lookup';
+        process.env.PLASCHEMA_ENROLMENT_ACTIVATE_PATH = '/members/confirm-payment';
+        delete process.env.PLASCHEMA_ENROLMENT_ADAPTER;
+
+        const svc = new PlaschemaEnrolmentService();
+        const adapter = svc.getAdapter();
+        await adapter.createEnrolment({
+          organizationId: 'org-1',
+          phoneNumber: '+2348030001111',
+          fullName: 'Grace Pam',
+          lga: 'Jos North',
+          planType: 'Informal Sector Plan',
+          preferredHospital: 'Plateau Specialist Hospital',
+        });
+        await adapter.checkStatus({ phoneNumber: '+2348030001111' });
+        await adapter.confirmPaymentAndActivate({
+          organizationId: 'org-1',
+          phoneNumber: '+2348030001111',
+          fullName: 'Grace Pam',
+          lga: 'Jos North',
+          planType: 'Informal Sector Plan',
+          paymentReference: 'REF-1',
+          amountNaira: 12000,
+        });
+
+        expect(seenUrls[0]).toBe('https://api.plaschema.pl.gov.ng/v2/members/register');
+        expect(seenUrls[1]).toContain('https://api.plaschema.pl.gov.ng/v2/members/lookup?');
+        expect(seenUrls[2]).toBe('https://api.plaschema.pl.gov.ng/v2/members/confirm-payment');
+      } finally {
+        global.fetch = realFetch;
+      }
+    });
   });
 });

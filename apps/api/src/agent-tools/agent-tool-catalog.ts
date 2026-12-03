@@ -972,6 +972,8 @@ export function agentDefinitionFor(
     clearInlineTools?: boolean;
     /** See `AgentSpec.initiationWebhook`. */
     initiationWebhook?: AgentSpec['initiationWebhook'];
+    /** Active outbound channel for photo upload links ('WHATSAPP' | 'SMS' | 'NONE'). */
+    photoLinkChannel?: PhotoLinkChannel;
   }
 ) {
   const persona = customPersona || personaFor(org);
@@ -982,7 +984,7 @@ export function agentDefinitionFor(
   return agentDefinition({
     name: agentNameFor(org, persona),
     firstMessage: firstMessageFor(org, persona),
-    systemPrompt: agentPromptFor(org, persona),
+    systemPrompt: agentPromptFor(org, persona, { photoLinkChannel: options?.photoLinkChannel }),
     voiceId,
     toolIds,
     timezone: org.timezone,
