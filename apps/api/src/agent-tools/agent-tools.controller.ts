@@ -178,9 +178,12 @@ export class AgentToolsController {
       phoneNumber: string;
       reason: string;
       whenMinutes?: number;
+      preferredTime?: string;
+      scheduledFor?: string;
       fullName?: string;
       callbackNumber?: string;
       numberConfirmed?: boolean | string;
+      reschedule?: boolean | string;
     }
   ): Promise<ToolResult> {
     return this.tools.requestCallback(this.org(req), body);

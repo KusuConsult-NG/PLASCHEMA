@@ -373,7 +373,7 @@ export const api = {
       const res = await fetch(`${API_URL}/api/cases/${id}`, { headers: getHeaders() });
       return handleResponse(res);
     },
-    moveStage: async (id: string, body: { stage: string; outcome?: string; note?: string }) => {
+    moveStage: async (id: string, body: { stage: string; outcome?: string; note?: string; preferredTime?: string }) => {
       const res = await fetch(`${API_URL}/api/cases/${id}/stage`, { method: "POST", headers: getHeaders(), body: JSON.stringify(body) });
       return handleResponse(res);
     },

@@ -206,6 +206,8 @@ function CaseDetail({ c, members, busy, isLiaison, liaisonMda, act }: {
   const [nextStage, setNextStage] = useState('');
   const [outcome, setOutcome] = useState('');
   const [note, setNote] = useState('');
+  const [preferredTime, setPreferredTime] = useState('');
+  const [callbackNotice, setCallbackNotice] = useState<string | null>(null);
   const [refer, setRefer] = useState({ mdaName: '', liaisonName: '', liaisonContact: '', note: '', dueAt: '' });
   const [reply, setReply] = useState<Record<string, string>>({});
   const [notified, setNotified] = useState({ channel: 'phone', note: '' });
@@ -269,7 +271,26 @@ function CaseDetail({ c, members, busy, isLiaison, liaisonMda, act }: {
           <form className="space-y-2" onSubmit={(e) => {
             e.preventDefault();
             if (!nextStage) return;
-            act(() => api.cases.moveStage(c.id, { stage: nextStage, ...(outcome ? { outcome } : {}), ...(note ? { note } : {}) }).then(() => { setNextStage(''); setOutcome(''); setNote(''); }));
+            setCallbackNotice(null);
+            act(() =>
+              api.cases
+                .moveStage(c.id, {
+                  stage: nextStage,
+                  ...(outcome ? { outcome } : {}),
+                  ...(note ? { note } : {}),
+                  ...(nextStage === 'RESOLVED' && preferredTime.trim() ? { preferredTime: preferredTime.trim() } : {}),
+                })
+                .then((res: any) => {
+                  if (res?.resolutionCallback?.reference) {
+                    const pref = res.resolutionCallback.preferredTime ? ` (${res.resolutionCallback.preferredTime})` : '';
+                    setCallbackNotice(`Resolution callback scheduled — ref ${res.resolutionCallback.reference}${pref}.`);
+                  }
+                  setNextStage('');
+                  setOutcome('');
+                  setNote('');
+                  setPreferredTime('');
+                })
+            );
           }}>
             <label className="block text-[11px] font-semibold text-slate-500" htmlFor="stage">Move to</label>
             <div className="flex flex-wrap gap-2">
@@ -280,10 +301,27 @@ function CaseDetail({ c, members, busy, isLiaison, liaisonMda, act }: {
               <button type="submit" className={primary} disabled={busy || !nextStage}>Move</button>
             </div>
             {nextStage === 'RESOLVED' && (
-              <textarea className={input} rows={2} required value={outcome} onChange={(e) => setOutcome(e.target.value)}
-                placeholder="What was actually done? (required: a referral is not an outcome)" />
+              <>
+                <textarea className={input} rows={2} required value={outcome} onChange={(e) => setOutcome(e.target.value)}
+                  placeholder="What was actually done? (required: a referral is not an outcome)" />
+                <input
+                  className={input}
+                  value={preferredTime}
+                  onChange={(e) => setPreferredTime(e.target.value)}
+                  placeholder="Convenient callback time for the enrollee (optional, e.g. tomorrow at 10am)"
+                  aria-label="Convenient callback time"
+                />
+                <p className="text-[11px] text-slate-500">
+                  Resolving this case automatically queues a callback for the enrollee in the Callback Queue.
+                </p>
+              </>
             )}
             <input className={input} value={note} onChange={(e) => setNote(e.target.value)} placeholder="Note for the history (optional)" />
+            {callbackNotice && (
+              <p role="status" className="text-xs font-semibold text-emerald-700 dark:text-emerald-300 bg-emerald-50 dark:bg-emerald-950/40 border border-emerald-200 dark:border-emerald-800 rounded-xl px-3 py-2">
+                {callbackNotice}
+              </p>
+            )}
           </form>
 
           <form className="space-y-2" onSubmit={(e) => {

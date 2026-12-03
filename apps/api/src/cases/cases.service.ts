@@ -13,6 +13,7 @@ import {
 import { mayHearCall, mayIdentifyReporter, visibleCasesWhere } from '../common/case-visibility';
 import { CALL_RECORDED_EVENT, callLogIdFrom } from '../common/call-case-link';
 import { recordingPlayable } from '../common/call-recording';
+import { scheduleResolutionCallback } from '../telephony/callback-scheduling';
 import type { AuthUser } from '@ace/shared-types';
 
 const OPEN_STAGES: CaseStageName[] = ['RECEIVED', 'CLASSIFIED', 'ASSIGNED', 'UNDER_REVIEW', 'ACTION_IN_PROGRESS', 'REOPENED'];
@@ -198,7 +199,15 @@ export class CasesService {
     }
   }
 
-  async moveStage(user: AuthUser, actor: Actor, id: string, to: string, outcome?: string, note?: string) {
+  async moveStage(
+    user: AuthUser,
+    actor: Actor,
+    id: string,
+    to: string,
+    outcome?: string,
+    note?: string,
+    preferredTime?: string
+  ) {
     this.refuseLiaison(user, 'change a case’s stage');
     if (!(CASE_STAGES as readonly string[]).includes(to)) throw new BadRequestException('Unknown stage.');
     const c = await this.own(user, id);
@@ -233,6 +242,22 @@ export class CasesService {
       previousValue: { stage: c.caseStage },
       newValue: { stage: target },
     });
+
+    if (target === 'RESOLVED') {
+      const resolutionCallback = await scheduleResolutionCallback({
+        organizationId: user.organizationId,
+        ticketId: id,
+        ticketNumber: c.ticketNumber,
+        subject: c.subject,
+        contactId: c.contactId,
+        isAnonymous: c.isAnonymous,
+        resolutionOutcome: outcome ?? c.resolutionOutcome,
+        note,
+        preferredTime,
+      });
+      return { ...updated, resolutionCallback };
+    }
+
     return updated;
   }
 

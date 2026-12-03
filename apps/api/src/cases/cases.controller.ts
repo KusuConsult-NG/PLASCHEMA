@@ -12,6 +12,7 @@ export class MoveStageDto {
   stage!: string;
   @IsOptional() @IsString() @MaxLength(4000) outcome?: string;
   @IsOptional() @IsString() @MaxLength(4000) note?: string;
+  @IsOptional() @IsString() @MaxLength(200) preferredTime?: string;
 }
 export class AssignDto {
   @IsOptional() @IsString() userId?: string | null;
@@ -83,7 +84,7 @@ export class CasesController {
   @Roles('OWNER', 'ADMIN', 'AGENT')
   @Post(':id/stage')
   stage(@Req() req: { user: AuthUser }, @Param('id') id: string, @Body() b: MoveStageDto) {
-    return this.cases.moveStage(req.user, actorFrom(req), id, b.stage, b.outcome, b.note);
+    return this.cases.moveStage(req.user, actorFrom(req), id, b.stage, b.outcome, b.note, b.preferredTime);
   }
 
   @Roles('OWNER', 'ADMIN', 'AGENT')

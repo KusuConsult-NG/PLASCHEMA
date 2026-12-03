@@ -105,8 +105,16 @@ export class CrmController {
   }
 
   @Patch('tickets/:id/status')
-  async updateTicketStatus(@Req() req: { user: AuthUser }, @Param('id') id: string, @Body() body: { status: TicketStatus }) {
-    return this.crmService.updateTicketStatus(id, body.status, req.user.organizationId, actorFrom(req));
+  async updateTicketStatus(
+    @Req() req: { user: AuthUser },
+    @Param('id') id: string,
+    @Body() body: { status: TicketStatus; resolutionNote?: string; preferredTime?: string; scheduleCallback?: boolean }
+  ) {
+    return this.crmService.updateTicketStatus(id, body.status, req.user.organizationId, actorFrom(req), {
+      resolutionNote: body.resolutionNote,
+      preferredTime: body.preferredTime,
+      scheduleCallback: body.scheduleCallback,
+    });
   }
 
   @Patch('deals/:id/stage')
