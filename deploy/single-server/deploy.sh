@@ -28,6 +28,8 @@ say "Deploying commit $release"
 # halfway, and a commit deployed with its CI red).
 bad="$(unreadable_backups)"
 [ -z "$bad" ] || die "$bad can only be read by root (the nightly backup made it), so building would fail halfway. Run: sudo ./deploy.sh"
+say "Checking that this commit is on main"
+require_on_main || exit 1
 say "Checking CI for this commit"
 require_green_ci || exit 1
 
