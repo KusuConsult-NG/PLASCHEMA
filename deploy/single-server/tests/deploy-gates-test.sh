@@ -1,6 +1,7 @@
 #!/usr/bin/env bash
 # The checks deploy.sh makes before it changes anything (release.sh), against
-# a stand-in GitHub: CI green / red / still running / unreadable; a backup
+# a stand-in GitHub: CI green / red / still running / unreadable, every
+# required job present; the commit on main; a backup
 # folder only root can read; and the container logs saved before a deploy.
 # CI runs it on every change.
 set -euo pipefail
@@ -69,6 +70,41 @@ answer 200 "$(run "$ok")"
 out="$(require_green_ci 2>&1)" && fail "deployed uncommitted changes"
 grep -q "uncommitted changes" <<< "$out" || fail "uncommitted, but said: $out"
 eval "$real_release_commit"
+
+# 2a. Every required job must have run and passed, not just whatever reported.
+answer 200 "$(run '{"name":"build-and-test","status":"completed","conclusion":"success"}')"
+[ "$(ci_state)" = "red:disaster-recovery-drill (did not run)" ] || fail "a required job that never ran, read as: $(ci_state)"
+answer 200 "$(run '{"name":"build-and-test","status":"completed","conclusion":"skipped"},{"name":"disaster-recovery-drill","status":"completed","conclusion":"success"}')"
+[ "$(ci_state)" = "red:build-and-test (skipped)" ] || fail "a skipped required job, read as: $(ci_state)"
+answer 200 "$(run "$ok"',{"name":"some-bot","status":"completed","conclusion":"neutral"}')"
+[ "$(ci_state)" = green ] || fail "a neutral check that is not required blocked a green commit: $(ci_state)"
+answer 200 "$(run '{"name":"lint","status":"completed","conclusion":"success"}')"
+[ "$(REQUIRED_CI_CHECKS="lint" ci_state)" = green ] || fail "REQUIRED_CI_CHECKS was not honoured: $(REQUIRED_CI_CHECKS="lint" ci_state)"
+release_commit() { echo 0123456789ab; }
+answer 200 "$(run '{"name":"build-and-test","status":"completed","conclusion":"success"}')"
+out="$(require_green_ci 2>&1)" && fail "deployed with a required job missing"
+grep -q "disaster-recovery-drill (did not run)" <<< "$out" || fail "a missing job, but said: $out"
+eval "$real_release_commit"
+
+# 2b. Only a commit that is on main (as origin has it) is deployed.
+G="$T/git"; mkdir -p "$G"
+git init -q --bare "$G/origin.git"
+git init -q -b main "$G/work"
+gc() { git -C "$G/work" -c user.name=t -c user.email=t@example.invalid "$@"; }
+gc commit -q --allow-empty -m one
+gc remote add origin "$G/origin.git"
+gc push -q origin main 2>/dev/null
+on_main() { REPO_ROOT="$G/work" require_on_main 2>&1; }
+out="$(on_main)" || fail "refused a commit that is on main: $out"
+gc checkout -q -b feature && gc commit -q --allow-empty -m two
+out="$(on_main)" && fail "deployed a commit that is not on main"
+grep -q "is not on main" <<< "$out" || fail "not on main, but said: $out"
+out="$(DEPLOY_ALLOW_UNMERGED=1 on_main)" || fail "the override did not override: $out"
+gc push -q origin feature:main 2>/dev/null
+out="$(on_main)" || fail "refused a commit after it was merged to main: $out"
+gc commit -q --allow-empty -m three
+out="$(DEPLOY_BRANCH=release on_main)" && fail "deployed when the deploy branch could not be fetched"
+grep -q "could not fetch release" <<< "$out" || fail "no branch to fetch, but said: $out"
 
 # 3. A backup folder only root can read stops the deploy before it starts.
 mkdir -p "$T/backups/20261129T013408Z" && echo x > "$T/backups/20261129T013408Z/db.dump"
@@ -159,4 +195,4 @@ before 'dc up -d --remove-orphans' '  verify_with_test_call'
 [ "$(grep -B1 -c '^ *record_release deployed$' deploy.sh)" -ge 2 ] && ! grep -B1 '^ *record_release deployed$' deploy.sh | grep -v -e verify_with_test_call -e '^--$' -e 'record_release deployed' | grep -q . || fail "every 'record_release deployed' must follow the test call"
 grep -q 'save_container_logs' rollback.sh || fail "rollback.sh does not keep the logs"
 grep -q 'require_green_ci' rollback.sh && fail "a rollback (the emergency path) must not wait for CI"
-echo "PASS: CI gate (green/red/running/unknown, override), root-only backups stop the deploy first, logs kept before a restart, model check, the call replay and the fixed clips before the restart, the test call after it with rollback on failure"
+echo "PASS: CI gate (green/red/running/unknown, required jobs, override), only commits on main, root-only backups stop the deploy first, logs kept before a restart, model check, the call replay and the fixed clips before the restart, the test call after it with rollback on failure"

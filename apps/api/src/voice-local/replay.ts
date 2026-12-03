@@ -56,11 +56,17 @@ export interface ReplayCase {
 
 export const CASES_FILE = path.join(__dirname, '../../../../data/voice-replay-cases.json');
 
-/** Load and validate the case list. A malformed list is an error, never an empty gate. */
+/** Load and validate the case list. A malformed or accidentally empty list is an error, never a silent no-op gate. */
 export function loadCases(file = CASES_FILE): ReplayCase[] {
   const raw = JSON.parse(fs.readFileSync(file, 'utf8'));
   const list = Array.isArray(raw) ? raw : raw?.cases;
-  if (!Array.isArray(list) || !list.length) throw new Error(`${file}: no replay cases`);
+  if (!Array.isArray(list)) throw new Error(`${file}: no replay cases`);
+  if (!list.length) {
+    if (!Array.isArray(raw) && raw?.bootstrapPendingFirstCalls === true) {
+      return [];
+    }
+    throw new Error(`${file}: no replay cases`);
+  }
   return list.map((c: any, i: number) => {
     if (typeof c?.callSid !== 'string' || !/^local-[0-9a-f-]{36}$/.test(c.callSid)) throw new Error(`${file}: case ${i + 1} has no valid callSid`);
     if (!['en', 'ha', 'pcm'].includes(c.language)) throw new Error(`${file}: case ${i + 1} (${c.callSid}) has no language`);
@@ -250,6 +256,11 @@ async function main() {
   if (!org) throw new Error(`No agency with slug "${slug}".`);
   const persona: TeamPersona = TEAM_PERSONAS.sarah;
   const cases = loadCases();
+  if (!cases.length) {
+    console.log('No PLASCHEMA replay calls recorded yet (bootstrapPendingFirstCalls=true); add real call IDs after first live calls.');
+    await prisma.$disconnect();
+    process.exit(0);
+  }
   console.log(`Replaying ${cases.length} recorded call(s) through this build's recognition and model.`);
 
   // 1. Recognition for every case at once, in real time: the longest call sets the time.

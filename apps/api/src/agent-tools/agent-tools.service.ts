@@ -47,11 +47,13 @@ import {
 } from './caller-profile';
 import {
   dynamicVariablesFor,
+  isPlaschemaOrg,
   renderWelcome,
   welcomeBackMessageFor,
   type AgentOrganization,
   type TeamPersona,
 } from './agent-tool-catalog';
+import { plaschemaTeamForComplaint } from './plaschema-routing';
 import { prisma, normalizePhoneNumber, phoneNumberVariants, ensureContactForPhone, isPlaceholderContactName, loadServiceCatalogue, locationsInLga, resolveLocation, resolveLga, upsertEnrollee, findAvailableSlots, serviceHoursFrom, formatLagos, BUSY_BOOKING_STATUSES, callbackReference, bookingReference, newReference, bestFaqMatch, combineFaqAndKnowledge, stitchChunks, nextServiceTime, outboundContactHoursFrom, OPEN_CALLBACK_STATUSES, wantsAnonymity, withCitizenCallbackLock } from '@ace/database';
 import { TicketPriority } from '@ace/shared-types';
 import { SchedulingService } from '../scheduling/scheduling.service';
@@ -1556,15 +1558,27 @@ export class AgentToolsService implements OnModuleInit, OnModuleDestroy {
         };
       }
 
-      // Which office the case is marked for (Phase 8). From the SAME
-      // classification as the category, so the two cannot disagree; the
-      // caller's or agent's named MDA wins when there is one.
+      // Which office/team the case is marked for (Phase 8).
+      // For PLASCHEMA, route to PLASCHEMA's own teams (Quality Assurance & Standards,
+      // Enrolment & ID Cards, Claims & Billing, Provider Network, Enrollee Support Desk)
+      // instead of Plateau State Government MDAs.
+      const orgRecord = await prisma.organization
+        .findUnique({ where: { id: organizationId }, select: { name: true, slug: true } })
+        .catch(() => null);
+      const isPlaschema = orgRecord ? isPlaschemaOrg(orgRecord) : false;
       const routedToMda =
         input.targetMda?.trim() ||
         (kind ? EMERGENCY_MDA[kind] : undefined) ||
-        MDA_FOR_CATEGORY[cls.category] ||
-        CENTRAL_DESK;
-      const sector = kind ? `Emergency (${kind})` : input.category?.trim() || SECTOR_LABEL[cls.category] || 'General Public Service';
+        (isPlaschema
+          ? plaschemaTeamForComplaint(text, {
+              category: input.category,
+              impact: input.impact,
+              institution: input.institution,
+            })
+          : MDA_FOR_CATEGORY[cls.category] || CENTRAL_DESK);
+      const sector = kind
+        ? `Emergency (${kind})`
+        : input.category?.trim() || (isPlaschema ? 'Healthcare' : SECTOR_LABEL[cls.category] || 'General Public Service');
 
       // A report is filed against the person who made it. When the number this
       // call comes from does not show (withheld, or our own line on a

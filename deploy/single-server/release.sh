@@ -57,6 +57,10 @@ record_release() {
 # CI before deploying; on 29 Nov commit 001c4c5 was deployed with its
 # build-and-test red. Prints one of:
 #   green | red:<check names> | pending:<check names> | unknown:<why>
+# Every job named in REQUIRED_CI_CHECKS must have run and passed (3 Dec 2026):
+# without that, a deleted or renamed job, or a run with only some of its jobs,
+# read as green. A required job that never ran reads as "red:<name> (did not run)";
+# one that was skipped, as "red:<name> (skipped)".
 # DEPLOY_GITHUB_TOKEN (or the file .deploy-github-token) is needed only if the
 # repository is private: a read-only token with "Checks: read".
 ci_state() {
@@ -72,11 +76,38 @@ ci_state() {
   python3 -c '
 import json, sys
 runs = json.loads(sys.argv[1]).get("check_runs", [])
+required = sys.argv[2].split()
 if not runs: print("pending:no CI results yet"); sys.exit()
-waiting = [r["name"] for r in runs if r.get("status") != "completed"]
-bad = [r["name"] for r in runs if r.get("status") == "completed" and r.get("conclusion") not in ("success", "skipped", "neutral")]
-print("red:" + ", ".join(sorted(set(bad))) if bad else "pending:" + ", ".join(sorted(set(waiting))) if waiting else "green")
-' "$body" 2>/dev/null || echo "unknown:the CI answer could not be read"
+done = [r for r in runs if r.get("status") == "completed"]
+waiting = sorted({r["name"] for r in runs if r.get("status") != "completed"})
+failed = sorted({r["name"] for r in done if r.get("conclusion") not in ("success", "skipped", "neutral")})
+# Skipped or neutral is fine for other checks, not for a required job.
+skipped = sorted({r["name"] for r in done if r["name"] in required and r.get("conclusion") in ("skipped", "neutral")})
+missing = [n for n in required if n not in {r["name"] for r in runs}]
+if failed or skipped: print("red:" + ", ".join(failed + [n + " (skipped)" for n in skipped]))
+elif waiting: print("pending:" + ", ".join(waiting))
+elif missing: print("red:" + ", ".join(n + " (did not run)" for n in missing))
+else: print("green")
+' "$body" "${REQUIRED_CI_CHECKS-build-and-test disaster-recovery-drill}" 2>/dev/null || echo "unknown:the CI answer could not be read"
+}
+
+# Stop unless the commit is on the deploy branch (DEPLOY_BRANCH, default main)
+# as GitHub has it (3 Dec 2026): only code that was reviewed and merged through
+# a pull request goes live, never a feature branch or a local commit that
+# merely passed CI. DEPLOY_ALLOW_UNMERGED=1 deploys anyway.
+require_on_main() {
+  local root="${REPO_ROOT:-../..}" branch="${DEPLOY_BRANCH:-main}"
+  [ "${DEPLOY_ALLOW_UNMERGED:-}" = "1" ] && { echo "WARNING: deploying WITHOUT checking that the commit is on $branch (DEPLOY_ALLOW_UNMERGED=1)."; return 0; }
+  if ! git -C "$root" fetch -q origin "+refs/heads/$branch:refs/remotes/origin/$branch" 2>/dev/null; then
+    echo "ERROR: could not fetch $branch from origin, so it is unknown whether this commit was merged. Nothing was changed. Check the network and the repository access, or re-run with DEPLOY_ALLOW_UNMERGED=1." >&2
+    return 1
+  fi
+  if git -C "$root" merge-base --is-ancestor HEAD "refs/remotes/origin/$branch"; then
+    echo "This commit is on $branch."
+  else
+    echo "ERROR: this commit ($(git -C "$root" rev-parse --short=12 HEAD)) is not on $branch. Only merged code is deployed: merge it through a pull request, then check out $branch (git checkout $branch && git pull). Nothing was changed. Re-run with DEPLOY_ALLOW_UNMERGED=1 to deploy it anyway." >&2
+    return 1
+  fi
 }
 
 # Stop unless CI is green for this commit. DEPLOY_ALLOW_RED_CI=1 deploys anyway.

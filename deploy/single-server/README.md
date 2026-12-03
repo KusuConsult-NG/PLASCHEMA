@@ -43,7 +43,7 @@ dashboard or a large upload cannot make a call stutter.
 2. **Get the code and prepare the server** (as root):
 
    ```bash
-   git clone https://github.com/KusuConsult-NG/PLASCHEMA.git /opt/plaschema
+   git clone -b main https://github.com/KusuConsult-NG/PLASCHEMA.git /opt/plaschema
    ```
 
    ```bash
@@ -154,11 +154,21 @@ above the API's own 50 MB.
 
 Tunnel logs: `docker compose --env-file server.env logs --tail 50 tunnel`.
 
+## What a deploy checks first
+
+`./deploy.sh` changes nothing until every one of these passes (`release.sh`):
+
+1. **The commit is on `main`** as GitHub has it. A feature branch, or a local commit, is refused even when its CI passed: merge it through a pull request first. `DEPLOY_BRANCH` names another deploy branch.
+2. **CI passed for this exact commit**, with every required job present and green: `build-and-test` and `disaster-recovery-drill` (`REQUIRED_CI_CHECKS`). Missing, skipped, failed or still-running jobs stop the deploy, and so do uncommitted changes. A private repository needs a read-only token in `.deploy-github-token` (chmod 600) with "Checks: read".
+3. Backups are readable, a backup of the live data is taken, and the language model check and the call replay pass in the new image. After the restart, a test call must pass or the release is rolled back.
+
+`DEPLOY_ALLOW_UNMERGED=1` and `DEPLOY_ALLOW_RED_CI=1` skip the first two checks. They are for emergencies only and need the owner's go-ahead (`AGENTS.md` §3).
+
 ## Day to day
 
 | Task | Command (in `deploy/single-server`) |
 |---|---|
-| Deploy an update | `git pull && ./deploy.sh` |
+| Deploy an update | `git checkout main && git pull && ./deploy.sh` |
 | What is running | `docker compose --env-file server.env ps` |
 | Logs | `docker compose --env-file server.env logs -f api` (or `web`, `caddy`, `bridge`, `tunnel`) |
 | Bridge status | `docker compose --env-file server.env exec bridge /opt/bridge/check.sh` |
