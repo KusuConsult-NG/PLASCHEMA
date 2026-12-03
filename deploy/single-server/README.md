@@ -43,11 +43,11 @@ dashboard or a large upload cannot make a call stutter.
 2. **Get the code and prepare the server** (as root):
 
    ```bash
-   git clone https://github.com/KusuConsult-NG/Customer-Assistant.git /opt/customer-assistant
+   git clone https://github.com/KusuConsult-NG/PLASCHEMA.git /opt/plaschema
    ```
 
    ```bash
-   cd /opt/customer-assistant/deploy/single-server && sudo ./install.sh
+   cd /opt/plaschema/deploy/single-server && sudo ./install.sh
    ```
 
    This installs Docker, rclone and the firewall rules, and schedules the
@@ -123,7 +123,7 @@ Save. Cloudflare creates the DNS record itself.
 **3. On the server**, in `server.env` (`sudo nano server.env`):
 
 ```
-DOMAIN=contact.plateaustate.gov.ng
+DOMAIN=helpline.example.gov.ng
 CLOUDFLARE_TUNNEL_TOKEN=<the token>
 CADDY_PUBLIC_SITE=http://:8081
 ```

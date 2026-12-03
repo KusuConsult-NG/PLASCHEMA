@@ -4,7 +4,7 @@
  * before and after they are answered. Run on the server, where the voice key
  * is, once (and again whenever the wording or the voice changes):
  *
- *   cd /opt/customer-assistant/deploy/single-server
+ *   cd /opt/plaschema/deploy/single-server
  *   for s in hold still callback later tone; do
  *     sudo docker compose --env-file server.env -f docker-compose.yml exec -T api node apps/api/dist/voice-local/queue-sounds.js $s > bridge/sounds/queue-$s.wav
  *   done

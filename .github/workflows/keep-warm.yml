@@ -50,9 +50,11 @@
 name: Keep API warm
 
 on:
-  schedule:
-    # Every 30 minutes health check against the MTN Cloud deployment.
-    - cron: '*/30 * * * *'
+  # schedule: switched off until PLASCHEMA has its own deployment. It must never
+  # ping the customer-care project's server. Set the API_BASE_URL repository
+  # variable to PLASCHEMA's address, then restore:
+  #   schedule:
+  #     - cron: '*/30 * * * *'
   workflow_dispatch:
 
 concurrency:
@@ -66,8 +68,7 @@ jobs:
     steps:
       - name: Ping the health probe
         env:
-          # The repository variable wins when it is set; otherwise the MTN Cloud
-          # production address.
+          # PLASCHEMA's own address, from the repository variable.
           API_BASE_URL: ${{ vars.API_BASE_URL }}
         run: |
           if [ -z "$API_BASE_URL" ]; then

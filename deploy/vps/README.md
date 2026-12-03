@@ -1,11 +1,9 @@
-# One server for everything (PICTDA VPS)
+# One server for everything (native install, no Docker)
 
-> **Not the setup the MTN Cloud server runs.** That server (102.88.134.211)
-> runs the Docker setup in `deploy/single-server/` (its containers are managed
-> from `deploy/single-server/docker-compose.yml`). Never delete that folder
-> while the server uses it: its next `git pull` would remove its own compose
-> file and Caddyfile. This native kit is kept as the alternative for a server
-> without Docker.
+> PLASCHEMA's servers are not set up yet. The Docker setup in
+> `deploy/single-server/` is the main kit; this native kit is the alternative
+> for a server without Docker. Neither may point at the customer-care
+> project's servers, domain or accounts: PLASCHEMA runs on its own.
 
 
 The whole platform on one Ubuntu server, in place of Render, Supabase and the
@@ -34,7 +32,7 @@ move onto. `PG_VERSION` in `deploy.env` changes it.
 - Ubuntu **24.04** (or 22.04), x86-64, a fresh install.
 - **4 vCPU, 8 GB RAM, 80 GB SSD** at the least. The build alone needs about
   3 GB of RAM. Calls are real-time, and the voice line runs inside the API.
-- A DNS **A record** for the domain (e.g. `contact.plateaustate.gov.ng`)
+- A DNS **A record** for the domain (e.g. `helpline.example.gov.ng`)
   pointing at the server *before* install, or HTTPS cannot be issued.
 - PICTDA's own firewall, if there is one in front of the VPS, open for:
   TCP 22, 80, 443; UDP 443; TCP+UDP 5060; UDP 10000–20000.

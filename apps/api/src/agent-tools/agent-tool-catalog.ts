@@ -673,17 +673,6 @@ export interface TeamPersona {
 }
 
 export const TEAM_PERSONAS: Record<string, TeamPersona> = {
-  nanpan: {
-    id: 'nanpan',
-    name: 'Nanpan',
-    gender: 'male',
-    // "Stephen" — Nigerian-English cloned voice chosen by the Plateau State
-    // team for Nanpan. The previous default (Obinna, a stock library voice)
-    // read as American/British on calls.
-    voiceId: 'KpLREcAbIIKFKpEkPEIR',
-    greetingPhrase: 'my name is Nanpan',
-    description: 'Warm, professional, and authentic Nigerian conversational voice (Professional Voice Clone)',
-  },
   sarah: {
     id: 'sarah',
     name: 'Sarah',
@@ -752,34 +741,7 @@ export function pronunciationDictionaryLocatorsFromEnv(): Array<{ pronunciationD
   // sets one for its own workspace; there is no platform-wide dictionary.
   const dictId = process.env.ELEVENLABS_PRONUNCIATION_DICT_ID;
   const rawDictVer = process.env.ELEVENLABS_PRONUNCIATION_VER_ID;
-  // Ensure the Plateau State dictionary always uses the latest rule version
-  // (with Nanpan -> Nahn-pahn, Caleb Mutfwang, Plateau -> Plah-toh, Datong,
-  // Rantya, Gyel, Wase, Kwande, etc.) even if an older dictionary or version id
-  // is still in a deployment env var on Render.
-  const isLegacyPlateauDict =
-    dictId === 'HMJkcJlwny4ffPudEjyX' ||
-    dictId === 'QKEIYcTRlsR6uTdVaDfd' ||
-    dictId === 'XVhz0jbXDzCN9I6EfgNT' ||
-    dictId === 'sBWBu2T0npVpRywaGGkJ' ||
-    dictId === 'FDAAFuuRXSDpGTPkkRNw';
-  const resolvedDictId = isLegacyPlateauDict ? '6Q0cOBoB6nXMLg2GHMEc' : dictId;
-  const dictVer =
-    (isLegacyPlateauDict || resolvedDictId === '6Q0cOBoB6nXMLg2GHMEc') &&
-    (!rawDictVer ||
-      rawDictVer === '9S0SqLMwXr6zI2LWnq8A' ||
-      rawDictVer === 'ey6XtK32F1Fvz1szb44W' ||
-      rawDictVer === '1EMxmEpvrkYASaxB12Ut' ||
-      rawDictVer === 'iBWdlUL0Q0mCGbvOUJ1I' ||
-      rawDictVer === 'EvLGUrAnHdMr6cAna7fm' ||
-      rawDictVer === 'Tc7tNx3lQsTh54kJkYU8' ||
-      rawDictVer === 'T81FUBGqcfEMVniLgS5e' ||
-      rawDictVer === '2UbUPZt0Mh4jOJIbwYsl' ||
-      rawDictVer === 'Xtli1v7nipOpFiBHnGhu' ||
-      rawDictVer === 'yUzq4maH2Scckbbn9Xr0' ||
-      rawDictVer === 'bfqXaFzqjGAg9IqAxBee')
-      ? '9M5dKT0qPOVE0fGUie3h'
-      : rawDictVer;
-  return resolvedDictId && dictVer ? [{ pronunciationDictionaryId: resolvedDictId, versionId: dictVer }] : [];
+  return dictId && rawDictVer ? [{ pronunciationDictionaryId: dictId, versionId: rawDictVer }] : [];
 }
 
 /** The organization fields the agent's identity is built from. */

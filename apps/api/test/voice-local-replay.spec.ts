@@ -20,7 +20,7 @@ const org: any = {
   timezone: 'Africa/Lagos',
   welcomeMessage: '{greeting}, and welcome. Our virtual assistant, {name}, will help you now. <break time="1.0s" /> I\'m {name}, the virtual assistant. How may I help you today?',
 };
-const persona = { ...TEAM_PERSONAS.nanpan, id: 'gwaman', name: 'Gwaman', greetingPhrase: 'my name is Gwaman' };
+const persona = TEAM_PERSONAS.sarah;
 const turn = (caller: string, replies: string[], extra: Partial<Turn> = {}): Turn => ({ caller, replies, calls: [], ...extra });
 
 describe('the replay rules', () => {

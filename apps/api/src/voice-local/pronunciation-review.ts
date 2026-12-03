@@ -22,7 +22,7 @@ import { CALL_RECORDING_BUCKET, signedUrl, uploadObject } from '../common/object
 import { pronunciationDictionaryLocatorsFromEnv } from '../agent-tools/agent-tool-catalog';
 import { wavFile } from './pcm';
 import { activePronunciations } from './pronounce';
-import { parsePls, PLATEAU_DICTIONARY, type DictionaryRule } from './pronunciations-export';
+import { parsePls, type DictionaryRule } from './pronunciations-export';
 import { assistantGenderFromEnv, assistantTtsFromEnv, type SpeechEngine } from './tts';
 
 export const REVIEW_SENTENCE = 'Please confirm, is it {word}?';
@@ -110,7 +110,11 @@ async function dictionaryRules(slug: string): Promise<DictionaryRule[]> {
     console.log('No ElevenLabs key here: reviewing only the known trouble words.');
     return [];
   }
-  const dict = pronunciationDictionaryLocatorsFromEnv()[0] ?? PLATEAU_DICTIONARY;
+  const dict = pronunciationDictionaryLocatorsFromEnv()[0];
+  if (!dict) {
+    console.log('No pronunciation dictionary set (ELEVENLABS_PRONUNCIATION_DICT_ID): reviewing only the known trouble words.');
+    return [];
+  }
   const res = await fetch(
     `https://api.elevenlabs.io/v1/pronunciation-dictionaries/${encodeURIComponent(dict.pronunciationDictionaryId)}/${encodeURIComponent(dict.versionId)}/download`,
     { headers: { 'xi-api-key': key }, signal: AbortSignal.timeout(20_000) },

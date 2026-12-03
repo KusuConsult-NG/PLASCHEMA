@@ -35,7 +35,7 @@ const org = {
   welcomeMessage:
     '{greeting}, and welcome to the Plateau State Government Citizen Contact Centre. <break time="1.0s" /> I\'m {name}, the virtual assistant. This call is being recorded. How may I help you today?',
 } as any;
-const persona = TEAM_PERSONAS.nanpan;
+const persona = TEAM_PERSONAS.sarah;
 const NOW = new Date('2026-11-28T10:00:00Z');
 
 describe('the language question', () => {

@@ -16,6 +16,7 @@ Read and obey **`AGENTS.md`** in full before making any code, infrastructure, or
 
 - [ ] **Scope:** Answer health-insurance questions for PLASCHEMA only. Never add state-government content (MDAs, the Governor, state projects, budget) to the assistant's knowledge or prompts. Refer callers with non-PLASCHEMA matters elsewhere instead of answering them.
 - [ ] **Branch isolation:** Work on a dedicated branch; never push untested edits directly to `main`.
+- [ ] **Separate infrastructure:** Never use the customer-care project's resources (its servers, domain, database, keys, ElevenLabs agents, voices or dictionaries, phone numbers, SIP trunk, WhatsApp line). PLASCHEMA's infrastructure is set up separately; leave a value unset until PLASCHEMA's own exists.
 - [ ] **No banned providers:** Never introduce Microsoft Azure, Africa's Talking, DigitalOcean, Render, or Supabase (inherited rule; confirm with the owner before relaxing it).
 - [ ] **Enrollee privacy:** Health and enrolment data is sensitive personal data under the NDPA. Never log, cache or commit enrollee names, NINs, enrollee IDs, phone numbers or medical details. `isCacheable()` in `voice-local/tts.ts` must keep personalised text out of `tts-cache`.
 - [ ] **Grounded answers only:** Plans, premiums, covered services and facility lists come from the PLASCHEMA knowledge index (`scripts/plaschema-knowledge-base/`), never from the model's memory. If the index has nothing, say so and offer a callback.

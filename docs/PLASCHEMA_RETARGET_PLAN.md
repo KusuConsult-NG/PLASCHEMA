@@ -124,10 +124,29 @@ Still to do:
 
 ### 4. Deployment
 
-`deploy/`, `infra/sip-bridge/`, `kubernetes/`, `render.yaml`, `docker-compose.yml` and
-`scripts/monitor/` describe the State's production server (MTN Cloud VPS, AlphaTech trunk
-`+2348000000456`, `contact.plateaustate.gov.ng`). PLASCHEMA needs its own host, domain, phone number
-and WhatsApp number. Nothing here should be deployed until those are decided.
+**Owner's rule (3 Dec 2026): PLASCHEMA uses none of the customer-care project's resources.** Its
+servers (the MTN Cloud VPS), domain (`contact.plateaustate.gov.ng`), database, API keys, ElevenLabs
+agents, voices and pronunciation dictionaries, PBX extension and toll-free number, WhatsApp line and
+monitoring belong to that project. PLASCHEMA's infrastructure is being set up separately; until it
+exists a value stays unset or a placeholder. The rule is in `AGENTS.md` and `CLAUDE.md`.
+
+Removed from the code and config the same day:
+- the customer-care ElevenLabs IDs: the cloned "Nanpan" voice (persona and `NANPAN_VOICE_ID`), the
+  remapping of five old dictionary ids to its pronunciation dictionary (the dictionary now comes only
+  from `ELEVENLABS_PRONUNCIATION_DICT_ID` / `_VER_ID`, and the export and review tools no longer
+  fall back to it), and the agent id `scripts/setup-plaschema.js` printed;
+- its PBX host, IP and extension and its toll-free number from `infra/sip-bridge/bridge.env.example`
+  (now blank; `render.sh` refuses to run until PLASCHEMA's are filled in);
+- its domain and server paths from the deploy kits (`/opt/plaschema`, `helpline.example.gov.ng` as
+  a placeholder) and the MTN server's address from `deploy/vps/README.md`;
+- the keep-warm workflow's schedule (it pinged whatever `API_BASE_URL` named every 30 minutes); like
+  the production monitor, it now runs only by hand until PLASCHEMA's address is set.
+
+Still describing the customer-care setup, for PLASCHEMA to replace when its infrastructure exists:
+`docs/reliability/*`, `docs/HANDOFF.md` and the deploy READMEs' runbooks (MTN server, Alphatech,
+its numbers), `render.yaml` and the Supabase migration scripts (both retired providers), and test
+fixtures that use the State line's number `+2348000000456` as sample data (no network use).
+PLASCHEMA needs its own host, domain, PBX line, phone number and WhatsApp number before any deploy.
 
 ## Facts PLASCHEMA must confirm
 

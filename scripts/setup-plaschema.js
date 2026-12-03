@@ -319,7 +319,6 @@ async function main() {
   console.log('  Voice Agent  : Sarah — PLASCHEMA Helpline Officer');
   console.log('  FAQs loaded  : ' + FAQS.length);
   console.log('  KB Documents : ' + kbFiles.length);
-  console.log('  ElevenLabs   : agent_3801m0c9terzf58tskm00cp3d008');
   console.log('  Post-call SMS: ✅ via ElevenLabs webhook → Twilio');
   console.log('');
   console.log('  Login → http://localhost:3000');

@@ -50,7 +50,7 @@ const SAMPLE_TIMES = ['2026-01-05T07:00:00Z', '2026-01-05T12:30:00Z', '2026-01-0
  * both share are kept.
  */
 export function assistantStaticLines(org: AgentOrganization): string[] {
-  const sample = (name: string): TeamPersona => ({ ...TEAM_PERSONAS.nanpan, id: name.toLowerCase(), name, greetingPhrase: `my name is ${name}` });
+  const sample = (name: string): TeamPersona => ({ ...TEAM_PERSONAS.sarah, id: name.toLowerCase(), name, greetingPhrase: `my name is ${name}` });
   const sentences = (persona: TeamPersona) => {
     const out = new Set<string>();
     for (const at of SAMPLE_TIMES) {

@@ -10,9 +10,6 @@
  */
 import { pronunciationDictionaryLocatorsFromEnv } from '../agent-tools/agent-tool-catalog';
 
-/** The State dictionary's latest version, as agent-tool-catalog resolves the legacy ids. */
-export const PLATEAU_DICTIONARY = { pronunciationDictionaryId: '6Q0cOBoB6nXMLg2GHMEc', versionId: '9M5dKT0qPOVE0fGUie3h' };
-
 export interface DictionaryRule {
   words: string[];
   alias?: string;
@@ -52,10 +49,9 @@ async function main() {
   await prisma.$disconnect();
   if (!key) throw new Error('No ElevenLabs key: neither this agency nor ELEVENLABS_API_KEY has one.');
 
-  const dict =
-    dictArg && verArg
-      ? { pronunciationDictionaryId: dictArg, versionId: verArg }
-      : pronunciationDictionaryLocatorsFromEnv()[0] ?? PLATEAU_DICTIONARY;
+  // PLASCHEMA's own dictionary only: from the arguments or ELEVENLABS_PRONUNCIATION_DICT_ID / _VER_ID.
+  const dict = dictArg && verArg ? { pronunciationDictionaryId: dictArg, versionId: verArg } : pronunciationDictionaryLocatorsFromEnv()[0];
+  if (!dict) throw new Error('No pronunciation dictionary: pass its id and version, or set ELEVENLABS_PRONUNCIATION_DICT_ID and ELEVENLABS_PRONUNCIATION_VER_ID.');
   const res = await fetch(
     `https://api.elevenlabs.io/v1/pronunciation-dictionaries/${encodeURIComponent(dict.pronunciationDictionaryId)}/${encodeURIComponent(dict.versionId)}/download`,
     { headers: { 'xi-api-key': key }, signal: AbortSignal.timeout(20_000) },

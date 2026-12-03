@@ -20,6 +20,7 @@ Treat this codebase as **health-sector production infrastructure**. Every change
 2. **Prohibited Providers (Do NOT Introduce Without Explicit Written Approval):**
    - **Do NOT** reintroduce retired hosting providers: **DigitalOcean**, **Render**, or **Supabase**.
    - **Do NOT** introduce **Microsoft Azure** or **Africa's Talking**.
+   - **Do NOT use the customer-care project's resources.** The Customer-Assistant platform (`KusuConsult-NG/customer-assistant`, the State contact centre) is another project. Its servers (including the MTN Cloud server), domain (`contact.plateaustate.gov.ng`), database, API keys, ElevenLabs agents, voices and pronunciation dictionaries, phone numbers, SIP trunk, WhatsApp line and monitoring belong to it. PLASCHEMA's infrastructure is being set up separately; until it exists, leave a value unset or as a placeholder, never borrow one of the customer-care project's.
 3. **Hard Capacity Ceiling:**
    - Production enforces a 20-call ceiling (Asterisk `GROUP_COUNT(inbound) > ${MAX_CONCURRENT_CALLS}` with `MAX_CONCURRENT_CALLS=20` in `bridge.env`, and `LocalVoiceService` `LOCAL_VOICE_MAX_CALLS=20` in `server.env`; code default is `30` when unset). Do not raise or bypass this ceiling without verified load-test evidence and upgraded upstream concurrency limits.
 4. **Asset Preservation:**

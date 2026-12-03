@@ -9,7 +9,7 @@ how the line is switched on and where its logs are, below.
 ElevenLabs stays the automatic fallback throughout. If the server's own line
 fails, the call is handed to the ElevenLabs agent, not dropped.
 
-All commands run in `/opt/customer-assistant/deploy/single-server`.
+All commands run in `/opt/plaschema/deploy/single-server`.
 
 ## Before you start
 

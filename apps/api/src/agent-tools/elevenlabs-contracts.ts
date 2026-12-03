@@ -209,9 +209,6 @@ export interface AgentSpec {
 /** The text-to-speech model: English, because the phone agent speaks only English. */
 export const VOICE_MODEL_ID = 'eleven_flash_v2';
 
-/** Nanpan's voice (inherited persona; PLASCHEMA's assistant is Sarah). */
-export const NANPAN_VOICE_ID = 'KpLREcAbIIKFKpEkPEIR';
-
 /**
  * The settings the voice is spoken with. Stability and similarity are the
  * values they sounded like their originals on. Speed 1.0: running the older
