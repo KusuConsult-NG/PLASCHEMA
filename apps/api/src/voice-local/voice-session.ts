@@ -2077,7 +2077,7 @@ export class VoiceSession {
 export function isGreetingReply(text: string): boolean {
   const words = text.toLowerCase().replace(/[^a-z' ]/g, ' ').split(/\s+/).filter(Boolean);
   if (!words.length || words.length > 4) return false;
-  const ok = new Set(['good', 'morning', 'afternoon', 'evening', 'day', 'hello', 'hi', 'hey', 'yes', 'yeah', 'okay', 'ok', 'alright', 'thank', 'thanks', 'you', 'sir', 'madam', 'ma', 'please', 'go', 'ahead', 'hmm', 'mm', 'uh', 'um', 'ah', 'oh', 'and', 'to', 'too', 'same', 'welcome', 'nanpan', 'excellency']);
+  const ok = new Set(['good', 'morning', 'afternoon', 'evening', 'day', 'hello', 'hi', 'hey', 'yes', 'yeah', 'okay', 'ok', 'alright', 'thank', 'thanks', 'you', 'sir', 'madam', 'ma', 'please', 'go', 'ahead', 'hmm', 'mm', 'uh', 'um', 'ah', 'oh', 'and', 'to', 'too', 'same', 'welcome', 'sarah']);
   return words.every((w) => ok.has(w));
 }
 
@@ -2154,7 +2154,7 @@ export const UNSEARCHED_OFFICE_NOTE =
  */
 const LINE_WORDS = new Set(
   (
-    'plateau platoe state government jos jihar filato gwamnatin nigeria naija citizen contact centre center i ok okay ' +
+    'plateau platoe state government jos jihar filato gwamnatin nigeria naija plaschema helpline i ok okay ' +
     'mr mrs ms dr hon rt prof engr barr alhaji hajiya chief rev pastor sir ma madam malam ' +
     'english hausa pidgin lga ward monday tuesday wednesday thursday friday saturday sunday'
   ).split(' '),

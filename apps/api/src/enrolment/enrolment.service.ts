@@ -99,7 +99,14 @@ export class PlaschemaEnrolmentService {
     const key = process.env.PLASCHEMA_ENROLMENT_API_KEY?.trim();
     if (url && key) {
       const timeoutMs = Number(process.env.PLASCHEMA_ENROLMENT_TIMEOUT_MS) || undefined;
-      return new HttpPlaschemaEnrolmentAdapter({ baseUrl: url, apiKey: key, timeoutMs });
+      return new HttpPlaschemaEnrolmentAdapter({
+        baseUrl: url,
+        apiKey: key,
+        timeoutMs,
+        createPath: process.env.PLASCHEMA_ENROLMENT_CREATE_PATH,
+        statusPath: process.env.PLASCHEMA_ENROLMENT_STATUS_PATH,
+        activatePath: process.env.PLASCHEMA_ENROLMENT_ACTIVATE_PATH,
+      });
     }
 
     return new UnconfiguredPlaschemaEnrolmentAdapter();

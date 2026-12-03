@@ -52,11 +52,11 @@ statusLine(
 const sttOk = has('DEEPGRAM_API_KEY');
 statusLine('Speech-to-Text (Deepgram)', sttOk, sttOk ? 'DEEPGRAM_API_KEY set' : 'DEEPGRAM_API_KEY not set');
 
-const ttsOk = has('SPITCH_API_KEY') || has('ELEVENLABS_API_KEY');
+const ttsOk = has('SPITCH_API_KEY');
 statusLine(
-  'Text-to-Speech (Spitch / Backup)',
+  'Text-to-Speech (Spitch)',
   ttsOk,
-  has('SPITCH_API_KEY') ? 'SPITCH_API_KEY set (primary Nigerian voices)' : has('ELEVENLABS_API_KEY') ? 'ELEVENLABS_API_KEY set (backup only)' : 'no TTS key set',
+  ttsOk ? 'SPITCH_API_KEY set (Nigerian voices: lucy / jude / amina)' : 'SPITCH_API_KEY not set',
 );
 
 const telephonyOk = process.env.LOCAL_VOICE_PIPELINE === '1' && has('LOCAL_VOICE_SECRET');

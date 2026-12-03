@@ -13,9 +13,8 @@ Treat this codebase as **health-sector production infrastructure**. Every change
 1. **Approved Production Stack (inherited — confirm PLASCHEMA's hosting, number and trunk with the owner):**
    - **Host:** MTN Cloud Nigeria VPS (Docker Compose: Caddy, Next.js `web`, NestJS `api`, Asterisk 20 `bridge`, PostgreSQL 17, Redis 7.4 + BullMQ, Qdrant).
    - **Telephony:** PLASCHEMA's own PBX line and SIP trunk (to be set up; never the customer-care project's) → Asterisk 20 → local AudioSocket (`127.0.0.1:9092`).
-   - **Primary Voice AI Pipeline (`LOCAL_VOICE_PIPELINE=1`):** Deepgram Nova-3 (STT) → OpenAI `gpt-4.1` (the voice line's model; `LOCAL_VOICE_LLM_MODEL` on the server decides, and a change is compared on the server with `conversation-check.js` first) → Spitch (primary Nigerian TTS, `jude` / `lucy`). There is no Governor's greeting on the PLASCHEMA line.
-   - **Warm Voice Backup:** ElevenLabs Conversational AI (automatic failover when local registration returns `fallback <reason>` or an AudioSocket leg fails).
-   - **Messaging:** Meta WhatsApp Cloud API.
+   - **Primary Voice AI Pipeline (`LOCAL_VOICE_PIPELINE=1`):** Deepgram Nova-3 (STT) → OpenAI `gpt-4.1` (the voice line's model; `LOCAL_VOICE_LLM_MODEL` on the server decides, and a change is compared on the server with `conversation-check.js` first) → Spitch (Nigerian TTS, `lucy` / `jude` / `amina`, and Hausa STT). ElevenLabs is **not** used on PLASCHEMA (removed per owner decision, 3 Dec 2026). There is no Governor's greeting on the PLASCHEMA line.
+   - **Messaging:** Meta WhatsApp Cloud API (with automatic Twilio SMS fallback for photo-upload links when no WhatsApp number is configured).
    - **Networking:** Galaxy Backbone DNS + Caddy TLS + WireGuard administrative VPN.
 2. **Prohibited Providers (Do NOT Introduce Without Explicit Written Approval):**
    - **Do NOT** reintroduce retired hosting providers: **DigitalOcean**, **Render**, or **Supabase**.
@@ -50,7 +49,7 @@ Treat this codebase as **health-sector production infrastructure**. Every change
    - `isCacheable()` in `apps/api/src/voice-local/tts.ts` MUST prevent caching any utterance containing enrollee names, NINs, enrollee IDs, phone numbers, reference numbers, medical details or personalised text in the shared `tts-cache` directory. Only static generic prompts (greetings, NDPA disclosure, busy/fallback clips) may be cached on disk.
 4. **NDPA Disclosure & Data Sovereignty Honesty:**
    - Every inbound call must play the NDPA recording/privacy disclosure before conversational capture.
-   - Never claim that all AI inference occurs inside Nigeria when live audio/text traverses Deepgram, OpenAI, Meta, or ElevenLabs backup. Document cross-border data flows honestly in PLASCHEMA's data protection documentation.
+   - Never claim that all AI inference occurs inside Nigeria when live audio/text traverses Deepgram, OpenAI, Spitch, or Meta. Document cross-border data flows honestly in PLASCHEMA's data protection documentation.
 
 ---
 

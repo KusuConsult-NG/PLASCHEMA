@@ -61,11 +61,15 @@ const PLATFORM_READINESS: Record<string, { label?: string; ok: string; problem: 
 
 const PLATFORM_PROVIDERS: Record<string, { consequence: string }> = {
   deepgram: { consequence: 'Callers cannot be understood by the assistant.' },
+  spitch: { consequence: 'The assistant cannot speak on calls.' },
   elevenlabs: { consequence: 'The assistant cannot speak on calls.' },
   openai: { consequence: 'Free-form questions get a fixed reply instead of an answer from the knowledge base.' },
   qdrant: { consequence: 'Knowledge search matches exact words only, so differently phrased questions may find nothing.' },
   'file-storage': { consequence: 'Documents and photos cannot be uploaded.' },
   email: { consequence: 'Staff invitations and password resets cannot be emailed.' },
+  paystack: { consequence: 'Enrolment payments cannot be collected online and remain pending manual reconciliation.' },
+  'plaschema-enrolment': { consequence: 'New enrolments are queued for manual completion and live status checks are offered as callbacks.' },
+  'twilio-sms': { consequence: 'Automatic SMS fallback for photo upload links is unavailable when no WhatsApp number is configured.' },
 };
 
 const PROVIDER_STATE_TEXT: Record<string, string> = {
@@ -134,7 +138,7 @@ export function providerHealthForAgency<T extends { providers: any[]; summary: s
 const OPERATOR_TEXT = new RegExp(
   [
     // Server variable names, by the prefixes this deployment uses.
-    String.raw`\b(?:TWILIO|ELEVENLABS|INFOBIP|DEEPGRAM|OPENAI|REDIS|SUPABASE|RESEND|BREVO|SENDGRID|POSTMARK|MAILGUN|META|WHATSAPP_APP|WHATSAPP_CALL|ENCRYPTION|JWT|DATABASE|DIRECT|QDRANT|TURN|API|TELNYX|PLIVO|AFRICAS_TALKING|SMTP|EMAIL|ANTHROPIC|GOOGLE|AWS|CORS|FRONTEND)_[A-Z0-9_]+\b`,
+    String.raw`\b(?:TWILIO|ELEVENLABS|INFOBIP|DEEPGRAM|OPENAI|SPITCH|PAYSTACK|PLASCHEMA|REDIS|SUPABASE|RESEND|BREVO|SENDGRID|POSTMARK|MAILGUN|META|WHATSAPP_APP|WHATSAPP_CALL|ENCRYPTION|JWT|DATABASE|DIRECT|QDRANT|TURN|API|TELNYX|PLIVO|AFRICAS_TALKING|SMTP|EMAIL|ANTHROPIC|GOOGLE|AWS|CORS|FRONTEND)_[A-Z0-9_]+\b`,
     // Internal addresses.
     String.raw`\blocalhost\b|\b127\.0\.0\.1\b|\bngrok`,
     // Maintenance commands.

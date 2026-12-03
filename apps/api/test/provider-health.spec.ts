@@ -19,6 +19,7 @@ import request from 'supertest';
 import { randomBytes } from 'crypto';
 import * as bcrypt from 'bcryptjs';
 import { prisma, encryptSecret } from '@ace/database';
+import { clearProviderCheckCache } from '../src/diagnostics/provider-health.service';
 import { createTestApp } from './support/create-test-app';
 
 describe('provider health', () => {
@@ -31,10 +32,13 @@ describe('provider health', () => {
   jest.setTimeout(60000);
 
   const DEEPGRAM = 'dg_live_key_000000000000';
-  const ELEVEN = 'el_live_key_000000000000';
+  const SPITCH = 'sp_live_key_000000000000';
   const OPENAI = 'sk_live_key_000000000000';
   const RESEND = 're_live_key_000000000000';
-  const SUPABASE = 'sb_service_role_000000000';
+  const PAYSTACK = 'sk_live_paystack_0000000';
+  const ENROLMENT_KEY = 'enrol_live_key_00000000';
+  const TWILIO_SID = 'AC_live_sid_00000000000';
+  const TWILIO_TOKEN = 'tw_live_token_000000000';
   const META = 'EAAmeta_token_0000000000';
 
   const saved: Record<string, string | undefined> = {};
@@ -51,44 +55,15 @@ describe('provider health', () => {
    * what one named provider does, so each test changes exactly one thing.
    */
   const providersRespond = (
-    opts: { refuse?: string; down?: string; buckets?: any; models?: any; modelsStatus?: number } = {}
+    opts: { refuse?: string; down?: string } = {}
   ) => {
-    globalThis.fetch = (async (input: any, init?: any) => {
+    globalThis.fetch = (async (input: any) => {
       const url = String(input);
       seen.push(url);
       const host = new URL(url).host;
       if (opts.down && host.includes(opts.down)) throw new Error('ECONNREFUSED');
       if (opts.refuse && host.includes(opts.refuse)) {
         return new Response('{"error":"invalid api key"}', { status: 401 });
-      }
-      if (url.includes('/storage/v1/bucket')) {
-        return new Response(
-          JSON.stringify(
-            opts.buckets ?? [
-              { name: 'knowledge-documents', public: false },
-              { name: 'onboarding-selfies', public: false },
-            ]
-          ),
-          { status: 200 }
-        );
-      }
-      // ElevenLabs' model list. A valid key proves nothing about whether the
-      // model this platform asks for still exists, and a removed model makes
-      // every call silent while the credential check stays green.
-      if (url.includes('/v1/models')) {
-        if (opts.modelsStatus && opts.modelsStatus !== 200) {
-          return new Response('{"detail":"nope"}', { status: opts.modelsStatus });
-        }
-        return new Response(
-          JSON.stringify(
-            opts.models ?? [
-              { model_id: 'eleven_flash_v2' },
-              { model_id: 'eleven_flash_v2_5' },
-              { model_id: 'eleven_multilingual_v2' },
-            ]
-          ),
-          { status: 200 }
-        );
       }
       return new Response('{"ok":true}', { status: 200 });
     }) as any;
@@ -120,8 +95,6 @@ describe('provider health', () => {
       return res.body.accessToken as string;
     };
     ownerToken = await mk('OWNER');
-    // The full report is for platform operators; an agency owner gets plain
-    // wording (see agency-audience.ts and the last test below).
     operatorToken = await mk('OWNER', true);
     agentToken = await mk('AGENT');
   });
@@ -139,13 +112,12 @@ describe('provider health', () => {
   });
 
   beforeEach(async () => {
+    clearProviderCheckCache();
     seen = [];
     setEnv('DEEPGRAM_API_KEY', DEEPGRAM);
-    setEnv('ELEVENLABS_API_KEY', ELEVEN);
+    setEnv('SPITCH_API_KEY', SPITCH);
     setEnv('OPENAI_API_KEY', OPENAI);
     setEnv('RESEND_API_KEY', RESEND);
-    // Exactly one provider, so which one answers is not left to resolution
-    // order inside a test about something else.
     setEnv('EMAIL_PROVIDER', 'resend');
     setEnv('EMAIL_FROM', undefined);
     setEnv('BREVO_API_KEY', undefined);
@@ -161,7 +133,14 @@ describe('provider health', () => {
     setEnv('WHATSAPP_PHONE_NUMBER_ID', undefined);
     setEnv('WHATSAPP_BUSINESS_ID', undefined);
     setEnv('LLM_BASE_URL', undefined);
-    setEnv('ELEVENLABS_BASE_URL', undefined);
+    setEnv('PAYSTACK_SECRET_KEY', undefined);
+    setEnv('PAYMENT_PROVIDER', undefined);
+    setEnv('PLASCHEMA_ENROLMENT_API_URL', undefined);
+    setEnv('PLASCHEMA_ENROLMENT_API_KEY', undefined);
+    setEnv('PLASCHEMA_ENROLMENT_ADAPTER', undefined);
+    setEnv('TWILIO_ACCOUNT_SID', undefined);
+    setEnv('TWILIO_AUTH_TOKEN', undefined);
+    setEnv('TWILIO_PHONE_NUMBER', undefined);
     providersRespond();
     await prisma.whatsAppConfig.deleteMany({ where: { organizationId: orgId } });
     await prisma.hostedAgentConfig.deleteMany({ where: { organizationId: orgId } });
@@ -181,23 +160,26 @@ describe('provider health', () => {
     expect((await get(ownerToken)).status).toBe(200);
   });
 
-  it('actually asks every provider', async () => {
+  it('actually asks every configured provider (Spitch, not ElevenLabs)', async () => {
     await get();
-    // The whole point: outbound requests, not environment reads.
     expect(seen.some((u) => u.includes('api.deepgram.com'))).toBe(true);
-    expect(seen.some((u) => u.includes('api.elevenlabs.io'))).toBe(true);
+    expect(seen.some((u) => u.includes('api.spitch.app'))).toBe(true);
+    expect(seen.some((u) => u.includes('api.elevenlabs.io'))).toBe(false);
     expect(seen.some((u) => u.includes('api.openai.com'))).toBe(true);
     expect(seen.some((u) => u.includes('qdrant.example'))).toBe(true);
     expect(seen.some((u) => u.includes('api.resend.com'))).toBe(true);
   });
 
-  it('reports ok when every provider accepts its credential', async () => {
+  it('reports ok when every core provider accepts its credential', async () => {
     const { body } = await get();
-    for (const id of ['deepgram', 'elevenlabs', 'openai', 'qdrant', 'file-storage', 'email']) {
+    for (const id of ['deepgram', 'spitch', 'openai', 'qdrant', 'file-storage', 'email']) {
       expect(find(body, id).state).toBe('ok');
     }
-    // WhatsApp is genuinely not configured here, and that is not a fault.
+    expect(find(body, 'elevenlabs')).toBeUndefined();
     expect(find(body, 'whatsapp').state).toBe('not_configured');
+    expect(find(body, 'paystack').state).toBe('not_configured');
+    expect(find(body, 'plaschema-enrolment').state).toBe('not_configured');
+    expect(find(body, 'twilio-sms').state).toBe('not_configured');
     expect(body.summary).toMatch(/not configured/i);
   });
 
@@ -205,8 +187,6 @@ describe('provider health', () => {
     providersRespond({ refuse: 'api.deepgram.com' });
     const { body } = await get();
     const dg = find(body, 'deepgram');
-    // A present-but-revoked key was indistinguishable from a working one, and
-    // this is the case that proves it no longer is.
     expect(dg.state).toBe('failed');
     expect(dg.detail).toMatch(/HTTP 401/);
     expect(dg.detail).toMatch(/invalid api key/);
@@ -219,15 +199,10 @@ describe('provider health', () => {
     const openai = find(body, 'openai');
     expect(openai.state).toBe('failed');
     expect(openai.detail).toMatch(/Could not reach OpenAI/);
-    // And says what it costs, because an unreachable LLM is degraded service
-    // rather than a dead platform.
     expect(openai.consequence).toMatch(/falls back to a fixed reply/);
   });
 
   it('separates NOT CONFIGURED from broken', async () => {
-    // Every provider cleared, not just Resend: the check is provider-agnostic
-    // now, so leaving a second key set would make it report that one as ready
-    // and the test would prove nothing.
     setEnv('RESEND_API_KEY', undefined);
     setEnv('BREVO_API_KEY', undefined);
     setEnv('SENDGRID_API_KEY', undefined);
@@ -238,12 +213,8 @@ describe('provider health', () => {
     const { body } = await get();
     const email = find(body, 'email');
     expect(email.state).toBe('not_configured');
-    // It names every variable that WOULD configure one, rather than one
-    // vendor — the point of the change is that the choice is open.
     expect(email.detail).toMatch(/RESEND_API_KEY/);
     expect(email.detail).toMatch(/BREVO_API_KEY/);
-    // Absent is not a failure — but what it costs is stated, because every
-    // route back into a staff account is an email.
     expect(email.consequence).toMatch(/invitation|password reset/i);
     expect(seen.some((u) => u.includes('api.resend.com'))).toBe(false);
   });
@@ -254,81 +225,21 @@ describe('provider health', () => {
     expect(find(body, 'supabase-storage')).toBeUndefined();
   });
 
-  /**
-   * A VALID KEY IS NOT A WORKING VOICE.
-   *
-   * The check asked `/v1/user` and stopped there. That proves the credential
-   * and nothing about the model id — and this platform hardcoded
-   * `eleven_turbo_v2`, which is deprecated, from a provider that has already
-   * removed models outright (Multilingual v1, Scribe v1, July 2026).
-   *
-   * On the day a model goes, a rejected TTS request returns no audio for a
-   * caller who is already connected. Every call on BOTH channels is silent at
-   * once, from a third party's release notes, with every screen green.
-   */
-  describe('the model this deployment asks for', () => {
-    it('is FAILED when ElevenLabs no longer offers it', async () => {
-      providersRespond({ models: [{ model_id: 'eleven_v4' }, { model_id: 'eleven_v4_turbo' }] });
-      const { body } = await get();
-      const el = find(body, 'elevenlabs');
+  it('probes Paystack, PLASCHEMA Enrolment API, and Twilio SMS when configured', async () => {
+    setEnv('PAYSTACK_SECRET_KEY', PAYSTACK);
+    setEnv('PLASCHEMA_ENROLMENT_API_URL', 'https://enrol.plaschema.test');
+    setEnv('PLASCHEMA_ENROLMENT_API_KEY', ENROLMENT_KEY);
+    setEnv('TWILIO_ACCOUNT_SID', TWILIO_SID);
+    setEnv('TWILIO_AUTH_TOKEN', TWILIO_TOKEN);
+    setEnv('TWILIO_PHONE_NUMBER', '+12025550199');
 
-      expect(el.state).toBe('failed');
-      // Names the model, the consequence, and the way out.
-      expect(el.detail).toMatch(/eleven_flash_v2/);
-      expect(el.detail).toMatch(/every call would be silent/i);
-      expect(el.detail).toMatch(/ELEVENLABS_MODEL_EN/);
-      // And what it DOES offer, so the operator can pick one.
-      expect(el.detail).toMatch(/eleven_v4/);
-    });
-
-    it('is OK, and says so, when the models are there', async () => {
-      providersRespond();
-      const { body } = await get();
-      const el = find(body, 'elevenlabs');
-      expect(el.state).toBe('ok');
-      expect(el.detail).toMatch(/eleven_flash_v2/);
-    });
-
-    it('does not read "could not ask" as "the model is gone"', async () => {
-      // Treating unknown as broken would turn one provider's slow endpoint
-      // into a red voice stack, which is the mistake every other check in
-      // this file exists to avoid.
-      providersRespond({ modelsStatus: 500 });
-      const { body } = await get();
-      const el = find(body, 'elevenlabs');
-      expect(el.state).toBe('ok');
-      expect(el.detail).toMatch(/could not be read/i);
-      expect(el.detail).toMatch(/was not checked/i);
-    });
-
-    it('does not read an UNPARSEABLE list as every model missing', async () => {
-      // An empty accepted set is a parse failure, not a workspace with no
-      // models — and a check that reports everything missing because it
-      // misread a response is a check that gets switched off.
-      providersRespond({ models: { unexpected: 'shape' } });
-      const { body } = await get();
-      const el = find(body, 'elevenlabs');
-      expect(el.state).toBe('ok');
-      expect(el.detail).toMatch(/could not be understood/i);
-    });
-
-    it('never reports a credential value while doing any of this', async () => {
-      providersRespond({ models: [{ model_id: 'eleven_v4' }] });
-      const { body } = await get();
-      const raw = JSON.stringify(body);
-      expect(raw).not.toMatch(/el_tenant_key/);
-      expect(raw).not.toMatch(/v1\./);
-    });
-  });
-
-  it("checks the tenant's own ElevenLabs key when it has one", async () => {
-    await prisma.hostedAgentConfig.create({
-      data: { organizationId: orgId, apiKey: encryptSecret('el_tenant_key_11111111') },
-    });
     const { body } = await get();
-    // A tenant with its own workspace does not use the shared key, so proving
-    // the shared one proves nothing about that tenant's calls.
-    expect(find(body, 'elevenlabs').detail).toMatch(/own workspace key/);
+    expect(find(body, 'paystack').state).toBe('ok');
+    expect(find(body, 'plaschema-enrolment').state).toBe('ok');
+    expect(find(body, 'twilio-sms').state).toBe('ok');
+    expect(seen.some((u) => u.includes('api.paystack.co'))).toBe(true);
+    expect(seen.some((u) => u.includes('enrol.plaschema.test'))).toBe(true);
+    expect(seen.some((u) => u.includes('api.twilio.com'))).toBe(true);
   });
 
   it('checks each WhatsApp line with its own stored token', async () => {
@@ -355,17 +266,18 @@ describe('provider health', () => {
     providersRespond({ refuse: 'graph.facebook.com' });
     const { body } = await get();
     const wa = find(body, 'whatsapp');
-    // The usual cause of a line the dashboard shows as connected that answers
-    // nobody.
     expect(wa.state).toBe('failed');
     expect(wa.detail).toMatch(/\+234 803 000 2222/);
     expect(wa.detail).toMatch(/refused/);
   });
 
   it('never returns a credential value', async () => {
-    await prisma.hostedAgentConfig.create({
-      data: { organizationId: orgId, apiKey: encryptSecret('el_tenant_key_11111111') },
-    });
+    setEnv('PAYSTACK_SECRET_KEY', PAYSTACK);
+    setEnv('PLASCHEMA_ENROLMENT_API_URL', 'https://enrol.plaschema.test');
+    setEnv('PLASCHEMA_ENROLMENT_API_KEY', ENROLMENT_KEY);
+    setEnv('TWILIO_ACCOUNT_SID', TWILIO_SID);
+    setEnv('TWILIO_AUTH_TOKEN', TWILIO_TOKEN);
+    setEnv('TWILIO_PHONE_NUMBER', '+12025550199');
     await prisma.whatsAppConfig.create({
       data: {
         organizationId: orgId, phoneNumberId: 'pnid_live', whatsappBusinessId: 'waba_live',
@@ -375,10 +287,9 @@ describe('provider health', () => {
     });
 
     const raw = JSON.stringify((await get()).body);
-    for (const secret of [DEEPGRAM, ELEVEN, OPENAI, RESEND, SUPABASE, META, 'el_tenant_key_11111111']) {
+    for (const secret of [DEEPGRAM, SPITCH, OPENAI, RESEND, PAYSTACK, ENROLMENT_KEY, TWILIO_TOKEN, META]) {
       expect(raw).not.toContain(secret);
     }
-    // Nor a ciphertext, which would be just as wrong and less obvious.
     expect(raw).not.toContain('v1.');
   });
   /**

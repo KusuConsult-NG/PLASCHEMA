@@ -194,7 +194,7 @@ export const deepgramStt: SttFactory = async (events, opts) => {
 export type HausaTurnTranscriber = (pcmSlin: Buffer, signal?: AbortSignal) => Promise<string | null>;
 
 export const HAUSA_SPECIAL_WORDS =
-  "Filato,Plateau,Jos,Rantya,Gyel,Bukuru,Bokkos,Mangu,Pankshin,Shendam,Langtang,Barkin Ladi,Bassa,Kanke,Kanam,Mikang,Qua'an Pan,Riyom,Wase,Water Board,PLASCHEMA,JMDB,PSIRS,SUBEB,SEMA,PRTV";
+  "Filato,Plateau,Jos,Rantya,Gyel,Bukuru,Bokkos,Mangu,Pankshin,Shendam,Langtang,Barkin Ladi,Bassa,Kanke,Kanam,Mikang,Qua'an Pan,Riyom,Wase,PLASCHEMA,BHCPF,TISHIP,Equity,Inshorar Lafiya,Asibiti";
 
 const SPITCH_STT_URL = 'https://api.spitch.app/v1/transcriptions';
 const SPITCH_STT_DEFAULT_TIMEOUT_MS = 3_500;

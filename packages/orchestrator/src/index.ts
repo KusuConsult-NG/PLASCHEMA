@@ -2950,7 +2950,7 @@ export class ConversationOrchestrator {
         conversationId: context.conversationId,
       });
 
-      const url = selfieUploadUrl(request.token);
+      const url = selfieUploadUrl(request.token, request.expiresAt);
 
       if (!onVoice) {
         return {
@@ -2964,27 +2964,41 @@ export class ConversationOrchestrator {
       }
 
       // Voice. Reading a 43-character token aloud is useless, and it would put the
-      // credential into the call recording. The link has to be delivered out of band —
-      // and the reply may only say it was sent if it actually was.
-      const sent = await this.sendSelfieLinkOverWhatsApp(context.organizationId, contact.phoneNumber, url);
+      // credential into the call recording. The link has to be delivered out of band
+      // (WhatsApp Cloud API first, automatic SMS fallback when no WhatsApp number is
+      // configured) — and the reply may only say it was sent if it actually was.
+      const sentViaWhatsApp = await this.sendSelfieLinkOverWhatsApp(context.organizationId, contact.phoneNumber, url);
+      if (sentViaWhatsApp) {
+        return {
+          replyText:
+            "No problem — I've sent a secure upload link to your WhatsApp. Open it and take the photo there; " +
+            'it works once and expires in a day. Nobody will ever ask you for your PIN or password.',
+          selfieRequestId: request.id,
+          delivered: true,
+          shouldHandoff: false,
+        };
+      }
 
-      return sent
-        ? {
-            replyText:
-              "No problem — I've sent a secure upload link to your WhatsApp. Open it and take the photo there; " +
-              'it works once and expires in a day. Nobody will ever ask you for your PIN or password.',
-            selfieRequestId: request.id,
-            delivered: true,
-            shouldHandoff: false,
-          }
-        : {
-            replyText:
-              "I've started that for you, but I couldn't get the upload link to your phone automatically. " +
-              "I'm passing you to a colleague who will send it to you directly.",
-            selfieRequestId: request.id,
-            delivered: false,
-            shouldHandoff: true,
-          };
+      const sentViaSms = await this.sendSelfieLinkOverSms(contact.phoneNumber, url);
+      if (sentViaSms) {
+        return {
+          replyText:
+            "No problem — I've sent a secure upload link to your phone by SMS. Open it and take the photo there; " +
+            'it works once and expires in a day. Nobody will ever ask you for your PIN or password.',
+          selfieRequestId: request.id,
+          delivered: true,
+          shouldHandoff: false,
+        };
+      }
+
+      return {
+        replyText:
+          "I've started that for you, but I couldn't get the upload link to your phone automatically. " +
+          "I'm passing you to a colleague who will send it to you directly.",
+        selfieRequestId: request.id,
+        delivered: false,
+        shouldHandoff: true,
+      };
     } catch (err: any) {
       // A failure here means the customer is stuck mid-onboarding. Hand to a human
       // rather than telling them a link is on the way when it is not.
@@ -3020,6 +3034,39 @@ export class ConversationOrchestrator {
           'It works once and expires in a day. We will never ask you for your PIN or password.'
       );
       return true;
+    } catch {
+      return false;
+    }
+  }
+
+  /**
+   * Automatic SMS fallback via Twilio when no WhatsApp Cloud API number is configured
+   * or WhatsApp dispatch fails. Returns true only on a confirmed 2xx response.
+   */
+  private async sendSelfieLinkOverSms(phoneNumber: string, url: string): Promise<boolean> {
+    const sid = process.env.TWILIO_ACCOUNT_SID?.trim();
+    const token = process.env.TWILIO_AUTH_TOKEN?.trim();
+    const from = process.env.TWILIO_PHONE_NUMBER?.trim();
+    if (!sid || !token || !from) return false;
+
+    try {
+      const params = new URLSearchParams({
+        To: phoneNumber,
+        From: from,
+        Body:
+          `Here is your secure photo upload link:\n${url}\n\n` +
+          'It works once and expires in a day. We will never ask you for your PIN or password.',
+      });
+      const authHeader = 'Basic ' + Buffer.from(`${sid}:${token}`).toString('base64');
+      const res = await fetch(`https://api.twilio.com/2010-04-01/Accounts/${sid}/Messages.json`, {
+        method: 'POST',
+        headers: {
+          Authorization: authHeader,
+          'Content-Type': 'application/x-www-form-urlencoded',
+        },
+        body: params.toString(),
+      });
+      return res.ok;
     } catch {
       return false;
     }

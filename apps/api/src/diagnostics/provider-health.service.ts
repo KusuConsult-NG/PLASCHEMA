@@ -1,6 +1,5 @@
 import { Injectable } from '@nestjs/common';
-import { configuredTtsModels } from '../telephony/tts-models';
-import { prisma, withTelephonyCredentials, withWhatsAppCredentials, decryptSecret } from '@ace/database';
+import { prisma, withWhatsAppCredentials } from '@ace/database';
 import { resolveEmailProvider, emailProviderProblem, verifyEmailProvider } from '../common/mailer';
 import { storageDriver, storageRoot } from '../common/object-storage';
 import * as fs from 'fs';
@@ -128,39 +127,6 @@ async function probe(
   }
 }
 
-/**
- * Like `probe`, but it KEEPS the body on success.
- *
- * `probe` deliberately discards it — every other check only needs a provider's
- * words when it refuses — and truncates error bodies to 160 characters. The
- * model check needs the whole successful response, and silently got
- * `undefined` instead: it reported "the model list could not be understood"
- * on every run, so a removed model would still never have been detected. Its
- * own test is what caught that.
- *
- * Separate rather than a flag on `probe`, so a change here cannot alter what
- * the other six checks report.
- */
-async function probeJson(
-  url: string,
-  init: RequestInit & { headers?: Record<string, string> }
-): Promise<{ ok: boolean; status?: number; json?: any; error?: string }> {
-  try {
-    const res = await fetch(url, { ...init, signal: AbortSignal.timeout(TIMEOUT_MS) });
-    if (!res.ok) return { ok: false, status: res.status };
-    const text = await res.text().catch(() => '');
-    try {
-      return { ok: true, status: res.status, json: JSON.parse(text) };
-    } catch {
-      // Reached and answered, but not with JSON. Distinct from unreachable:
-      // one is a provider problem, the other a network one.
-      return { ok: true, status: res.status, json: undefined };
-    }
-  } catch (err: any) {
-    return { ok: false, error: err?.message ?? String(err) };
-  }
-}
-
 @Injectable()
 export class ProviderHealthService {
   async check(organizationId: string): Promise<{
@@ -171,13 +137,15 @@ export class ProviderHealthService {
     const providers: ProviderCheck[] = [];
 
     providers.push(await this.speechToText());
-    providers.push(await this.textToSpeech(organizationId));
     providers.push(await this.spitch());
     providers.push(await this.languageModel());
     providers.push(await this.vectorSearch());
     providers.push(await this.objectStorage());
     providers.push(await this.email());
     providers.push(await this.whatsapp(organizationId));
+    providers.push(await this.paystack());
+    providers.push(await this.plaschemaEnrolment());
+    providers.push(await this.twilioSms());
 
     const failed = providers.filter((p) => p.state === 'failed');
     const absent = providers.filter((p) => p.state === 'not_configured');
@@ -222,112 +190,6 @@ export class ProviderHealthService {
         : r.error
           ? `Could not reach Deepgram: ${r.error}`
           : `Deepgram refused the key (HTTP ${r.status}). ${r.body ?? ''}`,
-    };
-  }
-
-  /**
-   * ElevenLabs. The TENANT's key is checked when it has one, because that is
-   * the key its calls actually use — the shared env key proves nothing about a
-   * tenant with its own workspace.
-   */
-  private async textToSpeech(organizationId: string): Promise<ProviderCheck> {
-    const agent = await prisma.hostedAgentConfig
-      .findUnique({ where: { organizationId }, select: { apiKey: true } })
-      .catch(() => null);
-
-    // The label is what a legacy-plaintext warning names, so it must say which
-    // row this came from rather than just "apiKey".
-    const tenantKey = agent?.apiKey
-      ? decryptSecret(agent.apiKey, `HostedAgentConfig[${organizationId}].apiKey`)
-      : null;
-    const key = tenantKey || process.env.ELEVENLABS_API_KEY;
-    const whose = tenantKey ? "this agency's own workspace key" : 'the shared ELEVENLABS_API_KEY';
-
-    const base = {
-      id: 'elevenlabs',
-      label: 'Text to speech (ElevenLabs)',
-      consequence:
-        'The inbound TwiML carries no <Say>, so the greeting is spoken over the socket. ' +
-        'With no working key the caller hears SILENCE for the whole call while Twilio ' +
-        'reports it answered and completed.',
-    };
-    if (!key) {
-      return { ...base, state: 'not_configured', detail: 'No ElevenLabs key, tenant or shared.' };
-    }
-
-    const root = process.env.ELEVENLABS_BASE_URL || 'https://api.elevenlabs.io';
-    const r = await probe(`${root}/v1/user`, { headers: { 'xi-api-key': key } });
-    if (!r.ok) {
-      return {
-        ...base,
-        state: 'failed',
-        detail: r.error
-          ? `Could not reach ElevenLabs: ${r.error}`
-          : `ElevenLabs refused ${whose} (HTTP ${r.status}). ${r.body ?? ''}`,
-      };
-    }
-
-    // ── Does the MODEL we would ask for still exist? ──────────────────────
-    //
-    // A valid key proves nothing about the model id. This platform had
-    // `eleven_turbo_v2` hardcoded, which is deprecated — and ElevenLabs has
-    // already removed other models outright (Multilingual v1, Scribe v1, July
-    // 2026). The day a model goes, a valid key still passes the check above
-    // and every caller on both channels hears silence, because a rejected TTS
-    // request produces no audio for a caller who is already connected.
-    //
-    // "Could not ask" is NOT "the model is gone": an unreadable listing
-    // reports ok with the gap named, because treating unknown as broken here
-    // would turn one provider's slow endpoint into a red voice stack.
-    const models = configuredTtsModels();
-    const m = await probeJson(`${root}/v1/models`, { headers: { 'xi-api-key': key } });
-    if (!m.ok) {
-      return {
-        ...base,
-        state: 'ok',
-        detail:
-          `ElevenLabs accepted ${whose}. The model list could not be read, so whether ` +
-          `${models.join(' and ')} still exist was not checked.`,
-      };
-    }
-
-    // ElevenLabs returns a bare array; accept `{models: [...]}` too rather
-    // than depending on which one it is this month.
-    const rows = Array.isArray(m.json) ? m.json : Array.isArray(m.json?.models) ? m.json.models : null;
-    const available: string[] | null = rows
-      ? rows.map((row: any) => String(row?.model_id ?? '')).filter(Boolean)
-      : null;
-
-    // An EMPTY list is a parse failure, not a workspace with no models. A
-    // check that reports every model missing because it misread the response
-    // is a check that gets switched off.
-    if (!available || available.length === 0) {
-      return {
-        ...base,
-        state: 'ok',
-        detail:
-          `ElevenLabs accepted ${whose}. Its model list could not be understood, so whether ` +
-          `${models.join(' and ')} still exist was not checked.`,
-      };
-    }
-
-    const missing = models.filter((id) => !available!.includes(id));
-    if (missing.length > 0) {
-      return {
-        ...base,
-        state: 'failed',
-        detail:
-          `ElevenLabs accepted ${whose}, but ${missing.join(' and ')} ` +
-          `${missing.length === 1 ? 'is' : 'are'} not in its model list — so every call would be ` +
-          `silent. Set ELEVENLABS_MODEL_EN / ELEVENLABS_MODEL_MULTILINGUAL to a model it offers. ` +
-          `It currently offers: ${available.slice(0, 12).join(', ')}.`,
-      };
-    }
-
-    return {
-      ...base,
-      state: 'ok',
-      detail: `ElevenLabs accepted ${whose}, and offers ${models.join(' and ')}.`,
     };
   }
 
@@ -381,13 +243,13 @@ export class ProviderHealthService {
     });
   }
 
-  /** Spitch, the phone line's voice. Without it calls go to the backup line. */
+  /** Spitch, the PLASCHEMA phone line's voice (lucy / jude / amina). */
   private async spitch(): Promise<ProviderCheck> {
     const key = process.env.SPITCH_API_KEY?.trim();
     const base = {
       id: 'spitch',
-      label: 'Phone line voice (Spitch)',
-      consequence: 'The local phone line cannot speak: calls go to the backup line (ElevenLabs).',
+      label: 'Text to speech (Spitch)',
+      consequence: 'The phone line cannot speak: callers hear silence or the unavailable prompt until Spitch is configured.',
     };
     if (!key) return { ...base, state: 'not_configured', detail: 'SPITCH_API_KEY is not set.' };
     const voice = process.env.SPITCH_FEMALE_VOICE?.trim() || process.env.SPITCH_VOICE?.trim() || 'lucy';
@@ -607,6 +469,109 @@ export class ProviderHealthService {
       ...base,
       state: anyFailed ? 'failed' : 'ok',
       detail: results.join('; '),
+    };
+  }
+
+  /** Paystack (enrolment premium collection). */
+  private async paystack(): Promise<ProviderCheck> {
+    const mode = process.env.PAYMENT_PROVIDER?.trim().toLowerCase();
+    const key = process.env.PAYSTACK_SECRET_KEY?.trim();
+    const base = {
+      id: 'paystack',
+      label: 'Enrolment payments (Paystack)',
+      consequence:
+        'Online payment links cannot be generated during enrolment; records stay paymentStatus=PENDING until reconciled manually.',
+    };
+    if (mode === 'mock') {
+      return { ...base, state: 'ok', detail: 'Mock payment provider active (PAYMENT_PROVIDER=mock).' };
+    }
+    if (!key) {
+      return { ...base, state: 'not_configured', detail: 'PAYSTACK_SECRET_KEY is not set.' };
+    }
+    const root = (process.env.PAYSTACK_BASE_URL?.trim() || 'https://api.paystack.co').replace(/\/+$/, '');
+    const r = await probe(`${root}/bank?perPage=1`, {
+      headers: { Authorization: `Bearer ${key}` },
+    });
+    return {
+      ...base,
+      state: r.ok ? 'ok' : 'failed',
+      detail: r.ok
+        ? 'Paystack accepted the secret key.'
+        : r.error
+          ? `Could not reach Paystack: ${r.error}`
+          : `Paystack refused the key (HTTP ${r.status}). ${r.body ?? ''}`,
+    };
+  }
+
+  /** PLASCHEMA live enrolment & cover status API. */
+  private async plaschemaEnrolment(): Promise<ProviderCheck> {
+    const mode = process.env.PLASCHEMA_ENROLMENT_ADAPTER?.trim().toLowerCase();
+    const apiUrl = process.env.PLASCHEMA_ENROLMENT_API_URL?.trim();
+    const apiKey = process.env.PLASCHEMA_ENROLMENT_API_KEY?.trim();
+    const base = {
+      id: 'plaschema-enrolment',
+      label: 'PLASCHEMA Enrolment API',
+      consequence:
+        'New enrolments stay in the local enrollment-pending queue and live enrolment status checks are offered as desk-officer callbacks.',
+    };
+    if (mode === 'mock') {
+      return { ...base, state: 'ok', detail: 'Mock enrolment adapter active (PLASCHEMA_ENROLMENT_ADAPTER=mock).' };
+    }
+    if (!apiUrl || !apiKey) {
+      return {
+        ...base,
+        state: 'not_configured',
+        detail: 'PLASCHEMA_ENROLMENT_API_URL / PLASCHEMA_ENROLMENT_API_KEY not set (using graceful local queue fallback).',
+      };
+    }
+    const statusPath = (process.env.PLASCHEMA_ENROLMENT_STATUS_PATH?.trim() || '/enrolments/status').replace(/^\/?/, '/');
+    const url = `${apiUrl.replace(/\/+$/, '')}${statusPath}?enrolleeId=__health_probe__`;
+    const r = await probe(url, {
+      headers: { Authorization: `Bearer ${apiKey}`, 'X-API-Key': apiKey },
+    });
+    // A 404 for the synthetic probe ID still proves reachability and accepted auth.
+    const reachableAndAuthed = r.ok || r.status === 404;
+    return {
+      ...base,
+      state: reachableAndAuthed ? 'ok' : 'failed',
+      detail: reachableAndAuthed
+        ? 'PLASCHEMA Enrolment API is reachable and accepted credentials.'
+        : r.error
+          ? `Could not reach PLASCHEMA Enrolment API: ${r.error}`
+          : `PLASCHEMA Enrolment API refused request (HTTP ${r.status}). ${r.body ?? ''}`,
+    };
+  }
+
+  /** Twilio SMS (automatic fallback for photo-upload links when no WhatsApp number is configured). */
+  private async twilioSms(): Promise<ProviderCheck> {
+    const sid = process.env.TWILIO_ACCOUNT_SID?.trim();
+    const token = process.env.TWILIO_AUTH_TOKEN?.trim();
+    const from = process.env.TWILIO_PHONE_NUMBER?.trim();
+    const base = {
+      id: 'twilio-sms',
+      label: 'SMS photo-link fallback (Twilio)',
+      consequence:
+        'When an organization has no active WhatsApp number, photo-upload links cannot be dispatched by SMS automatically.',
+    };
+    if (!sid || !token || !from) {
+      return {
+        ...base,
+        state: 'not_configured',
+        detail: 'TWILIO_ACCOUNT_SID, TWILIO_AUTH_TOKEN, and TWILIO_PHONE_NUMBER are not all set.',
+      };
+    }
+    const auth = 'Basic ' + Buffer.from(`${sid}:${token}`).toString('base64');
+    const r = await probe(`https://api.twilio.com/2010-04-01/Accounts/${encodeURIComponent(sid)}.json`, {
+      headers: { Authorization: auth },
+    });
+    return {
+      ...base,
+      state: r.ok ? 'ok' : 'failed',
+      detail: r.ok
+        ? 'Twilio accepted the SMS credentials.'
+        : r.error
+          ? `Could not reach Twilio: ${r.error}`
+          : `Twilio refused the credentials (HTTP ${r.status}). ${r.body ?? ''}`,
     };
   }
 }
