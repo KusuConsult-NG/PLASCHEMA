@@ -123,7 +123,7 @@ export default function CrmPage() {
   /**
    * The server's own reason a CRM write was refused.
    *
-   * Deleting a citizen's record, approving an enrollment and exporting the
+   * Deleting an enrollee's record, approving an enrollment and exporting the
    * contact list are OWNER/ADMIN — they were open to every member until now —
    * so a 403 is the commonest outcome of an agent reaching for one. A generic
    * "could not" sends them hunting for a fault instead of asking an admin.
@@ -133,7 +133,7 @@ export default function CrmPage() {
     const message = Array.isArray(body?.message) ? body.message.join(' ') : body?.message;
     if (message) return String(message);
     return res.status === 403
-      ? 'Only an OWNER or ADMIN can do that — it destroys or exports citizen records.'
+      ? 'Only an OWNER or ADMIN can do that — it destroys or exports enrollee records.'
       : fallback;
   };
 
@@ -172,7 +172,7 @@ export default function CrmPage() {
    * three endpoints that do not read it.
    */
   const handleDeleteContact = async (id: string) => {
-    if (!confirm('Are you sure you want to delete this citizen record?')) return;
+    if (!confirm('Are you sure you want to delete this enrollee record?')) return;
 
     try {
       let res = await apiFetch(`${API_URL}/api/crm/contacts/${id}`, {
@@ -181,7 +181,7 @@ export default function CrmPage() {
       });
 
       if (res.status === 400) {
-        const reason = await refusalFrom(res, 'Could not delete that citizen.');
+        const reason = await refusalFrom(res, 'Could not delete that enrollee.');
         // The server's own sentence, with the counts in it — not a rewrite.
         if (!/acknowledge/i.test(reason)) {
           toast.error(reason);
@@ -202,10 +202,10 @@ export default function CrmPage() {
       if (res.ok) {
         fetchAll();
       } else {
-        toast.error(await refusalFrom(res, 'Could not delete that citizen.'));
+        toast.error(await refusalFrom(res, 'Could not delete that enrollee.'));
       }
     } catch (err) {
-      toast.error('Could not reach the server to delete that citizen.');
+      toast.error('Could not reach the server to delete that enrollee.');
     }
   };
 
@@ -278,7 +278,7 @@ export default function CrmPage() {
     { id: 'contacts' as Tab, label: 'All Contacts & Directory', count: contacts.length, icon: <Users className="w-4 h-4" /> },
     { id: 'leads' as Tab, label: 'Prospects & Inquiries', count: leads.length, icon: <TrendingUp className="w-4 h-4" /> },
     { id: 'deals' as Tab, label: 'Service Requests & Programmes', count: deals.length, icon: <Briefcase className="w-4 h-4" /> },
-    { id: 'tickets' as Tab, label: 'Citizen Cases & Tickets', count: tickets.length, icon: <TicketCheck className="w-4 h-4" /> },
+    { id: 'tickets' as Tab, label: 'Enrollee Cases & Tickets', count: tickets.length, icon: <TicketCheck className="w-4 h-4" /> },
   ];
 
   return (
@@ -288,9 +288,9 @@ export default function CrmPage() {
       <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-4">
         <div>
           <h1 className="text-2xl font-extrabold text-slate-900 dark:text-white flex items-center gap-2">
-            <Users className="w-6 h-6 text-brand-700 dark:text-brand-300" /> Citizens &amp; Contacts
+            <Users className="w-6 h-6 text-brand-700 dark:text-brand-300" /> Enrollees &amp; Contacts
           </h1>
-          <p className="text-sm text-slate-600 dark:text-slate-400 mt-1">Manage Plateau State citizen profiles, service registrations, inquiries, and grievance reports.</p>
+          <p className="text-sm text-slate-600 dark:text-slate-400 mt-1">Manage enrollee profiles, enrolment enquiries and complaints.</p>
         </div>
         <div className="flex items-center gap-2">
           {tab === 'contacts' && (
@@ -298,7 +298,7 @@ export default function CrmPage() {
               onClick={exportContactsCsv}
               className="flex items-center gap-2 px-3.5 py-2.5 rounded-xl bg-white dark:bg-slate-800 border border-slate-200 dark:border-slate-700 text-slate-700 dark:text-slate-200 hover:text-slate-900 dark:hover:text-white text-sm font-semibold transition-all shadow-sm"
             >
-              <Download className="w-4 h-4" /> Export Citizens CSV
+              <Download className="w-4 h-4" /> Export Enrollees CSV
             </button>
           )}
           <button
@@ -307,7 +307,7 @@ export default function CrmPage() {
             style={{ background: 'linear-gradient(135deg, #3b6102, #4d7d02)' }}
           >
             <Plus className="w-4 h-4" />
-            Add {tab === 'contacts' ? 'Citizen' : tab === 'leads' ? 'Inquiry' : tab === 'deals' ? 'Programme Record' : 'Case Ticket'}
+            Add {tab === 'contacts' ? 'Enrollee' : tab === 'leads' ? 'Inquiry' : tab === 'deals' ? 'Programme Record' : 'Case Ticket'}
           </button>
         </div>
       </div>
@@ -642,7 +642,7 @@ function ContactsTable({ searchQuery, onAdd, onSelectContact, onDelete }: { sear
                   <td className="px-5 py-4">
                     <div className="flex gap-1 flex-wrap">
                       {/* No invented default. The detail panel was fixed for
-                          exactly this and the TABLE was missed, so a citizen
+                          exactly this and the TABLE was missed, so an enrollee
                           with no tags was still shown one here — "customer",
                           rendered identically to a tag an officer assigned. */}
                       {(c.tags ?? []).length > 0 ? (
@@ -1335,16 +1335,16 @@ function PreferredLanguageControl({ contact }: { contact: any }) {
 }
 
 /**
- * One citizen, and what has happened to them.
+ * One enrollee, and what has happened to them.
  *
  * `GET /api/crm/contacts/:id/timeline` is assembled by `CrmTimelineService` out
- * of this citizen's conversations, bookings, tickets, leads and deals — the
+ * of this enrollee's conversations, bookings, tickets, leads and deals — the
  * answer to "what has this agency already done for them", which is the first
  * thing an officer picking up a call needs. It had no screen at all, so the
  * endpoint existed and the officer did not have the answer.
  */
 /**
- * A citizen's data rights (PRD §18): export everything held, or erase the
+ * An enrollee's data rights (PRD §18): export everything held, or erase the
  * personal content. Both are OWNER/ADMIN at the API; this bar surfaces the
  * refusal for anyone else rather than hiding it.
  */
@@ -1361,7 +1361,7 @@ function DataRightsBar({ contact, onDone }: { contact: any; onDone: () => void }
       const blob = new Blob([JSON.stringify(body, null, 2)], { type: 'application/json' });
       const a = document.createElement('a');
       a.href = URL.createObjectURL(blob);
-      a.download = `citizen-data-${contact.id}.json`;
+      a.download = `enrollee-data-${contact.id}.json`;
       a.click();
       URL.revokeObjectURL(a.href);
       toast.success('Exported. The export is recorded in the activity log.');
@@ -1375,7 +1375,7 @@ function DataRightsBar({ contact, onDone }: { contact: any; onDone: () => void }
   const erase = async () => {
     const reason = window.prompt(
       `Erase ${contact.fullName}'s personal data? Their name, number, messages, transcripts and case details are removed for good; ` +
-        'the fact that conversations and cases existed is kept.\n\nRecord the reason (e.g. "Citizen request by phone, 11 Nov"):',
+        'the fact that conversations and cases existed is kept.\n\nRecord the reason (e.g. "Enrollee request by phone, 11 Nov"):',
     );
     if (!reason) return;
     const confirm = window.prompt('Type ERASE to confirm. This cannot be undone.');
@@ -1435,14 +1435,14 @@ function ContactDetailModal({ contact, onClose, onOpenTicket }: { contact: any; 
         if (!res.ok) {
           throw new Error(
             (Array.isArray(body?.message) ? body.message.join(' ') : body?.message) ||
-            'Could not load this citizen\u2019s history.'
+            'Could not load this enrollee\u2019s history.'
           );
         }
         if (cancelled) return;
         setTimeline(Array.isArray(body?.timeline) ? body.timeline : []);
         setHealthScore(typeof body?.healthScore === 'number' ? body.healthScore : null);
       } catch (err: any) {
-        if (!cancelled) setHistoryError(err?.message || 'Could not load this citizen\u2019s history.');
+        if (!cancelled) setHistoryError(err?.message || 'Could not load this enrollee\u2019s history.');
       } finally {
         if (!cancelled) setLoadingHistory(false);
       }
@@ -1613,7 +1613,7 @@ function ContactDetailModal({ contact, onClose, onOpenTicket }: { contact: any; 
 
               {!loadingHistory && !historyError && timeline?.length === 0 && (
                 <p className="text-xs text-slate-500 dark:text-slate-400 py-6 text-center">
-                  Nothing recorded for this citizen yet — no conversations, bookings or tickets.
+                  Nothing recorded for this enrollee yet — no conversations, bookings or tickets.
                 </p>
               )}
 
@@ -1650,7 +1650,7 @@ function ContactDetailModal({ contact, onClose, onOpenTicket }: { contact: any; 
               <h4 className="text-xs font-extrabold text-slate-900 dark:text-white uppercase tracking-wider">Assigned Customer Tags</h4>
               <div className="flex gap-2 flex-wrap">
                 {/* No invented defaults. This read `contact.tags || ['customer',
-                    'active-lead']`, so a citizen with no tags was shown two
+                    'active-lead']`, so an enrollee with no tags was shown two
                     they had never been given — a fabricated fact about a
                     person, in the record an officer trusts. */}
                 {(contact.tags ?? []).length > 0 ? (
@@ -1749,14 +1749,14 @@ function EnrolleesDeskTable({
         <SharedEmptyState
           icon={ShieldCheck}
           title="No registrations yet"
-          description="When citizens call or message to register, their profile, photo status and service details appear here for staff verification."
+          description="When enrollees call or message to register, their profile, photo status and service details appear here for staff verification."
         />
       ) : (
         <div className="overflow-x-auto">
           <table className="w-full text-sm text-left">
             <thead className="bg-slate-100 dark:bg-slate-800/60 border-b border-slate-200 dark:border-slate-800 text-slate-700 dark:text-slate-300 font-bold">
               <tr>
-                <th className="px-5 py-3.5">Citizen</th>
+                <th className="px-5 py-3.5">Enrollee</th>
                 <th className="px-5 py-3.5">Plan &amp; LGA</th>
                 <th className="px-5 py-3.5">Primary Facility</th>
                 <th className="px-5 py-3.5">NIN / Ref</th>

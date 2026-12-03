@@ -1,35 +1,39 @@
-# Repository Engineering Rules — Plateau State Citizen Contact Centre
+# Repository Engineering Rules — PLASCHEMA Helpline
 
-This repository powers the live **Plateau State Government Citizen Contact Centre** (`https://contact.plateaustate.gov.ng`, toll-free `+2348000000456`), operated for the **Plateau State Ministry of Information** covering all **58 MDAs** and **17 LGAs**.
+This repository powers the **PLASCHEMA Helpline**: the AI voice and WhatsApp assistant for the **Plateau State Contributory Healthcare Management Agency** (`https://plaschema.pl.gov.ng`, helpline `0700-700-1111`). It serves PLASCHEMA enrollees and prospective enrollees across the **17 LGAs** of Plateau State: enrolment, plans and premiums, accredited facilities, ID cards, enrolment status and complaints about facilities.
 
-Treat this codebase as **critical government production infrastructure**, not an experimental prototype. Every change must preserve service continuity, citizen privacy, and previously verified behaviour.
+It is **not** the Plateau State Government Citizen Contact Centre. The code was forked from that platform (`KusuConsult-NG/customer-assistant@1cad67d`). Rules below marked **(inherited)** describe that platform's production setup and must be confirmed for PLASCHEMA before they are relied on; `docs/PLASCHEMA_RETARGET_PLAN.md` tracks the state-government code and data still to be removed.
+
+Treat this codebase as **health-sector production infrastructure**. Every change must preserve service continuity, enrollee privacy, and previously verified behaviour.
 
 ---
 
 ## 1. Non-Negotiable Architecture & Provider Invariants
 
-1. **Approved Production Stack (Retain Unless Explicitly Authorised):**
+1. **Approved Production Stack (inherited — confirm PLASCHEMA's hosting, number and trunk with the owner):**
    - **Host:** MTN Cloud Nigeria VPS (Docker Compose: Caddy, Next.js `web`, NestJS `api`, Asterisk 20 `bridge`, PostgreSQL 17, Redis 7.4 + BullMQ, Qdrant).
-   - **Telephony:** AlphaTech PBX & SIP trunk (`+2348000000456`) → Asterisk 20 → local AudioSocket (`127.0.0.1:9092`).
-   - **Primary Voice AI Pipeline (`LOCAL_VOICE_PIPELINE=1`):** Deepgram Nova-3 (STT) → OpenAI `gpt-4.1` (the voice line's model; `LOCAL_VOICE_LLM_MODEL` on the server decides, and a change is compared on the server with `conversation-check.js` first) → Spitch (primary Nigerian TTS, `jude` / `lucy`). The Governor's greeting is only ever the 3 approved recordings; `SPITCH_GOVERNOR_VOICE` is no longer used for calls (29 Nov 2026).
+   - **Telephony:** PLASCHEMA's own PBX line and SIP trunk (to be set up; never the customer-care project's) → Asterisk 20 → local AudioSocket (`127.0.0.1:9092`).
+   - **Primary Voice AI Pipeline (`LOCAL_VOICE_PIPELINE=1`):** Deepgram Nova-3 (STT) → OpenAI `gpt-4.1` (the voice line's model; `LOCAL_VOICE_LLM_MODEL` on the server decides, and a change is compared on the server with `conversation-check.js` first) → Spitch (primary Nigerian TTS, `jude` / `lucy`). There is no Governor's greeting on the PLASCHEMA line.
    - **Warm Voice Backup:** ElevenLabs Conversational AI (automatic failover when local registration returns `fallback <reason>` or an AudioSocket leg fails).
    - **Messaging:** Meta WhatsApp Cloud API.
    - **Networking:** Galaxy Backbone DNS + Caddy TLS + WireGuard administrative VPN.
 2. **Prohibited Providers (Do NOT Introduce Without Explicit Written Approval):**
    - **Do NOT** reintroduce retired hosting providers: **DigitalOcean**, **Render**, or **Supabase**.
    - **Do NOT** introduce **Microsoft Azure** or **Africa's Talking**.
+   - **Do NOT use the customer-care project's resources.** The Customer-Assistant platform (`KusuConsult-NG/customer-assistant`, the State contact centre) is another project. Its servers (including the MTN Cloud server), domain (`contact.plateaustate.gov.ng`), database, API keys, ElevenLabs agents, voices and pronunciation dictionaries, phone numbers, SIP trunk, WhatsApp line and monitoring belong to it. PLASCHEMA's infrastructure is being set up separately; until it exists, leave a value unset or as a placeholder, never borrow one of the customer-care project's.
 3. **Hard Capacity Ceiling:**
    - Production enforces a 20-call ceiling (Asterisk `GROUP_COUNT(inbound) > ${MAX_CONCURRENT_CALLS}` with `MAX_CONCURRENT_CALLS=20` in `bridge.env`, and `LocalVoiceService` `LOCAL_VOICE_MAX_CALLS=20` in `server.env`; code default is `30` when unset). Do not raise or bypass this ceiling without verified load-test evidence and upgraded upstream concurrency limits.
 4. **Asset Preservation:**
-   - Do **not** silently delete, truncate, or replace citizen records, call recordings (`/data/files`), transcripts, tickets, the 200 configured Plateau State caller personas (100 male, 100 female), the 82 indexed official documents (369 Qdrant vector chunks), or the 545 tracked government projects.
+   - Do **not** silently delete, truncate, or replace enrollee records, call recordings (`/data/files`), transcripts, tickets or indexed PLASCHEMA knowledge documents in any deployed database.
+   - State-government content in this repository (MDA knowledge, leadership, projects, the Governor's recordings) is not PLASCHEMA's and is being removed from the code and seed data; that is not a breach of this rule, which protects deployed data.
    - Never run destructive database migrations (`DROP TABLE`, `TRUNCATE`, irreversible column drops) without a verified backup and rollback plan.
 
 ---
 
 ## 2. Voice & Knowledge Base Invariants
 
-1. **Approved Governor Greeting Recordings (Strict Lock):**
-   - ONLY the 3 approved studio recordings bundled in `data/voice-assets/governor/` (`good-morning.wav`, `good-afternoon.wav`, `good-evening.wav`) may be played for the `<governor>` greeting (`StaticGovernorAudio`). Never synthesize the Governor's voice via Spitch, ElevenLabs, or any other AI TTS.
+1. **No Governor Greeting:**
+   - The State Governor's greeting (the `<governor>` markup, his recordings and his ElevenLabs voice) has been removed from the code. Do not add any recorded or synthesised voice of a real person. The opening is the PLASCHEMA greeting only, in the assistant's voice.
 2. **No Synthetic Fillers or Robotic Punctuation:**
    - `SpitchTts.synthesize()` strips commas and sentence-final periods/colons so Spitch never speaks `"comma"` or `"full stop"` aloud. `SPITCH_KEEP_COMMAS=1` keeps commas in sentences of at most 120 characters; switch it on only after listening to it on the line.
    - Keep the breathing room in replies (`voice-session.ts`): `SENTENCE_GAP_MS` of silence between sentences, and sentences over `LONG_SENTENCE_CHARS` sent to the voice in parts split at a comma. Without them sentences ran into each other 0.16 s apart.
@@ -40,13 +44,13 @@ Treat this codebase as **critical government production infrastructure**, not an
    - **Never put a language model or provider into production untested against the real model.** On 29 Nov 2026 the move to Gemini was deployed after CI alone (whose tests use a fake model), and Gemini refused three call shapes in turn: each refusal sent a caller to the backup line mid-call. `deploy.sh` now runs `conversation-check.js --refusals-only` (Hausa, Pidgin and English calls, each with a lookup) in the new image before replacing anything, and stops on any refusal. A change of `LOCAL_VOICE_LLM_MODEL`, `LLM_BASE_URL` or the model key also needs the full conversation check (`conversation-check.js <slug>`) read by a person. `voice-local-gemini-contract.spec.ts` holds every rule Gemini has enforced; add each new one there.
    - One rule per topic in the voice instructions. Contradictory rules (thank the caller by name / read the name back first; never say "let me check" / a persona suggesting it) made the model take a different side on different calls. The caller is looked up as the call connects, so `lookup-customer` runs on the first turn only when the caller status is unknown. The contact centre's model is given only `CONTACT_CENTRE_TOOLS`.
 2. **Anti-Hallucination & Grounded Knowledge:**
-   - **Knowledge rule (owner's decision, 29 Nov 2026): the knowledge index ONLY.** The assistant always searches first (`search-knowledge`) and answers only from what it returns, never from the model's own knowledge. If the index has nothing, it says it does not have that information and, in the same reply, offers a desk-officer callback. It never invents a name, figure, date or office. Enforced in code too: a sentence naming an office-holder is held until the index has been searched (`isOfficeClaim`). (Briefly replaced the same day by "own knowledge when confident"; reverted after the model named office-holders from memory, one not in the records.) Wording: `call-setup.ts` `KNOWLEDGE_RULE`, `knowledgeGuidance()`; change only with the owner's approval.
-   - Never leak internal URLs (such as `tinyurl.com/accountabilityhub`) into knowledge docs or prompts.
-3. **Citizen Privacy & TTS Cache Isolation:**
-   - `isCacheable()` in `apps/api/src/voice-local/tts.ts` MUST prevent caching any utterance containing citizen names, phone numbers, reference numbers, or personalised text in the shared `tts-cache` directory. Only static generic prompts (greetings, NDPA disclosure, busy/fallback clips) may be cached on disk.
+   - **Knowledge rule (owner's decision, 29 Nov 2026): the knowledge index ONLY.** The assistant always searches first (`search-knowledge`) and answers only from what it returns, never from the model's own knowledge. If the index has nothing, it says it does not have that information and, in the same reply, offers a desk-officer callback. It never invents a name, figure, date or office. Enforced in code too: a sentence naming an office-holder is held until the index has been searched (`isOfficeClaim`). The same rule covers premiums, covered services and accredited facilities: never quote a naira amount or a facility that the index did not return. (Briefly replaced the same day by "own knowledge when confident"; reverted after the model named office-holders from memory, one not in the records.) Wording: `call-setup.ts` `KNOWLEDGE_RULE`, `knowledgeGuidance()`; change only with the owner's approval.
+   - Never leak internal URLs into knowledge docs or prompts.
+3. **Enrollee Privacy & TTS Cache Isolation:**
+   - `isCacheable()` in `apps/api/src/voice-local/tts.ts` MUST prevent caching any utterance containing enrollee names, NINs, enrollee IDs, phone numbers, reference numbers, medical details or personalised text in the shared `tts-cache` directory. Only static generic prompts (greetings, NDPA disclosure, busy/fallback clips) may be cached on disk.
 4. **NDPA Disclosure & Data Sovereignty Honesty:**
    - Every inbound call must play the NDPA recording/privacy disclosure before conversational capture.
-   - Never claim that all AI inference occurs inside Nigeria when live audio/text traverses Deepgram, OpenAI, Meta, or ElevenLabs backup. Document cross-border data flows honestly in `docs/reliability/SECURITY_AND_PRIVACY_AUDIT.md`.
+   - Never claim that all AI inference occurs inside Nigeria when live audio/text traverses Deepgram, OpenAI, Meta, or ElevenLabs backup. Document cross-border data flows honestly in PLASCHEMA's data protection documentation.
 
 ---
 
@@ -65,9 +69,9 @@ Treat this codebase as **critical government production infrastructure**, not an
    - **Every deploy ends with a test call, and rolls back when it fails (owner-approved, 2 Dec 2026).** After the new containers start, `deploy.sh` places one real call into the running api (`apps/api/src/voice-local/post-deploy-call.ts`, through `post_deploy_call` in `release.sh`). The opening must play, "English." (synthesised, so it goes through live recognition) must be answered, a real question must get more than a filler, and the line must not hand the call to the backup line. When it fails, `./rollback.sh --yes` runs at once, `test-call-failed` and `rolled-back` are recorded in `releases.log`, and the deploy fails. The test call is answered like any other but kept nowhere: no call log, contact, fail-over or quality record. `DEPLOY_SKIP_TEST_CALL=1` needs `DEPLOY_SKIP_REASON`, which is recorded.
    - **Every finished call is checked** against the same rules (`voice-local/call-quality.ts`); flagged calls are listed on System Health by rule code and turn, never by what was said. A flagged call is a candidate replay case.
 3. **Production Deployment Safety:**
-   - Do **not** restart production containers (`ace-api-1`, `ace-bridge-1`, `ace-postgres-1`) indiscriminately during active citizen call hours.
+   - Do **not** restart production containers (`ace-api-1`, `ace-bridge-1`, `ace-postgres-1`) indiscriminately during active call hours.
    - Check active calls (`asterisk -rx "core show channels count"`) before restarting `bridge` or `api`.
-   - Always follow `docs/reliability/DEPLOYMENT_AND_ROLLBACK_RUNBOOK.md`.
+   - Always follow the deploy and rollback steps in `deploy/single-server/README.md` (`release.sh`, `rollback.sh`).
 4. **Secrets & Logs:**
-   - Never commit `server.env`, `bridge.env`, API keys, passwords, JWT secrets, or citizen PII to Git, documentation, or build contexts (`.dockerignore` must exclude `deploy/single-server/server.env` and `deploy/single-server/backups`).
+   - Never commit `server.env`, `bridge.env`, API keys, passwords, JWT secrets, or enrollee PII to Git, documentation, or build contexts (`.dockerignore` must exclude `deploy/single-server/server.env` and `deploy/single-server/backups`).
    - Never fabricate test results, uptime metrics, or vendor capacity claims. State clearly what was directly verified vs. what requires external vendor/account confirmation.

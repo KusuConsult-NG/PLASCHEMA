@@ -93,7 +93,6 @@ describe('a call adds up its usage', () => {
           return { send: () => undefined, close: () => undefined };
         },
         assistantVoice: voice,
-        governorVoice: null,
         llm: async function* (_m: ChatMessage[], _t: unknown, _s: AbortSignal, onUsage?: (u: LlmUsage) => void): AsyncGenerator<LlmEvent> {
           yield { type: 'text', delta: 'Which ward is that in?' };
           onUsage?.({ prompt: 14_000, cached: 13_000, output: 12 });

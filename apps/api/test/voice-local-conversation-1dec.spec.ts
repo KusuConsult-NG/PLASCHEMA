@@ -89,7 +89,6 @@ describe('C: greetings and questions about the assistant are not searched', () =
           return { send: () => undefined, close: () => undefined };
         },
         assistantVoice: voice,
-        governorVoice: null,
         llm: async function* (m: ChatMessage[]): AsyncGenerator<LlmEvent> {
           requests.push(m.map((x) => ({ ...x })) as ChatMessage[]);
           if (m[m.length - 1].role === 'tool') return void (yield { type: 'text', delta: 'Yes, I can hear you clearly. May I have your full name?' });
@@ -123,7 +122,7 @@ describe('C: greetings and questions about the assistant are not searched', () =
 });
 
 describe('C: the script', () => {
-  const org: any = { name: 'Plateau State Government Citizen Contact Centre', slug: 'plateau-state', timezone: 'Africa/Lagos', welcomeMessage: '<governor>x</governor>' };
+  const org: any = { name: 'Plateau State Government Citizen Contact Centre', slug: 'plateau-state', timezone: 'Africa/Lagos', welcomeMessage: 'x' };
   const prompt = callSystemPrompt(org, { id: 'x', name: 'Ngozi', gender: 'female' } as any, { sip_callerstatus: 'new' }, new Date('2026-12-01T10:00:00Z'));
 
   it('no description of places from memory: the examples that taught it are gone', () => {
@@ -135,8 +134,8 @@ describe('C: the script', () => {
     expect(prompt).toMatch(/quick factual question asked first.*read it back and ask them to confirm, exactly as below, and save it only after their yes/);
   });
 
-  it('a caller who said "broken for two weeks" is not asked when it started', () => {
-    expect(prompt).toMatch(/"the borehole has been broken for two weeks" has already told you when it started, so never ask when they first noticed it/);
+  it('a caller who already said when and where is not asked again', () => {
+    expect(prompt).toMatch(/"the General Hospital in Pankshin made me pay five thousand naira for drugs yesterday" has already said which facility, what happened, how much and when, so none of those is asked again/);
   });
 });
 

@@ -59,8 +59,8 @@ exten => s,1,NoOp(Inbound from Alphatech: caller=${CALLERID(num)} dialled=${EXTE
  same => n,Hangup()
 
  ; ── ElevenLabs (the original path, and the fallback) ─────────────────────
- ; If INTRO_SOUND is set (e.g. Governor Caleb Mutfwang's recorded welcome),
- ; answer and play it before handing the call to Nanpan on ElevenLabs.
+ ; If INTRO_SOUND is set (a recorded welcome), answer and play it before
+ ; handing the call to the assistant on ElevenLabs.
  ; Who is calling, asked of the platform BEFORE the agent answers, so a
  ; caller profiled on an earlier call is welcomed back by name in the first
  ; message — not left to the model remembering to look them up. The answer

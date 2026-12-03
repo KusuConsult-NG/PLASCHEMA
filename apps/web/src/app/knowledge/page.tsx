@@ -195,7 +195,7 @@ export default function KnowledgePage() {
    *    per click, which for a 41-agency directory is 41 interactions — so the
    *    realistic alternative was one giant file, and that costs retrieval
    *    quality: the document TITLE is where an agency's acronym lives, and
-   *    merging 41 agencies into one document leaves one title, so a citizen
+   *    merging 41 agencies into one document leaves one title, so an enrollee
    *    asking about "JMDB" can no longer reach the Jos Metropolitan
    *    Development Board by name.
    *
@@ -326,7 +326,7 @@ export default function KnowledgePage() {
     const message = Array.isArray(body?.message) ? body.message.join(' ') : body?.message;
     if (message) return String(message);
     return res.status === 403
-      ? 'Only an OWNER or ADMIN can change FAQ answers — they are what the assistant reads to citizens verbatim.'
+      ? 'Only an OWNER or ADMIN can change FAQ answers — they are what the assistant reads to enrollees verbatim.'
       : fallback;
   };
 
@@ -335,7 +335,7 @@ export default function KnowledgePage() {
    *
    * Buttons rather than drag-and-drop, for two reasons that both matter here.
    * This page REFETCHES EVERY 8 SECONDS, so a drag in progress would be
-   * overwritten mid-gesture by a poll; and a list that decides what citizens
+   * overwritten mid-gesture by a poll; and a list that decides what enrollees
    * are told should be reorderable from a keyboard, not only with a pointer.
    *
    * The whole list is sent, because `sortOrder` is a position: the API refuses
@@ -519,7 +519,7 @@ export default function KnowledgePage() {
    * The row used to be filtered out whatever the response was — so a refused
    * delete (this is OWNER/ADMIN) looked exactly like a successful one, and the
    * operator walked away believing the document was gone while it was still
-   * indexed and still answering citizens in RAG. Deleting knowledge is one of
+   * indexed and still answering enrollees in RAG. Deleting knowledge is one of
    * the few actions here whose failure is invisible from the outside.
    */
   const handleDelete = async (id: string) => {
@@ -848,12 +848,12 @@ export default function KnowledgePage() {
 
               {/* Ordering is not cosmetic, and nothing said so before. When two
                   FAQs match a question equally well, the one higher up is the
-                  answer the citizen gets. */}
+                  answer the enrollee gets. */}
               {faqs.length > 1 && (
                 <div className="flex gap-2.5 p-3 rounded-xl bg-blue-500/[0.06] border border-blue-200 dark:border-blue-500/20">
                   <Info className="w-4 h-4 text-blue-700 dark:text-blue-400 flex-shrink-0 mt-0.5" />
                   <p className="text-[11px] text-blue-700 dark:text-blue-300 leading-relaxed">
-                    Order decides ties. When two of these match a citizen&rsquo;s question equally
+                    Order decides ties. When two of these match an enrollee&rsquo;s question equally
                     well, the assistant answers with whichever is higher in this list — so put the
                     more specific wording above the general one.
                   </p>
@@ -1086,7 +1086,7 @@ export default function KnowledgePage() {
 }
 
 /**
- * Governance for one document (PRD §12): whether citizens can hear it, where it
+ * Governance for one document (PRD §12): whether enrollees can hear it, where it
  * came from, and when it must be re-checked. Approval by a different person is
  * enforced by the API; this row shows its refusal rather than hiding the button.
  */
@@ -1117,7 +1117,7 @@ function GovernanceRow({ doc, onChanged }: { doc: any; onChanged: (d: any) => vo
   return (
     <div className="mt-1 flex flex-wrap items-center gap-x-3 gap-y-1 text-[11px]" onClick={(e) => e.stopPropagation()}>
       <span className={`font-bold ${tone}`}>
-        {status === 'APPROVED' ? 'Answering citizens' : status === 'WITHDRAWN' ? 'Withdrawn — not used' : 'Draft — not used until approved'}
+        {status === 'APPROVED' ? 'Answering enrollees' : status === 'WITHDRAWN' ? 'Withdrawn — not used' : 'Draft — not used until approved'}
       </span>
       {doc.mdaOwner && <span className="text-slate-500">Owner: {doc.mdaOwner}</span>}
       {doc.verifiedAt && <span className="text-slate-500">Verified {new Date(doc.verifiedAt).toLocaleDateString()}</span>}
@@ -1128,13 +1128,13 @@ function GovernanceRow({ doc, onChanged }: { doc: any; onChanged: (d: any) => vo
       )}
       {status === 'APPROVED' && (
         <button className="underline text-slate-600 dark:text-slate-300" disabled={busy}
-          onClick={() => { const reason = window.prompt('Why withdraw this? It stops answering citizens at once.'); if (reason) call(`${API_URL}/api/knowledge/documents/${doc.id}/withdraw`, 'POST', { reason }); }}>Withdraw</button>
+          onClick={() => { const reason = window.prompt('Why withdraw this? It stops answering enrollees at once.'); if (reason) call(`${API_URL}/api/knowledge/documents/${doc.id}/withdraw`, 'POST', { reason }); }}>Withdraw</button>
       )}
       <button className="underline text-slate-600 dark:text-slate-300" disabled={busy}
         onClick={() => {
           const sourceUrl = window.prompt('Official source link (leave as is to keep):', doc.sourceUrl ?? '');
           if (sourceUrl === null) return;
-          const mdaOwner = window.prompt('MDA responsible for keeping it correct:', doc.mdaOwner ?? '') ?? undefined;
+          const mdaOwner = window.prompt('Team responsible for keeping it correct:', doc.mdaOwner ?? '') ?? undefined;
           const reviewDueAt = window.prompt('Re-check by (YYYY-MM-DD):', doc.reviewDueAt ? String(doc.reviewDueAt).slice(0, 10) : '') ?? undefined;
           call(`${API_URL}/api/knowledge/documents/${doc.id}/metadata`, 'PATCH', { sourceUrl, mdaOwner, reviewDueAt });
         }}>Source &amp; review</button>
@@ -1143,7 +1143,7 @@ function GovernanceRow({ doc, onChanged }: { doc: any; onChanged: (d: any) => vo
   );
 }
 
-/** Questions citizens asked that no approved knowledge answered (PRD §12). */
+/** Questions enrollees asked that no approved knowledge answered (PRD §12). */
 function KnowledgeGaps() {
   const [gaps, setGaps] = useState<any[] | null>(null);
   const [err, setErr] = useState<string | null>(null);

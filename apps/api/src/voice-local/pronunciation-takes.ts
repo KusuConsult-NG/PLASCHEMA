@@ -26,7 +26,7 @@ import { CALL_RECORDING_BUCKET, signedUrl, uploadObject } from '../common/object
 import { wavFile } from './pcm';
 import { assistantTtsFromEnv, hausaTtsFromEnv, type SpeechEngine } from './tts';
 
-export const DEFAULT_SENTENCE = 'Thank you for calling the {word} State Government Citizen Contact Centre.';
+export const DEFAULT_SENTENCE = 'Thank you for calling the PLASCHEMA Helpline from {word}.';
 export const DEFAULT_HAUSA_SENTENCE = 'Ta yaya zan iya {word} yau?';
 const LINK_SECONDS = 12 * 3600;
 

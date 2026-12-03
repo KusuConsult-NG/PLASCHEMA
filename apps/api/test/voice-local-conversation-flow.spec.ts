@@ -15,7 +15,7 @@
  *   - words the ElevenLabs dictionary said right had no way to be fixed.
  */
 import { LANGUAGE_QUESTION } from '../src/voice-local/call-setup';
-import { agentPromptFor, CONTACT_CENTRE_TOOLS, SYSTEM_PROMPT } from '../src/agent-tools/agent-tool-catalog';
+import { agentPromptFor, SYSTEM_PROMPT } from '../src/agent-tools/agent-tool-catalog';
 import { callSystemPrompt } from '../src/voice-local/call-setup';
 import { scriptLines } from '../src/voice-local/prerender';
 import { callSummaryRequest, NO_CALLER_SPEECH_SUMMARY } from '../src/voice-local/local-voice.service';
@@ -49,16 +49,16 @@ import {
   VoiceSession,
 } from '../src/voice-local/voice-session';
 // eslint-disable-next-line @typescript-eslint/no-var-requires
-const state = require('../../../scripts/update-state-info-center.js');
+const setup = require('../../../scripts/setup-plaschema.js');
 
+// The PLASCHEMA Helpline as scripts/setup-plaschema.js writes it.
 const plateau = {
-  name: 'Plateau State Government Citizen Contact Centre',
-  slug: 'plateau-state',
+  name: 'PLASCHEMA',
+  slug: 'plaschema',
   timezone: 'Africa/Lagos',
-  welcomeMessage: state.STATE_WELCOME_MESSAGE,
-  aiPersonaPrompt: state.STATE_PERSONA_PROMPT,
+  welcomeMessage: setup.WELCOME_MESSAGE,
+  aiPersonaPrompt: setup.PERSONA_PROMPT,
 };
-const otherAgency = { name: 'Jos Clinic', slug: 'jos-clinic', timezone: 'Africa/Lagos' };
 
 describe('the instructions agree with themselves', () => {
   const prompt = agentPromptFor(plateau as any);
@@ -77,7 +77,7 @@ describe('the instructions agree with themselves', () => {
   });
 
   it('says "let me check" nowhere it is asked for, and the line overrides the stored persona', () => {
-    expect(state.STATE_PERSONA_PROMPT).not.toMatch(/let me check/i);
+    expect(setup.PERSONA_PROMPT).not.toMatch(/let me check/i);
     expect(local).toMatch(/this overrides any such expression suggested by the agency's text above/);
   });
 
@@ -97,32 +97,6 @@ describe('the instructions agree with themselves', () => {
     expect(prompt).toMatch(/never repeat the misheard form/);
   });
 
-  it('carries no health-insurance example', () => {
-    expect(prompt).not.toMatch(/Informal Sector plan|active enrollee/);
-  });
-});
-
-describe('the contact centre is given only the tools it uses', () => {
-  it('its prompt has no enrolment section and no appointment rule; another agency keeps both', () => {
-    const cc = agentPromptFor(plateau as any);
-    expect(cc).not.toContain('## Registering a Caller for a Service');
-    expect(cc).not.toMatch(/Before proposing ANY appointment time/);
-    // The section after it is still there: only the one section went.
-    expect(cc).toContain('## Interruption & Flow Control');
-    const other = agentPromptFor(otherAgency as any);
-    expect(other).toContain('## Registering a Caller for a Service');
-    expect(other).toMatch(/Before proposing ANY appointment time/);
-  });
-
-  it('its model is offered exactly the contact-centre tools', () => {
-    const names = localToolDefinitions({ contactCentre: true }).map((d) => d.function.name).sort();
-    expect(names).toEqual([...CONTACT_CENTRE_TOOLS].sort());
-    for (const gone of ['book-appointment', 'check-availability', 'payment-details', 'register-enrollee', 'cancel-booking']) {
-      expect(names).not.toContain(gone);
-    }
-    // Every other agency is unchanged.
-    expect(localToolDefinitions().map((d) => d.function.name)).toEqual(expect.arrayContaining(['book-appointment', 'register-enrollee']));
-  });
 });
 
 describe('the model', () => {
@@ -146,12 +120,12 @@ describe('long sentences are spoken in parts', () => {
 
   it('splits a long sentence at the comma nearest its middle, never at a thousands comma', () => {
     const long =
-      'To help us resolve your issue and follow up with you, this call is being recorded and your personal details will be logged into our citizen support system.';
+      'To help us resolve your issue and follow up with you, this call is being recorded and your personal details will be logged into our enrollee support system.';
     expect(long.length).toBeGreaterThan(LONG_SENTENCE_CHARS);
     const parts = splitLongSentence(long);
     expect(parts).toEqual([
       'To help us resolve your issue and follow up with you,',
-      'this call is being recorded and your personal details will be logged into our citizen support system.',
+      'this call is being recorded and your personal details will be logged into our enrollee support system.',
     ]);
     const money = 'The State approved a budget of 1,000 naira for every one of the seventeen local government areas in the year two thousand and twenty six for this.';
     expect(splitLongSentence(money)).toEqual([money]);
@@ -240,7 +214,6 @@ describe('the call loop speaks with pauses, in parts, and in the right words', (
         },
         assistantVoice: new CachedSpeech(engine as any, null),
         ...(opts.hausa ? { hausaVoice: new CachedSpeech(engine as any, null) } : {}),
-        governorVoice: null,
         llm: async function* () {
           yield { type: 'text' as const, delta: reply };
         },
@@ -333,10 +306,10 @@ describe('the call loop speaks with pauses, in parts, and in the right words', (
 
   it('sends a long sentence to the voice in two parts', async () => {
     const long =
-      'To help us resolve your issue and follow up with you, this call is being recorded and your personal details will be logged into our citizen support system.';
+      'To help us resolve your issue and follow up with you, this call is being recorded and your personal details will be logged into our enrollee support system.';
     const { asked, transcript } = await run('Hello there, welcome.', long);
     expect(asked).toContain('To help us resolve your issue and follow up with you,');
-    expect(asked).toContain('this call is being recorded and your personal details will be logged into our citizen support system.');
+    expect(asked).toContain('this call is being recorded and your personal details will be logged into our enrollee support system.');
     // The record keeps the whole sentence.
     expect(transcript.some((t) => t.role === 'agent' && t.message.includes(long.slice(0, -1)))).toBe(true);
   }, 15_000);
@@ -421,7 +394,6 @@ describe('a report is registered only after a clear yes', () => {
           return { send: () => undefined, close: () => undefined };
         },
         assistantVoice: new CachedSpeech({ name: 't', synthesize: async () => Buffer.alloc(320) } as any, null),
-        governorVoice: null,
         llm: async function* (messages) {
           const last = messages[messages.length - 1];
           if (last.role === 'tool') {
@@ -506,7 +478,6 @@ describe('the pause before a reply is a server setting', () => {
           } as any,
           null,
         ),
-        governorVoice: null,
         llm: async function* () {
           yield { type: 'text' as const, delta: 'Thank you for that, Steven. This second sentence is slow to make.' };
         },
@@ -556,7 +527,6 @@ describe('the pause before a reply is a server setting', () => {
           } as any,
           null,
         ),
-        governorVoice: null,
         llm: async function* () {
           yield { type: 'text' as const, delta: 'Thank you, which ward and community are you calling from? This second sentence is slow to make.' };
         },
@@ -643,9 +613,9 @@ describe('pronunciations set on the server, and hearing them first', () => {
     const req = parseTakeArgs(['Plateau', 'Plah-toe', 'Plah toe']);
     expect(req.sentence).toBe(DEFAULT_SENTENCE);
     expect(takeTexts(req).map((t) => t.text)).toEqual([
-      'Thank you for calling the Plateau State Government Citizen Contact Centre.',
-      'Thank you for calling the Plah-toe State Government Citizen Contact Centre.',
-      'Thank you for calling the Plah toe State Government Citizen Contact Centre.',
+      'Thank you for calling the PLASCHEMA Helpline from Plateau.',
+      'Thank you for calling the PLASCHEMA Helpline from Plah-toe.',
+      'Thank you for calling the PLASCHEMA Helpline from Plah toe.',
     ]);
     const said: string[] = [];
     const stored: string[] = [];
@@ -704,7 +674,6 @@ describe('checklist A4: the agent stops when the caller talks over it', () => {
           return { send: () => undefined, close: () => undefined };
         },
         assistantVoice: new CachedSpeech({ name: 't', synthesize: async () => tone } as any, null),
-        governorVoice: null,
         llm: async function* (messages) {
           const last = String(messages[messages.length - 1].content ?? '');
           answered.push(last);
@@ -755,7 +724,6 @@ describe('the caller can stop the agent with one word', () => {
           return { send: () => undefined, close: () => undefined };
         },
         assistantVoice: new CachedSpeech({ name: 't', synthesize: async () => tone } as any, null),
-        governorVoice: null,
         llm: async function* () {
           yield { type: 'text' as const, delta: 'Here is a long answer that takes a while to say.' };
         },
@@ -827,7 +795,6 @@ describe('checklist H2: a silent caller is asked whether they are there, then th
         close: () => (closed = true),
         stt: async () => ({ send: () => undefined, close: () => undefined }),
         assistantVoice: new CachedSpeech({ name: 't', synthesize: async (t: string) => (spoken.push(t), Buffer.alloc(320)) } as any, null),
-        governorVoice: null,
         now: () => Date.now() + offset,
         llm: async function* () {
           modelCalls++;
@@ -971,7 +938,6 @@ describe('multilingual phone line: English, Hausa (Amina), and Nigerian Pidgin (
         },
         assistantVoice: new CachedSpeech({ name: 'spitch', voice: 'lucy', synthesize: async (t: string) => (lucySaid.push(t), tone) } as any, null),
         hausaVoice: new CachedSpeech({ name: 'spitch', voice: 'amina', synthesize: async (t: string) => (aminaSaid.push(t), tone) } as any, null),
-        governorVoice: null,
         llm: async function* (messages) {
           const last = messages[messages.length - 1];
           if (last.role === 'user' && /Hausa/i.test(last.content)) {
@@ -989,7 +955,7 @@ describe('multilingual phone line: English, Hausa (Amina), and Nigerian Pidgin (
           }
           yield { type: 'text' as const, delta: 'No wahala, how I fit help you today?' };
         },
-        tools: localToolDefinitions({ contactCentre: true }),
+        tools: localToolDefinitions(),
         runTool: async (name, args) => {
           if (name === 'update-caller-profile') savedProfiles.push(args);
           return { ok: true };
@@ -1042,7 +1008,6 @@ describe('multilingual phone line: English, Hausa (Amina), and Nigerian Pidgin (
           },
           assistantVoice: voice,
           hausaVoice,
-          governorVoice: null,
           llm: async function* (messages) {
             const last = messages[messages.length - 1];
             if (phase === 'en') {
@@ -1074,7 +1039,7 @@ describe('multilingual phone line: English, Hausa (Amina), and Nigerian Pidgin (
             await new Promise((r) => setTimeout(r, 300));
             yield { type: 'text' as const, delta: 'I don hear you well.' };
           },
-          tools: localToolDefinitions({ contactCentre: true }),
+          tools: localToolDefinitions(),
           runTool: async () => ({ ok: true }),
           log: (event, data) => logs.push({ event, data }),
         },

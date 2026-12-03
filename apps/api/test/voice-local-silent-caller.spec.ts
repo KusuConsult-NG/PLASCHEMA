@@ -70,7 +70,6 @@ describe('a purpose the caller never said is never put to them', () => {
           return { send: () => undefined, close: () => undefined };
         },
         assistantVoice: voice,
-        governorVoice: null,
         llm: async function* (m: ChatMessage[]): AsyncGenerator<LlmEvent> {
           requests.push(m.map((x) => ({ ...x })) as ChatMessage[]);
           if (String(m[m.length - 1].content).startsWith(PRESUMED_PURPOSE_NOTE)) {
@@ -118,7 +117,6 @@ describe('a silent caller hears fixed lines in their language, never the model',
         stt: async () => ({ send: () => undefined, close: () => undefined }),
         assistantVoice: v,
         hausaVoice: v,
-        governorVoice: null,
         now: () => Date.now() + offset,
         llm: async function* () {
           modelCalls++;
@@ -158,7 +156,6 @@ describe('words with no voice behind them are not a turn', () => {
           return { send: () => undefined, close: () => undefined };
         },
         assistantVoice: new CachedSpeech({ name: 't', synthesize: async () => Buffer.alloc(320) } as any, null),
-        governorVoice: null,
         llm: async function* () {
           modelCalls++;
           yield { type: 'text' as const, delta: 'Which ward is that in?' };
@@ -229,7 +226,7 @@ describe('a name the caller spelled is saved as spelled', () => {
 });
 
 describe('the instructions', () => {
-  const org: any = { name: 'Plateau State Government Citizen Contact Centre', slug: 'plateau-state', timezone: 'Africa/Lagos', welcomeMessage: '<governor>x</governor>' };
+  const org: any = { name: 'Plateau State Government Citizen Contact Centre', slug: 'plateau-state', timezone: 'Africa/Lagos', welcomeMessage: 'x' };
   const prompt = callSystemPrompt(org, { id: 'x', name: 'Ngozi', gender: 'female' } as any, { sip_callerstatus: 'new' }, new Date('2026-12-01T10:00:00Z'));
   it('no longer use "Commissioner for Information" as an example the model can reach for', () => {
     expect(KNOWLEDGE_RULE).not.toMatch(/Commissioner for Information/);

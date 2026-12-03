@@ -10,6 +10,8 @@
  * instead of a call.
  */
 
+import { complaintClosing } from '../helpline';
+
 export type IncidentKind = 'security' | 'fire' | 'disaster' | 'medical';
 
 /**
@@ -35,7 +37,7 @@ export function incidentAuthorityLine(kind: IncidentKind): string {
     ? 'Please call 1 1 2 or the Plateau State Fire Service on 0 7 0 4 0 0 0 7 2 8 3 right away, and keep everyone away from the building.'
     : kind === 'disaster'
     ? 'The Plateau State Emergency Management Agency, SEMA, handles floods and disasters — their line is 0 8 0 3 7 8 0 8 2 1 8 — and 1 1 2 will also connect you.'
-    : 'Please call 1 1 2 for an ambulance, or get to the nearest hospital as fast as you safely can.';
+    : 'Please call 1 1 2 for an ambulance, or get to the nearest hospital as fast as you safely can. In an emergency you can go straight to any PLASCHEMA-accredited hospital without a referral letter. Show your PLASCHEMA ID card when you get there.';
 }
 
 /** create-ticket's reply for an emergency still happening. */
@@ -47,21 +49,16 @@ export function urgentReportReply(ticketNumber: string, kind: IncidentKind): str
 }
 
 /**
- * create-ticket's reply for a complaint: Phase 8 then Phase 10, in the State's
- * document's own words, with the one addition main made on purpose (e0ee9f6):
- * the caller is asked whether there is anything else before the goodbye.
+ * create-ticket's reply for a complaint: PHASE 8 (the reference, twice) then
+ * the PHASE 10 closing from helpline.ts, ending with whether there is anything
+ * else, so the caller is never cut off after the reference.
  */
 export function reportRegisteredReply(ticketNumber: string, callerDisplayName?: string | null): string {
-  const thanks = callerDisplayName ? `Once again, thank you, ${callerDisplayName}, for` : 'Once again, thank you for';
   return (
-    `Thank you for your patience. Your report has now been registered in our system. ` +
+    `Thank you for your patience. Your complaint has now been registered in our system. ` +
     `Your unique complaint reference number is ${spokenReference(ticketNumber)}. I repeat, ${spokenReference(ticketNumber)}. Please keep this number safe, as it will ` +
-    `help you track the progress of your report and make subsequent enquiries. ` +
-    `${thanks} contacting the Plateau State Government Citizen Contact Centre. Your report has been recorded under ` +
-    `reference number ${spokenReference(ticketNumber)}. We appreciate your contribution towards improving governance and ` +
-    `public service delivery across Plateau State. Your voice matters, and we encourage you to continue using this ` +
-    `platform to communicate your concerns, seek information and provide feedback on government services. ` +
-    `Is there anything else I can assist you with today, or may I go ahead and end the call?`
+    `help you track the progress of your complaint and make subsequent enquiries. ` +
+    complaintClosing(spokenReference(ticketNumber), callerDisplayName)
   );
 }
 

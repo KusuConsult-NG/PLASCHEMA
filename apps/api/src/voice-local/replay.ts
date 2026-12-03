@@ -248,7 +248,7 @@ async function main() {
   const { prisma } = await import('@ace/database');
   const org = await prisma.organization.findUnique({ where: { slug }, select: { id: true, name: true, slug: true, timezone: true, welcomeMessage: true, aiPersonaPrompt: true } });
   if (!org) throw new Error(`No agency with slug "${slug}".`);
-  const persona: TeamPersona = { ...TEAM_PERSONAS.nanpan, id: 'gwaman', name: 'Gwaman', greetingPhrase: 'my name is Gwaman' };
+  const persona: TeamPersona = TEAM_PERSONAS.sarah;
   const cases = loadCases();
   console.log(`Replaying ${cases.length} recorded call(s) through this build's recognition and model.`);
 

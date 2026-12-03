@@ -268,16 +268,14 @@ model Organization {
   payoutAccountNumber      String?
   payoutUssdCode           String?
   callbackRequests         CallbackRequest[]
-  budgetDocuments          BudgetDocument[]
-  governmentProjects       GovernmentProject[]
   /// Owners and admins must enrol in MFA before they get a session (PRD §17).
-  requireAdminMfa          Boolean             @default(false)
+  requireAdminMfa          Boolean           @default(false)
   /// Sent once to each citizen on their first WhatsApp message, before the
   /// first answer, and recorded as a ConsentRecord (PRD §18). Null = none.
-  privacyNotice            String?             @db.Text
+  privacyNotice            String?           @db.Text
   /// New knowledge documents start as DRAFT and need a second person to
   /// approve them before they answer citizens (PRD §12, §17).
-  requireKnowledgeApproval Boolean             @default(false)
+  requireKnowledgeApproval Boolean           @default(false)
   /// Days to keep message text, call transcripts and recordings (PRD §18).
   /// Null keeps them. Applied by `npm run retention:apply` (report-first).
   retentionDays            Int?
@@ -635,7 +633,7 @@ model CallbackRequest {
   /// --accept-data-loss, which does not belong in the deploy path. Null on rows
   /// made before references were stored: those keep the CB-XXXXXXXX form
   /// derived from the id (callbackReference).
-  reference      String?
+  reference String?
 
   @@index([organizationId, reference])
   @@index([organizationId, status, dueAt])
@@ -828,7 +826,7 @@ model Booking {
   /// --accept-data-loss, which does not belong in the deploy path. Null on rows
   /// made before references were stored: those keep the AP-XXXXXXXX form
   /// derived from the id (bookingReference).
-  reference      String?
+  reference String?
 
   @@index([organizationId, reference])
   @@index([organizationId, startTime])
@@ -1322,180 +1320,11 @@ model ServiceLocation {
   @@map("service_locations")
 }
 
-// ─────────────────────────────────────────────────────────────────────────────
-// Budget intelligence and the project register (PRD §03, §04)
-//
-// Every figure a citizen is told comes from a row here, and every row carries
-// where it came from: the document, its page/table/code, the fiscal year and
-// the STAGE. Stage is the whole point of the design — the PRD's own example is
-// that an approved allocation of ₦500m does not establish that ₦500m was spent.
-// Proposed, approved, revised, released and actually-spent amounts are
-// therefore separate rows that can never be summed together by accident.
-//
-// Amounts are Decimal(20,2), never Float: binary floating point cannot hold
-// ₦1,234,567.89 exactly, and "zero fabricated critical figures" includes ones
-// fabricated by rounding.
-//
-// Nothing is answered from a document until it is APPROVED, and the person who
-// approves it cannot be the person who uploaded it (PRD §17 "separate approval
-// and editing permissions").
-// ─────────────────────────────────────────────────────────────────────────────
-
-enum BudgetDocumentType {
-  APPROPRIATION_LAW
-  PROPOSED_BUDGET
-  SUPPLEMENTARY_BUDGET
-  REVISED_APPROPRIATION
-  CITIZENS_BUDGET
-  IMPLEMENTATION_REPORT
-  AUDITED_STATEMENT
-  PROCUREMENT_PLAN
-  OTHER
-}
-
-enum BudgetStage {
-  PROPOSED
-  APPROVED
-  REVISED
-  RELEASED
-  ACTUAL_EXPENDITURE
-}
-
+/// Whether a knowledge document is used to answer callers (DRAFT until approved).
 enum PublicationStatus {
   DRAFT
   APPROVED
   WITHDRAWN
-}
-
-model BudgetDocument {
-  id               String             @id @default(uuid())
-  organizationId   String
-  organization     Organization       @relation(fields: [organizationId], references: [id], onDelete: Cascade)
-  title            String
-  documentType     BudgetDocumentType
-  fiscalYear       Int
-  /// Official URL the citizen can be sent (PRD §03 "share verified official links").
-  sourceUrl        String?
-  publishedAt      DateTime?
-  /// The period an implementation report covers, e.g. "Q2 2025". Null for a whole-year document.
-  reportingPeriod  String?
-  /// The total the document itself states. Used to VALIDATE the imported
-  /// lines: a sum that disagrees with the document is a failed import, not a
-  /// figure to read out.
-  declaredTotal    Decimal?           @db.Decimal(20, 2)
-  currency         String             @default("NGN")
-  status           PublicationStatus  @default(DRAFT)
-  version          Int                @default(1)
-  createdByUserId  String?
-  approvedByUserId String?
-  approvedAt       DateTime?
-  /// When an officer last checked these figures against the source.
-  verifiedAt       DateTime?
-  notes            String?            @db.Text
-  createdAt        DateTime           @default(now())
-  updatedAt        DateTime           @updatedAt
-
-  lines BudgetLine[]
-
-  @@index([organizationId, fiscalYear, status])
-  @@map("budget_documents")
-}
-
-model BudgetLine {
-  id             String         @id @default(uuid())
-  organizationId String
-  documentId     String
-  document       BudgetDocument @relation(fields: [documentId], references: [id], onDelete: Cascade)
-  fiscalYear     Int
-  stage          BudgetStage
-  mdaName        String
-  mdaCode        String?
-  sector         String?
-  programme      String?
-  /// Budget / classification code as printed.
-  lineCode       String?
-  description    String         @db.Text
-  /// PERSONNEL, OVERHEAD, CAPITAL, RECURRENT, REVENUE, OTHER — as published.
-  economicClass  String?
-  lga            String?
-  amount         Decimal        @db.Decimal(20, 2)
-  currency       String         @default("NGN")
-  /// "Q1 2025", "FY" — what period this amount covers.
-  period         String?
-  /// Where in the document: "p. 214", "Table 3", etc.
-  sourcePage     String?
-  sourceTable    String?
-  createdAt      DateTime       @default(now())
-
-  @@index([organizationId, fiscalYear, stage])
-  @@index([organizationId, mdaName])
-  @@index([documentId])
-  @@map("budget_lines")
-}
-
-enum ProjectStatus {
-  PLANNED
-  AWARDED
-  ONGOING
-  COMPLETED
-  SUSPENDED
-  ABANDONED
-  OTHER
-}
-
-model GovernmentProject {
-  id                  String            @id @default(uuid())
-  organizationId      String
-  organization        Organization      @relation(fields: [organizationId], references: [id], onDelete: Cascade)
-  name                String
-  responsibleMda      String
-  projectCode         String?
-  fiscalYear          Int?
-  lga                 String?
-  ward                String?
-  community           String?
-  approvedAllocation  Decimal?          @db.Decimal(20, 2)
-  contractValue       Decimal?          @db.Decimal(20, 2)
-  contractor          String?
-  reportedExpenditure Decimal?          @db.Decimal(20, 2)
-  status              ProjectStatus     @default(PLANNED)
-  /// Physical progress as PUBLISHED, 0–100. Separate from money on purpose (PRD §03).
-  physicalProgress    Int?
-  startDate           DateTime?
-  expectedCompletion  DateTime?
-  sourceUrl           String?
-  sourceDocument      String?
-  publicationStatus   PublicationStatus @default(DRAFT)
-  createdByUserId     String?
-  approvedByUserId    String?
-  approvedAt          DateTime?
-  verifiedAt          DateTime?
-  createdAt           DateTime          @default(now())
-  updatedAt           DateTime          @updatedAt
-
-  observations ProjectObservation[]
-
-  @@index([organizationId, lga])
-  @@index([organizationId, publicationStatus])
-  @@map("government_projects")
-}
-
-/// What a citizen SAYS about a project. Kept apart from the verified record
-/// (PRD §04 "record allegations or observations separately from verified
-/// project status") — an observation never changes `status`.
-model ProjectObservation {
-  id             String            @id @default(uuid())
-  organizationId String
-  projectId      String
-  project        GovernmentProject @relation(fields: [projectId], references: [id], onDelete: Cascade)
-  contactId      String?
-  channel        String?
-  text           String            @db.Text
-  referred       Boolean           @default(false)
-  createdAt      DateTime          @default(now())
-
-  @@index([projectId])
-  @@map("project_observations")
 }
 
 enum CaseStage {

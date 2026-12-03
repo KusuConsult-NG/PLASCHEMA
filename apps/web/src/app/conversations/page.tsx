@@ -450,7 +450,7 @@ export default function ConversationsPage() {
               {selectedConversation?.channel === 'VOICE' ? (
                 <div className="flex flex-wrap items-center justify-between gap-3 px-4 py-2.5 bg-slate-50 dark:bg-slate-800/60 border border-slate-200 dark:border-slate-700 rounded-xl">
                   <div className="text-xs text-slate-600 dark:text-slate-300">
-                    <span className="font-bold text-slate-900 dark:text-white">Voice Call Transcript</span> — This is a completed phone call record. Use Voice / Telephony to call the citizen back or Cases to follow up.
+                    <span className="font-bold text-slate-900 dark:text-white">Voice Call Transcript</span> — This is a completed phone call record. Use Voice / Telephony to call the enrollee back or Cases to follow up.
                   </div>
                   <div className="flex items-center gap-2">
                     <a

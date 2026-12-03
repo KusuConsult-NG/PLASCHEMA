@@ -11,6 +11,7 @@ import { pronounced } from './pronounce';
 import { callerGenderNote, VoiceGender, type CallerGender } from './voice-gender';
 import { LANGUAGE_QUESTION } from './call-setup';
 import { PLATEAU_LGAS } from '@ace/database';
+import { HAUSA_WELCOME_CLIPS, HELPLINE_FAREWELL } from '../helpline';
 
 /**
  * One phone call answered by the server's own voice pipeline:
@@ -53,8 +54,6 @@ export interface SessionDeps {
   hausaVoice?: CachedSpeech | null;
   /** The owner's recording of the Hausa welcome (8 kHz slin); null or absent synthesises it in the Hausa voice. */
   hausaWelcome?: Buffer | null;
-  /** The Governor's voice for `<governor>` in the opening; null speaks it in the assistant's voice. */
-  governorVoice: CachedSpeech | null;
   llm(messages: ChatMessage[], tools: OpenAiTool[], signal: AbortSignal, onUsage?: OnUsage): AsyncIterable<LlmEvent>;
   tools: OpenAiTool[];
   /** Optional: prime the model provider's prompt cache while the opening plays. */
@@ -66,7 +65,7 @@ export interface SessionDeps {
 
 export interface SessionSetup {
   systemPrompt: string;
-  /** The opening as stored, with `<governor>` and `<break>` markup intact. */
+  /** The opening as stored, with `<break>` markup intact. */
   opening: string;
   /** Words that identify this caller (their name): never written to the speech cache. */
   personal: string[];
@@ -216,7 +215,7 @@ export function welcomeFor(lang: CallLanguage, defaultWelcome?: string): string 
   // voice, by pronounced(…, 'ha'); in the history the model copied them.
   // Owner rule (2 Dec 2026): after choosing language, new/unprofiled callers
   // go straight into PHASE 2 profiling (asking for their full name first).
-  if (lang === 'ha') return "Sannu da zuwa Cibiyar Tuntuɓar Jama'a. Ta Gwamnatin Jihar Filato. Don farawa, mene ne cikakken sunanka?";
+  if (lang === 'ha') return HAUSA_WELCOME_CLIPS.join(' ');
   if (lang === 'pcm') return 'Thank you well well. To start, abeg wetin be your full name?';
   return defaultWelcome?.trim() || 'To get started, may I kindly know your full name?';
 }
@@ -259,17 +258,13 @@ export function welcomeBackFor(english: string | undefined, lang: CallLanguage):
 /**
  * The exact clip parts for `welcomeFor(lang)`, as written (pronounced(…, lang)
  * gives the voice its spellings). In Hausa (Option 2, owner-approved
- * 29 Nov 2026), clip 1 keeps "Sannu da zuwa Cibiyar Tuntuɓar Jama'a. Ta Gwamnatin Jihar Filato."
- * together so Amina says Jihar Filato cleanly with no pause before Filato, then a
- * natural sentence pause before clip 2 ("Ta yaya zan iya taimaka maka yau?").
- * Used only when the owner's recording (hausa-welcome.ts) is missing.
+ * 29 Nov 2026), the line's name is clip 1 and the name question clip 2, with a
+ * natural sentence pause between them (HAUSA_WELCOME_CLIPS in helpline.ts).
+ * Used only when no recording of the welcome is installed (hausa-welcome.ts).
  */
 export function welcomeClipsFor(lang: CallLanguage, defaultWelcome?: string): string[] {
   if (lang === 'ha') {
-    return [
-      "Sannu da zuwa Cibiyar Tuntuɓar Jama'a. Ta Gwamnatin Jihar Filato.",
-      'Don farawa, mene ne cikakken sunanka?',
-    ];
+    return [...HAUSA_WELCOME_CLIPS];
   }
   return clipSentences(welcomeFor(lang, defaultWelcome));
 }
@@ -280,13 +275,7 @@ export function welcomeClipsFor(lang: CallLanguage, defaultWelcome?: string): st
  * (observed in Hausa on 29 Nov 2026).
  */
 export function farewellFor(lang: CallLanguage): string {
-  if (lang === 'ha') {
-    return "Mun gode da kiranka zuwa Cibiyar Tuntuɓar Jama'a ta Gwamnatin Jihar Filato. Muna yi maka fatan alheri, sai an jima.";
-  }
-  if (lang === 'pcm') {
-    return 'Thank you well well as you call Plateau State Government Citizen Contact Centre. We wish you a fine day. Bye-bye.';
-  }
-  return 'Thank you for calling the Plateau State Government Citizen Contact Centre. We wish you a pleasant day. Goodbye.';
+  return HELPLINE_FAREWELL[lang];
 }
 
 /** Split a short multi-sentence clip (welcome / farewell) so each sentence renders cleanly with a natural pause between sentences. */
@@ -865,7 +854,7 @@ export class VoiceSession {
     // level, so a cough or a generator does not cut the assistant off.
     // Never while the opening is still before its question: the greeting and
     // the recording notice are played whole, and a caller saying "good evening"
-    // back to the Governor is not talking over anyone.
+    // back to the greeting is not talking over anyone.
     if (this.inGreeting()) return;
     const loudFor = this.lastLoudAt ? this.now() - this.lastLoudAt : null;
     if ((this.playQueue.length > 0 || this.responding) && isBargeIn(text, loudFor)) {
@@ -969,7 +958,7 @@ export class VoiceSession {
     this.nudges = 0;
     if (this.inGreeting()) {
       // Before the opening has asked its question. Answered now, "Good." (from
-      // "good evening" to the Governor) was taken as the answer to "Are you
+      // "good evening" said back to the greeting) was taken as the answer to "Are you
       // still calling from Rockhaven?", and the reply "Thank you for
       // confirming" played the moment that question ended.
       this.turnAudio = [];
@@ -1419,7 +1408,7 @@ export class VoiceSession {
       searchText += ` ${earlier}`;
     }
     try {
-      // A question the State's records may answer: the line searches with the caller's own words and gives the
+      // A question PLASCHEMA's records may answer: the line searches with the caller's own words and gives the
       // model the result with the question, so it answers in ONE call. 30 Nov 2026: such turns took two model
       // calls in a row (about 2.5 s each: decide to search, then answer), 6-10 s in all, and callers repeated
       // themselves. Only a result that found something is given; otherwise the model searches as before.
@@ -1928,26 +1917,22 @@ export class VoiceSession {
   private async speakOpening(opening: string): Promise<string> {
     // Split long assistant opening text into individual sentences so static
     // lines (like the NDPA disclosure) cache independently on disk and short
-    // chunks synthesise fast in parallel while the Governor's intro is playing.
+    // chunks synthesise fast in parallel.
     const expanded = openingSentences(opening);
 
     // Kick off synthesis for all spoken segments in parallel, then enqueue in order.
     const openingStarted = this.now();
     const tasks = expanded.map((seg) => {
       if (seg.kind === 'break') return { seg, promise: null as Promise<Buffer> | null };
-      const voice = seg.kind === 'governor' && this.deps.governorVoice ? this.deps.governorVoice : this.deps.assistantVoice;
+      const voice = this.deps.assistantVoice;
       const promise = (async () => {
         try {
-          const r = await voice.speak(seg.text, { personal: this.setup.personal, alwaysCache: seg.kind === 'governor' });
+          const r = await voice.speak(seg.text, { personal: this.setup.personal });
           // How long each part of the opening took, and whether it came from
           // disk: the first thing to read when a caller reports silence.
           this.deps.log('voice_local_opening_part', { part: seg.kind, cached: r.cached, ms: this.now() - openingStarted, chars: seg.text.length });
           return r.audio;
         } catch (err) {
-          if (voice === this.deps.governorVoice) {
-            this.deps.log('voice_local_governor_unavailable', { error: (err as Error).message });
-            return (await this.deps.assistantVoice.speak(seg.text, { personal: this.setup.personal })).audio;
-          }
           // Once more before handing the caller to the backup agent: a slow
           // first render (a new speed, a cold cache) is not a dead provider.
           this.deps.log('voice_local_opening_retry', { error: (err as Error).message, chars: seg.text.length });
@@ -2350,7 +2335,7 @@ export const UNBACKED_FACT_NOTE =
 
 /** Put before a search the line made itself for the caller's question (never heard by the caller). */
 export const PREFETCHED_SEARCH_NOTE =
-  '[Note from the system, not the caller: the line has already searched the State\'s records (search-knowledge) for the caller\'s words; the result is below. ' +
+  '[Note from the system, not the caller: the line has already searched PLASCHEMA\'s records (search-knowledge) for the caller\'s words; the result is below. ' +
   'If it answers what the caller asked, answer from it now, following its howToSpeakIt, and do not call search-knowledge again for this question. ' +
   'If the caller asked for something else, or for more than it holds, search with your own English query.]';
 
@@ -2386,11 +2371,10 @@ export function plain(text: string): string {
     .trim();
 }
 
-export type OpeningSegment = { kind: 'governor' | 'assistant'; text: string } | { kind: 'break'; ms: number };
+export type OpeningSegment = { kind: 'assistant'; text: string } | { kind: 'break'; ms: number };
 
 /**
- * The opening as the call speaks it: the Governor's part, pauses, and the
- * assistant's part one SENTENCE at a time (each cached and synthesised on its
+ * The opening as the call speaks it: pauses, and the assistant's words one SENTENCE at a time (each cached and synthesised on its
  * own). The prerender script uses this same function, so what it puts on disk
  * is exactly what a call asks for.
  */
@@ -2406,10 +2390,10 @@ export function openingSentences(opening: string): OpeningSegment[] {
   return out;
 }
 
-/** "<governor>…</governor> <break time="1.0s" /> I'm …" → governor, pause, assistant. */
+/** "Good morning. <break time="1.0s" /> I'm …" → assistant, pause, assistant. Other markup is not spoken. */
 export function openingSegments(opening: string): OpeningSegment[] {
   const out: OpeningSegment[] = [];
-  const re = /<governor>([\s\S]*?)<\/governor>|<break\s+time="([\d.]+)s"\s*\/>/g;
+  const re = /<break\s+time="([\d.]+)s"\s*\/>/g;
   let last = 0;
   let m: RegExpExecArray | null;
   const pushText = (raw: string) => {
@@ -2418,12 +2402,7 @@ export function openingSegments(opening: string): OpeningSegment[] {
   };
   while ((m = re.exec(opening))) {
     pushText(opening.slice(last, m.index));
-    if (m[1] !== undefined) {
-      const t = plain(m[1]);
-      if (t) out.push({ kind: 'governor', text: t });
-    } else {
-      out.push({ kind: 'break', ms: Math.min(5_000, Math.round(Number(m[2]) * 1000)) });
-    }
+    out.push({ kind: 'break', ms: Math.min(5_000, Math.round(Number(m[1]) * 1000)) });
     last = re.lastIndex;
   }
   pushText(opening.slice(last));
@@ -2825,7 +2804,7 @@ export function nameReadBack(name: string, agentSaid: string): boolean {
 }
 
 /**
- * A search-knowledge query that is not a question for the State's records: a
+ * A search-knowledge query that is not a question for PLASCHEMA's records: a
  * greeting or check on the line ("Hello, can you hear me?"), or a question
  * about the assistant ("Am I talking to a real person or a robot?"). The
  * conversation check of 1 Dec 2026 showed gpt-4.1 searching for both.

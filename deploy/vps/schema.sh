@@ -1,8 +1,8 @@
 #!/usr/bin/env bash
 # Bring the database schema up to the code: prisma db push, then the SQL-only
 # migrations (the booking EXCLUDE constraint, which Prisma cannot express),
-# then any enum values the code uses. Run by install.sh, update.sh and
-# migrate-from-supabase.sh; safe to run any number of times.
+# then any enum values the code uses. Run by install.sh and update.sh; safe to
+# run any number of times.
 set -euo pipefail
 cd "$(dirname "$0")"
 . ./lib.sh

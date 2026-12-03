@@ -4,6 +4,7 @@ import { api } from '@/lib/api';
 import { Sparkles, Eye, EyeOff, ShieldCheck, Landmark } from 'lucide-react';
 import { useRouter } from 'next/navigation';
 import Link from 'next/link';
+import { AGENCY_FULL_NAME, HELPLINE_NAME } from '@/lib/brand';
 
 export default function LoginPage() {
   const [email, setEmail] = useState('');
@@ -108,34 +109,34 @@ export default function LoginPage() {
           </div>
           <div>
             <h1 className="font-bold text-2xl text-white">
-              Customer Care Platform
+              {HELPLINE_NAME}
             </h1>
             <p className="text-xs font-semibold text-brand-400">
-              Plateau State Government
+              {AGENCY_FULL_NAME}
             </p>
           </div>
         </div>
         
         <div className="relative z-10">
           <h2 className="text-4xl font-bold text-white mb-6 leading-tight">
-            State Customer Care <br/><span className="text-brand-400">&amp; Citizen Services Portal</span>
+            Enrollee Support <br/><span className="text-brand-400">&amp; Helpline Dashboard</span>
           </h2>
           <p className="text-slate-300 text-base max-w-md">
-            One place for citizens to reach any ministry, department or agency of the State — on WhatsApp, by phone, in the language they speak.
+            One place for enrollees and prospective enrollees to reach PLASCHEMA — on WhatsApp, by phone, in the language they speak.
           </p>
 
           <div className="mt-8 p-4 rounded-2xl bg-brand-500/10 border border-brand-500/20 max-w-md">
             <div className="flex items-center gap-2 text-brand-400 text-sm font-semibold mb-1">
-              <ShieldCheck className="w-4 h-4" /> Official Government Service
+              <ShieldCheck className="w-4 h-4" /> Staff access only
             </div>
             <p className="text-xs text-slate-300">
-              Authorized desk officer and admin access for helpline operations, citizen records, case handling, and inquiries.
+              For authorised PLASCHEMA staff: helpline operations, enrollee enquiries, complaints and callbacks.
             </p>
           </div>
         </div>
         
         <div className="relative z-10 text-sm text-slate-400">
-          © 2026 Plateau State Government. All rights reserved.
+          © 2026 {AGENCY_FULL_NAME}. All rights reserved.
         </div>
       </div>
       
@@ -279,7 +280,7 @@ export default function LoginPage() {
           )}
 
           <div className="text-center text-sm text-slate-600 dark:text-slate-400">
-            Citizen Care Portal &bull; Plateau State Government
+            {HELPLINE_NAME} &bull; {AGENCY_FULL_NAME}
           </div>
         </div>
       </div>

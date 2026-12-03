@@ -55,7 +55,6 @@ describe('a registration is never claimed, and a reference never given, before t
           return { send: () => undefined, close: () => undefined };
         },
         assistantVoice: voice,
-        governorVoice: null,
         llm: async function* (m: ChatMessage[]): AsyncGenerator<LlmEvent> {
           const last = String(m[m.length - 1].content ?? '');
           if (m[m.length - 1].role === 'tool') return void (yield { type: 'text', delta: 'Your report has been registered. Your reference number is 4 8 2 1 3. Is there anything else?' });
@@ -101,7 +100,6 @@ describe('an answer from the records never ends in silence', () => {
         },
         assistantVoice: voice,
         hausaVoice: voice,
-        governorVoice: null,
         llm: async function* (m: ChatMessage[]): AsyncGenerator<LlmEvent> {
           if (m[m.length - 1].role === 'tool') return void (yield { type: 'text', delta: opts.reply });
           yield { type: 'tool_calls', calls: [{ id: 's1', type: 'function', function: { name: 'search-knowledge', arguments: '{"query":"Commissioner for Health"}' } }] } as any;

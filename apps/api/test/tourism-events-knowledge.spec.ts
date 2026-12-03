@@ -13,7 +13,7 @@ import { SEARCH_KNOWLEDGE_PASSAGE_CHARS } from '../src/agent-tools/agent-tools.s
 import { agentPromptFor } from '../src/agent-tools/agent-tool-catalog';
 
 const DOC = readFileSync(
-  join(__dirname, '..', '..', '..', 'data', 'mda-knowledge', 'December-Tourism-Month-2026-Events.md'),
+  join(__dirname, 'fixtures', 'long-events-lineup.md'),
   'utf8'
 );
 

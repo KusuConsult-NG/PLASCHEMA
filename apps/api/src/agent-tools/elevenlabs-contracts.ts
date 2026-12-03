@@ -209,14 +209,8 @@ export interface AgentSpec {
 /** The text-to-speech model: English, because the phone agent speaks only English. */
 export const VOICE_MODEL_ID = 'eleven_flash_v2';
 
-/** Nanpan — every word the agent says outside the Governor's opening. */
-export const NANPAN_VOICE_ID = 'KpLREcAbIIKFKpEkPEIR';
-
-/** His Excellency the Governor — the `<governor>` part of the opening only. */
-export const GOVERNOR_VOICE_ID = 'pAqGcXrGBThHKNv6yJnM';
-
 /**
- * The settings both voices are spoken with. Stability and similarity are the
+ * The settings the voice is spoken with. Stability and similarity are the
  * values they sounded like their originals on. Speed 1.0: running the older
  * English model at 0.9 caused dropped words in TTS audio. ElevenLabs accepts
  * 0.7–1.2. ONE definition: a post-sync PATCH used to re-apply its own,
@@ -356,19 +350,9 @@ export function agentDefinition(spec: AgentSpec) {
         // ElevenLabs' current low-latency English model (replacing deprecated
         // eleven_turbo_v2) and avoids dropped-word artifacts.
         modelId: VOICE_MODEL_ID,
-        // The Governor's opening only: `<governor>…</governor>` in the first
-        // message. Every other word is Nanpan's voice (spec.voiceId). No other
-        // voices are offered, so the model cannot switch to one.
-        supportedVoices: [
-          {
-            label: 'governor',
-            voiceId: GOVERNOR_VOICE_ID,
-            description:
-              'His Excellency the Governor — used ONLY inside <governor>...</governor> in the opening welcome. Never use this voice anywhere else.',
-            language: 'en',
-            ...VOICE_SETTINGS,
-          },
-        ],
+        // One voice (spec.voiceId) for every word. Sent empty, not left out, so a
+        // sync also clears the State's Governor voice from an agent that had it.
+        supportedVoices: [],
         // ulaw_8000 = G.711 μ-law 8kHz — the universal format for telephony / PSTN networks.
         agentOutputAudioFormat: 'ulaw_8000',
         // 0 = full buffer smoothing; eleven_flash_v2 is already low-latency,

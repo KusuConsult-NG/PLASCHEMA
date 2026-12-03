@@ -25,7 +25,6 @@
  * in as organizationId — never read from the request body.
  */
 import { reportRegisteredReply, urgentReportReply, spokenReference } from './spoken-replies';
-import { rotatePlateauAssistantName } from './plateau-name-rotation';
 import { speakableHonours } from './spoken-names';
 import { BadRequestException, HttpException, HttpStatus, Injectable, Logger, OnModuleDestroy, OnModuleInit } from '@nestjs/common';
 import { plainSpokenText } from './spoken-text';
@@ -48,8 +47,6 @@ import {
 } from './caller-profile';
 import {
   dynamicVariablesFor,
-  isPlateauStateOrg,
-  pickPlateauMalePersona,
   renderWelcome,
   welcomeBackMessageFor,
   type AgentOrganization,
@@ -63,6 +60,7 @@ import { CrmService } from '../crm/crm.service';
 import { KnowledgeService } from '../knowledge/knowledge.service';
 import { ElevenLabsTakeoverService } from './elevenlabs-takeover.service';
 import { OnboardingService } from '../onboarding/onboarding.service';
+import { HELPLINE_FAREWELL } from '../helpline';
 
 /**
  * The body ElevenLabs expects back from the conversation-start webhook — the
@@ -277,14 +275,6 @@ export class AgentToolsService implements OnModuleInit, OnModuleDestroy {
   }
 
   /**
-   * Stage the NEXT caller's assistant name on the live agent. See
-   * plateau-name-rotation.ts; this is the turn-1 trigger.
-   */
-  private async rotateNextPlateauAgentPersona(organizationId: string): Promise<void> {
-    await rotatePlateauAssistantName(organizationId, this.elevenlabs, this.log, 'lookup');
-  }
-
-  /**
    * The single place a tool failure becomes words. Keeping it here means no
    * endpoint can invent a cheerier story about what just went wrong.
    */
@@ -358,7 +348,6 @@ export class AgentToolsService implements OnModuleInit, OnModuleDestroy {
    */
   async lookupCustomer(organizationId: string, phoneNumber: string): Promise<ToolResult> {
     try {
-      void this.rotateNextPlateauAgentPersona(organizationId);
       // A hidden number, or our own line on a forwarded call, identifies
       // nobody — and looking it up would find whoever was saved against it
       // last, and greet the next caller by their name.
@@ -592,12 +581,10 @@ export class AgentToolsService implements OnModuleInit, OnModuleDestroy {
       // Even with no records, the agency's greeting can still say "Good
       // morning": the cached organization is all it needs.
       const cached = this.orgVariables.get(organizationId)?.org;
-      const dynamicPersona = isPlateauStateOrg(cached) ? pickPlateauMalePersona() : undefined;
       return this.conversationStartReply(
         organizationId,
         { ...CALLER_VARIABLE_DEFAULTS },
-        cached ? this.timedWelcome(cached, dynamicPersona) : undefined,
-        dynamicPersona
+        cached ? this.timedWelcome(cached) : undefined
       );
     }
     this.log.log(
@@ -624,27 +611,19 @@ export class AgentToolsService implements OnModuleInit, OnModuleDestroy {
   private readonly orgVariables = new Map<string, { org: AgentOrganization; variables: Record<string, string> }>();
 
   /**
-   * The agency's own greeting with "Good morning" etc. and any dynamic per-call
-   * persona name filled in — only when its text asks for it (`{greeting}`,
-   * `{name}`, or a Plateau State dynamic persona override). Otherwise the stored
-   * first message is already exactly what would be said.
+   * The agency's own greeting with "Good morning" etc. filled in — only when
+   * its text asks for it (`{greeting}`). Otherwise the stored first message is
+   * already exactly what would be said.
    */
-  private timedWelcome(org: AgentOrganization, persona?: TeamPersona): string | undefined {
-    if (!org.welcomeMessage) return undefined;
-    if (
-      org.welcomeMessage.includes('{greeting}') ||
-      (persona && (org.welcomeMessage.includes('{name}') || /\bNanpan\b/.test(org.welcomeMessage)))
-    ) {
-      return renderWelcome(org, new Date(), persona);
-    }
-    return undefined;
+  private timedWelcome(org: AgentOrganization): string | undefined {
+    if (!org.welcomeMessage?.includes('{greeting}')) return undefined;
+    return renderWelcome(org, new Date());
   }
 
   private conversationStartReply(
     organizationId: string,
     caller: CallerVariables,
-    firstMessage?: string,
-    dynamicPersona?: TeamPersona
+    firstMessage?: string
   ): ConversationStartReply {
     const known = this.orgVariables.get(organizationId);
     return {
@@ -656,7 +635,6 @@ export class AgentToolsService implements OnModuleInit, OnModuleDestroy {
         organization_name: '',
         representative_name: '',
         ...(known?.variables ?? {}),
-        ...(dynamicPersona ? { representative_name: dynamicPersona.name } : {}),
         ...caller,
       },
       ...(firstMessage ? { conversation_config_override: { agent: { first_message: firstMessage } } } : {}),
@@ -677,7 +655,6 @@ export class AgentToolsService implements OnModuleInit, OnModuleDestroy {
       this.agencyNumbers(organizationId),
     ]);
     if (org) this.orgVariables.set(organizationId, { org, variables: dynamicVariablesFor(org) });
-    const dynamicPersona = isPlateauStateOrg(org) ? pickPlateauMalePersona() : undefined;
 
     const callerId = (body.caller_id ?? '').trim();
     const calledNumber = (body.called_number ?? '').trim();
@@ -702,8 +679,7 @@ export class AgentToolsService implements OnModuleInit, OnModuleDestroy {
         reply: this.conversationStartReply(
           organizationId,
           variables,
-          outbound || !org ? undefined : this.timedWelcome(org, dynamicPersona),
-          dynamicPersona
+          outbound || !org ? undefined : this.timedWelcome(org)
         ),
         status: 'withheld',
         outbound,
@@ -721,11 +697,11 @@ export class AgentToolsService implements OnModuleInit, OnModuleDestroy {
     const firstMessage = outbound || !org
       ? undefined
       : profile.name
-        ? welcomeBackMessageFor(org, profile, new Date(), dynamicPersona)
-        : this.timedWelcome(org, dynamicPersona);
+        ? welcomeBackMessageFor(org, profile, new Date())
+        : this.timedWelcome(org);
 
     return {
-      reply: this.conversationStartReply(organizationId, callerVariablesFor(profile), firstMessage, dynamicPersona),
+      reply: this.conversationStartReply(organizationId, callerVariablesFor(profile), firstMessage),
       status: profile.status,
       outbound,
     };
@@ -931,8 +907,8 @@ export class AgentToolsService implements OnModuleInit, OnModuleDestroy {
       // desk officer who speaks it can call back, never to change this call.
       // Phase 3 of the Contact Centre script, word for word in substance.
       const speak = savedName
-        ? `Thank you for providing those details, ${savedName}. Now, how may the Plateau State Government assist you today? Please state the reason for your call.`
-        : 'Thank you for providing those details. Now, how may the Plateau State Government assist you today? Please state the reason for your call.';
+        ? `Thank you for providing those details, ${savedName}. Now, how may PLASCHEMA assist you today? Please tell me the reason for your call.`
+        : 'Thank you for providing those details. Now, how may PLASCHEMA assist you today? Please tell me the reason for your call.';
 
       // Phase 2 is not finished while part of the location is missing — the
       // caller is asked for the rest before the reason for the call, so the
@@ -1739,8 +1715,7 @@ export class AgentToolsService implements OnModuleInit, OnModuleDestroy {
           instruction:
             'Say this exactly, reading the reference number slowly and clearly — it is PHASE 8 and PHASE 10 of the ' +
             'script — and wait for their answer. If they raise another matter, help them with it. When they are done, ' +
-            'say "Thank you for calling the Plateau State Government Citizen Contact Centre. We wish you a pleasant day. ' +
-            'Goodbye." and invoke end_call.',
+            `say "${HELPLINE_FAREWELL.en}" and invoke end_call.`,
         },
       };
     } catch (e) {

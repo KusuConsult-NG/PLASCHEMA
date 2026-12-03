@@ -1,3 +1,4 @@
+import { HELPLINE_NUMBER } from '../helpline';
 import { Injectable, OnModuleDestroy, OnModuleInit } from '@nestjs/common';
 import { Prisma, prisma, withWhatsAppCredentials } from '@ace/database';
 import { WhatsAppCloudClient } from '@ace/whatsapp-sdk';
@@ -220,9 +221,9 @@ export function closingMessage(agencyName: string): string {
   return (
     `Thank you for contacting ${agencyName}. I'll close here for now — just send another ` +
     `message any time and we'll pick up where we left off.\n\n` +
-    `For general news and activities of the Plateau State Government:\n` +
-    `• Website: plateaustate.gov.ng\n` +
-    `• Facebook: facebook.com/PLSGov\n` +
-    `• Instagram: @plsgovt`
+    `For more about your health cover, PLASCHEMA is here too:\n` +
+    `• Website: plaschema.pl.gov.ng\n` +
+    `• Helpline: ${HELPLINE_NUMBER}\n` +
+    `• Email: info@plaschema.pl.gov.ng`
   );
 }

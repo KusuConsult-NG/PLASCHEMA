@@ -8,16 +8,16 @@ import { prerender } from '../src/voice-local/prerender';
 
 /**
  * Spitch's voices sometimes READ PUNCTUATION ALOUD. Measured on the server on
- * 26 Nov 2026: jude said "...our citizen support system full stop" in the
+ * 26 Nov 2026: jude said "...our enrollee support system full stop" in the
  * recording notice saved on disk, so every call replayed it, and fresh renders
  * of the same sentence said "comma" — with or without the final full stop, so
  * deleting punctuation does not cure it. A clip is therefore HEARD before it is
  * kept: one that says a punctuation mark its text does not contain is never stored.
  */
 const NOTICE =
-  'To help us resolve your issue and follow up with you, this call is being recorded and your personal details will be logged into our citizen support system.';
+  'To help us resolve your issue and follow up with you, this call is being recorded and your personal details will be logged into our enrollee support system.';
 const NOTICE_HEARD_OK =
-  'to help us resolve your issue and follow-up with you this call is being recorded and your personal details will be logged into our citizen support system';
+  'to help us resolve your issue and follow-up with you this call is being recorded and your personal details will be logged into our enrollee support system';
 
 describe('spoken punctuation', () => {
   it('finds the marks heard on the real call and in the probe', () => {
@@ -25,7 +25,7 @@ describe('spoken punctuation', () => {
     expect(
       spokenPunctuation(
         NOTICE,
-        'to help us resolve your issue and follow-up with you comma this call is being recorded comma and your personal details will be logged into our citizen support system full',
+        'to help us resolve your issue and follow-up with you comma this call is being recorded comma and your personal details will be logged into our enrollee support system full',
       ),
     ).toEqual(['comma', 'comma', 'full']);
     expect(spokenPunctuation(NOTICE, NOTICE_HEARD_OK)).toEqual([]);

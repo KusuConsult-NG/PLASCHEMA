@@ -146,11 +146,11 @@ test.describe('Agent provisioning — the voice cutover', () => {
     await expect.poll(() => sent.import?.confirmVoiceCutover).toBe(true);
   });
 
-  test('says plainly that this changes who answers the citizen', async ({ page }) => {
+  test('says plainly that this changes who answers the enrollee', async ({ page }) => {
     await openPage(page);
     await page.getByRole('button', { name: 'Import the Twilio number' }).click();
 
-    await expect(page.getByText('This changes who talks to your citizens')).toBeVisible();
+    await expect(page.getByText('This changes who talks to your enrollees')).toBeVisible();
     // The reversal is part of the decision: a cutover nobody can undo is a
     // cutover nobody will risk.
     await expect(page.getByText(/releasing the number brings it back/i)).toBeVisible();
@@ -236,7 +236,7 @@ test.describe('Agent provisioning — the WhatsApp line', () => {
     const sent = await openPage(page, { whatsapp: [{ ...OUR_LINE, messagingEnabled: false }] });
 
     await expect(page.getByText('PAUSED')).toBeVisible();
-    await expect(page.getByText(/Messages from citizens still arrive and nothing answers them/)).toBeVisible();
+    await expect(page.getByText(/Messages from enrollees still arrive and nothing answers them/)).toBeVisible();
 
     // Resuming restores service, so it needs no ceremony — only pausing does.
     await page.getByRole('button', { name: 'Let the agent answer again' }).click();

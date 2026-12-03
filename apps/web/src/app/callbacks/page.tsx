@@ -1,11 +1,11 @@
 'use client';
 
 /**
- * The queue of citizens we owe a call.
+ * The queue of enrollees we owe a call.
  *
  * ── Why this screen exists ──────────────────────────────────────────────────
  *
- * The AI can now promise a citizen a call back, with a time. A promise nobody
+ * The AI can now promise an enrollee a call back, with a time. A promise nobody
  * can see is not a promise — it is a row. This is where an officer sees who
  * was promised what, which promises are late, and what the carrier said when
  * one could not be placed.
@@ -13,7 +13,7 @@
  * ── Every button here makes a request and reports the response ──────────────
  *
  * The scheduling screen once had four buttons that showed "Booking for Jane
- * Citizen cancelled." and made no request at all. So each action here awaits
+ * Enrollee cancelled." and made no request at all. So each action here awaits
  * the API, reports what came BACK (including the carrier's own refusal), and
  * reloads. "Call now" in particular reports the dispatcher's recorded outcome,
  * never the intention to dial.
@@ -176,7 +176,7 @@ export default function CallbacksPage() {
   };
 
   const reschedule = (r: Callback) => {
-    const when = window.prompt('New time agreed with the citizen (e.g. 2026-11-12 16:00)');
+    const when = window.prompt('New time agreed with the enrollee (e.g. 2026-11-12 16:00)');
     if (!when) return;
     const parsed = new Date(when.replace(' ', 'T'));
     if (Number.isNaN(parsed.getTime())) { toast.error('That is not a date and time.'); return; }
@@ -186,15 +186,15 @@ export default function CallbacksPage() {
 
   const act = async (id: string, url: string, method: 'POST' | 'PATCH', label: string, path: string) => {
     // A callback is for NEWS: the assistant opens the call with this update, so
-    // the citizen hears at once why we are ringing. No update, no call.
+    // the enrollee hears at once why we are ringing. No update, no call.
     let payload: { update: string } | undefined;
     if (path === 'call-now') {
       const update = window.prompt(
-        'What has changed? The assistant tells the citizen this first — e.g. "Your complaint has been resolved" or "The Water Board will repair the pipe on Friday".'
+        'What has changed? The assistant tells the enrollee this first — e.g. "Your complaint has been resolved" or "The Water Board will repair the pipe on Friday".'
       );
       if (update === null) return;
       if (update.trim().length < 10) {
-        toast.error('Say what has changed before calling. Only ring a citizen back with an update.');
+        toast.error('Say what has changed before calling. Only ring an enrollee back with an update.');
         return;
       }
       payload = { update: update.trim() };
@@ -212,7 +212,7 @@ export default function CallbacksPage() {
       // Reports what the server recorded, not what was asked for.
       if (path === 'call-now') {
         // DIALLING is the honest success state. The dispatcher no longer writes
-        // COMPLETED when the carrier accepts a dial — the citizen may not pick
+        // COMPLETED when the carrier accepts a dial — the enrollee may not pick
         // up — so this must not report a kept promise either. COMPLETED can
         // still arrive here if the carrier's status callback beat the response.
         if (body.status === 'COMPLETED') toast.success(`Answered — ${body.reference}`);
@@ -242,7 +242,7 @@ export default function CallbacksPage() {
             <PhoneCall className="w-6 h-6 text-brand-700 dark:text-brand-300" /> Callback Queue
           </h2>
           <p className="text-slate-600 dark:text-slate-400 text-sm mt-1">
-            Citizens the assistant promised a call back, and whether that promise was kept.
+            Enrollees the assistant promised a call back, and whether that promise was kept.
           </p>
         </div>
         <button
@@ -257,7 +257,7 @@ export default function CallbacksPage() {
         <Stat label="Open promises" value={open.length} icon={<Clock className="w-4 h-4" />} />
         <Stat label="Overdue" value={late.length} icon={<AlertTriangle className="w-4 h-4" />} tone={late.length ? 'warn' : undefined} />
         {/* "Reached", not "Completed": COMPLETED now means the carrier reported
-            the citizen actually answered. A dialled-but-unanswered promise is
+            the enrollee actually answered. A dialled-but-unanswered promise is
             still open, and counting it here was the console's version of
             recording a call that never happened. */}
         <Stat label="Reached" value={rows.filter((r) => r.status === 'COMPLETED').length} icon={<CheckCircle2 className="w-4 h-4" />} />
@@ -276,7 +276,7 @@ export default function CallbacksPage() {
         <EmptyState
           icon={PhoneCall}
           title="No callbacks promised yet"
-          description="When a citizen asks to be called back — on WhatsApp or on a call — the promise and its deadline appear here."
+          description="When an enrollee asks to be called back — on WhatsApp or on a call — the promise and its deadline appear here."
         />
       ) : (
         <div className="rounded-2xl border border-slate-200 dark:border-slate-800 overflow-hidden bg-white dark:bg-slate-900">
@@ -284,7 +284,7 @@ export default function CallbacksPage() {
             <thead className="bg-slate-50 dark:bg-slate-800/60">
               <tr className="text-[10px] font-bold uppercase tracking-widest text-slate-500 dark:text-slate-400">
                 <th className="px-5 py-3">Reference</th>
-                <th className="px-5 py-3">Citizen</th>
+                <th className="px-5 py-3">Enrollee</th>
                 <th className="px-5 py-3">About</th>
                 <th className="px-5 py-3">Promised</th>
                 <th className="px-5 py-3">Status</th>

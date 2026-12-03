@@ -20,12 +20,12 @@ import { createTenant, dropTenant, type TestTenant } from './support/tenant';
 import { LocalVoiceService, QUEUE_CALLBACK_REASON } from '../src/voice-local/local-voice.service';
 import { FRAME_BYTES, FrameReader, KIND, encodeFrame, uuidFromPayload, uuidToPayload } from '../src/voice-local/audiosocket';
 import { SentenceSplitter, type ChatMessage, type LlmEvent } from '../src/voice-local/llm';
-import { CachedSpeech, StaticGovernorAudio, isCacheable, type SpeechEngine } from '../src/voice-local/tts';
+import { CachedSpeech, isCacheable, type SpeechEngine } from '../src/voice-local/tts';
 import { TtsCache } from '../src/voice-local/tts-cache';
 import { localToolDefinitions, runLocalTool } from '../src/voice-local/voice-tools';
 import { ALL_FILLERS, isGreetingReply, openingSegments, PREFETCHED_SEARCH_NOTE, speakable, spokenParts } from '../src/voice-local/voice-session';
-import { assistantStaticLines, governorLines, prerender, SCRIPT_QUOTES, scriptLines } from '../src/voice-local/prerender';
-import { PLATEAU_FEMALE_NAMES, PLATEAU_MALE_NAMES, SYSTEM_PROMPT } from '../src/agent-tools/agent-tool-catalog';
+import { assistantStaticLines, prerender, SCRIPT_QUOTES, scriptLines } from '../src/voice-local/prerender';
+import { SYSTEM_PROMPT } from '../src/agent-tools/agent-tool-catalog';
 import type { SttEvents } from '../src/voice-local/stt';
 import { testCall } from '../src/voice-local/post-deploy-call';
 import { THANKS_LINES } from '../src/voice-local/fillers';
@@ -137,7 +137,7 @@ const until = async (cond: () => boolean, ms = 8_000) => {
   }
 };
 
-async function register(from: string, to = '+2348000000456', secret = SECRET) {
+async function register(from: string, to = '+2340000000001', secret = SECRET) {
   const res = await request(app.getHttpServer())
     .post('/api/voice-local/register')
     .type('form')
@@ -145,8 +145,13 @@ async function register(from: string, to = '+2348000000456', secret = SECRET) {
   return res;
 }
 
+// The opening names one assistant on every call, so after the first call it plays
+// from the clip cache. A test of the voice failing mid-opening starts from an empty one.
+function emptyClipCache(): void {
+  (voice as any).cache = new TtsCache(fs.mkdtempSync(path.join(os.tmpdir(), 'ace-voice-cache-')));
+}
+
 let assistant: FakeEngine;
-let governor: FakeEngine;
 
 beforeAll(async () => {
   storage = fs.mkdtempSync(path.join(os.tmpdir(), 'ace-voice-'));
@@ -166,7 +171,7 @@ beforeAll(async () => {
     where: { id: tenant.orgId },
     data: {
       welcomeMessage:
-        '<governor>{greeting}, and welcome to the Test Citizen Contact Centre. Our virtual assistant, {name}, will help you now.</governor> <break time="1.0s" /> I\'m {name}, the virtual assistant. How may I help you today?',
+        '{greeting}, and welcome to the Test Helpline. <break time="1.0s" /> I\'m {name}, the virtual assistant. How may I help you today?',
     },
   });
   process.env.LOCAL_VOICE_ORGANIZATION_SLUG = (await prisma.organization.findUnique({ where: { id: tenant.orgId } }))!.slug;
@@ -183,7 +188,6 @@ beforeAll(async () => {
   voice.llm = (messages) => asStream(scriptedModel(messages));
   voice.warmLlm = async (messages) => void warmed.push(messages.map((m) => ({ ...m })) as ChatMessage[]);
   voice.assistantEngine = () => assistant;
-  voice.governorEngine = () => governor;
   port = await voice.listen(0);
 });
 
@@ -191,7 +195,6 @@ beforeEach(() => {
   stt = { events: null, received: 0, fail: false };
   modelCalls = [];
   assistant = new FakeEngine('azure');
-  governor = new FakeEngine('elevenlabs');
 });
 
 afterAll(async () => {
@@ -221,13 +224,15 @@ describe('voice-local: a whole call over AudioSocket', () => {
 
     const pbx = asterisk(uuid);
     try {
-      // The opening: Governor's part in HIS voice, the rest in the assistant's.
-      await until(() => assistant.said.length > 0 && stt.events !== null);
-      expect(governor.said[0]).toMatch(/^Good (morning|afternoon|evening), and welcome to the Test Citizen Contact Centre/);
-      expect(governor.said[0]).not.toContain('{name}');
-      // Split per sentence so each caches and synthesises on its own.
-      await until(() => assistant.said.length >= 2);
-      expect(assistant.said.slice(0, 2)).toEqual([expect.stringMatching(/^I'm \w+, the virtual assistant\.$/), 'How may I help you today?']);
+      // The opening, all in the assistant's voice, split per sentence so each
+      // caches and synthesises on its own.
+      await until(() => assistant.said.length >= 3 && stt.events !== null);
+      expect(assistant.said.slice(0, 3)).toEqual([
+        expect.stringMatching(/, and welcome to the Test Helpline\.$/),
+        expect.stringMatching(/^I'm \w+, the virtual assistant\.$/),
+        'How may I help you today?',
+      ]);
+      expect(assistant.said.join(' ')).not.toMatch(/[{}]/);
       await until(() => pbx.played.length > 20);
       expect(stt.received).toBeGreaterThan(0); // caller audio is reaching recognition
 
@@ -385,6 +390,7 @@ describe('voice-local: a whole call over AudioSocket', () => {
   }, 15_000);
 
   it('falls back when the assistant voice fails during the opening', async () => {
+    emptyClipCache();
     assistant = new FakeEngine('azure', true);
     const reg = await register('+2348031110003');
     const uuid = reg.text.split(' ')[1];
@@ -397,28 +403,12 @@ describe('voice-local: a whole call over AudioSocket', () => {
     expect((await request(app.getHttpServer()).get(`/api/voice-local/outcome/${uuid}`).query({ secret: SECRET })).text).toBe('fallback');
   }, 15_000);
 
-  it('speaks the Governor part in the assistant voice when his recording cannot be made', async () => {
-    governor = new FakeEngine('elevenlabs', true);
-    const reg = await register('+2348031110004');
-    const pbx = asterisk(reg.text.split(' ')[1]);
-    try {
-      // The opening's sentences are synthesised in parallel (and PLAYED in
-      // order), so the fallback Governor line is not necessarily said first.
-      await until(() => assistant.said.length >= 2);
-      expect(assistant.said.some((t) => /^Good (morning|afternoon|evening), and welcome to the Test Citizen Contact Centre/.test(t))).toBe(true);
-    } finally {
-      pbx.hangUp();
-      pbx.stop();
-    }
-  }, 15_000);
-
   it('passes the caller\'s audio to recognition while a slow opening is still being synthesised', async () => {
     // Before: audio was held back until the whole opening was ready, one
     // second kept and the rest dropped, so Deepgram heard nothing, closed
     // (1011) after ~10 s and the call failed over. A cold speech cache after a
     // voice change made exactly that happen on a real call.
     assistant = new FakeEngine('azure', false, 2_500);
-    governor = new FakeEngine('elevenlabs', false, 2_500);
     const reg = await register('+2348031110006');
     const pbx = asterisk(reg.text.split(' ')[1]);
     try {
@@ -748,43 +738,6 @@ describe('voice-local: a whole call over AudioSocket', () => {
     }
   }, 120_000);
 
-  it('with LOCAL_VOICE_ASSISTANT_GENDER=female every call gets a female assistant: her name, the Governor naming her, the female voice', async () => {
-    const savedEngine = voice.assistantEngine;
-    const savedGender = process.env.LOCAL_VOICE_ASSISTANT_GENDER;
-    const asked: Array<string | undefined> = [];
-    voice.assistantEngine = (gender) => {
-      asked.push(gender);
-      return Object.assign(assistant, { name: 'spitch' }); // a voice with both genders, as Spitch is
-    };
-    try {
-      for (const [setting, roster] of [['female', PLATEAU_FEMALE_NAMES], ['male', PLATEAU_MALE_NAMES]] as const) {
-        process.env.LOCAL_VOICE_ASSISTANT_GENDER = setting;
-        for (let i = 0; i < 4; i++) {
-          asked.length = 0;
-          assistant.said = [];
-          governor.said = [];
-          const reg = await register(`+23480311200${setting === 'female' ? 1 : 2}${i}`);
-          const pbx = asterisk(reg.text.split(' ')[1]);
-          try {
-            await until(() => assistant.said.some((t) => /^I'm \S+, the virtual assistant\.$/.test(t)));
-            const name = assistant.said.find((t) => /^I'm \S+, the virtual assistant\.$/.test(t))!.match(/^I'm (\S+),/)![1];
-            expect(roster as readonly string[]).toContain(name);
-            expect(governor.said[0]).toContain(name); // the Governor introduces the same assistant
-            // The voice asked for: the probe (no gender), then only the chosen gender.
-            expect(asked.filter(Boolean)).toEqual([setting]);
-          } finally {
-            pbx.hangUp();
-            pbx.stop();
-          }
-        }
-      }
-    } finally {
-      voice.assistantEngine = savedEngine;
-      if (savedGender === undefined) delete process.env.LOCAL_VOICE_ASSISTANT_GENDER;
-      else process.env.LOCAL_VOICE_ASSISTANT_GENDER = savedGender;
-    }
-  }, 60_000);
-
   it('logs how long recognition took to decide the caller had finished (endpoint_ms)', async () => {
     const logged: string[] = [];
     const spy = jest.spyOn((voice as any).log, 'log').mockImplementation((m: any) => void logged.push(String(m)));
@@ -936,8 +889,8 @@ describe('voice-local: a whole call over AudioSocket', () => {
   }, 20_000);
 
   it('"Good evening" said during the greeting is never taken as the answer to its question', async () => {
-    // Production (call 55c886e5): the caller said "good evening" to the
-    // Governor, recognition heard "Good.", and the reply "Thank you for
+    // Production (call 55c886e5): the caller said "good evening" back to the
+    // greeting, recognition heard "Good.", and the reply "Thank you for
     // confirming that" played the moment "Are you still calling from
     // Rockhaven?" ended. The caller's real answer, "No", came after.
     assistant = new FakeEngine('azure', false, 400); // a greeting that takes a while
@@ -946,7 +899,7 @@ describe('voice-local: a whole call over AudioSocket', () => {
     const pbx = asterisk(reg.text.split(' ')[1]);
     try {
       await until(() => stt.events !== null);
-      await new Promise((r) => setTimeout(r, 150)); // the Governor's part is playing
+      await new Promise((r) => setTimeout(r, 150)); // the greeting is playing
       pbx.talking(true);
       stt.events!.onInterim('good evening');
       stt.events!.onFinal('Good.', true);
@@ -1009,42 +962,9 @@ describe('voice-local: a whole call over AudioSocket', () => {
   }, 15_000);
 });
 
-describe('voice-local: the Governor is only ever his approved recordings', () => {
-  it('plays the three approved recordings; without them, his words in the assistant voice, never an AI copy of his', async () => {
-    const savedEngine = voice.governorEngine;
-    const savedSpitch = process.env.SPITCH_GOVERNOR_VOICE;
-    const savedKey = process.env.SPITCH_API_KEY;
-    voice.governorEngine = (LocalVoiceService as any).defaultGovernorEngine;
-    try {
-      const live = await (voice as any).governorVoice(tenant.orgId);
-      expect(live?.engine?.name).toBe('governor-approved-wav');
-      // The recordings missing, and a Spitch "Governor voice" configured (as on the server on 29 Nov 2026).
-      process.env.SPITCH_GOVERNOR_VOICE = 'voice_clone_test';
-      process.env.SPITCH_API_KEY = 'sp-test';
-      const missing = jest.spyOn(StaticGovernorAudio, 'fromDisk').mockReturnValue(null);
-      const errors = jest.spyOn((voice as any).log, 'error').mockImplementation(() => undefined);
-      try {
-        expect(await (voice as any).governorVoice(tenant.orgId)).toBeNull();
-        expect(String(errors.mock.calls[0]?.[0])).toMatch(/voice_local_governor_recordings_missing/);
-      } finally {
-        missing.mockRestore();
-        errors.mockRestore();
-      }
-      // The engine itself refuses to synthesise him.
-      expect(() => (LocalVoiceService as any).defaultGovernorEngine('k')).toThrow(/never synthesised/);
-    } finally {
-      voice.governorEngine = savedEngine;
-      if (savedSpitch === undefined) delete process.env.SPITCH_GOVERNOR_VOICE;
-      else process.env.SPITCH_GOVERNOR_VOICE = savedSpitch;
-      if (savedKey === undefined) delete process.env.SPITCH_API_KEY;
-      else process.env.SPITCH_API_KEY = savedKey;
-    }
-  });
-});
-
 describe('voice-local: registration never costs a call', () => {
   it('refuses a wrong secret (the dialplan reads anything but ok as fallback)', async () => {
-    const res = await register('+2348031110009', '+2348000000456', 'wrong');
+    const res = await register('+2348031110009', '+2340000000001', 'wrong');
     expect(res.status).toBe(403);
     expect(res.text.startsWith('ok')).toBe(false);
   });
@@ -1089,14 +1009,14 @@ describe('voice-local: the waiting room (every line busy)', () => {
 
   it('a caller who waited too long gets ONE callback request for the number they called from, marked for the officer', async () => {
     const from = '+2348031119001';
-    const first = await post('queue-callback', { secret: SECRET, from, to: '+2348000000456' }).expect(200);
+    const first = await post('queue-callback', { secret: SECRET, from, to: '+2340000000001' }).expect(200);
     expect(first.text).toMatch(/^ok \S+$/);
     const rows = await prisma.callbackRequest.findMany({ where: { organizationId: tenant.orgId, phoneNumber: from } });
     expect(rows).toHaveLength(1);
     expect(rows[0].reason).toBe(QUEUE_CALLBACK_REASON);
     expect(rows[0].status).toBe('PENDING');
     // Calling again while the first is still open: still one promise.
-    expect((await post('queue-callback', { secret: SECRET, from, to: '+2348000000456' })).text).toMatch(/^ok /);
+    expect((await post('queue-callback', { secret: SECRET, from, to: '+2340000000001' })).text).toMatch(/^ok /);
     expect(await prisma.callbackRequest.count({ where: { organizationId: tenant.orgId, phoneNumber: from } })).toBe(1);
     const cbs = async () => (await queueEvents()).filter((e) => e.status === 'callback');
     for (let i = 0; i < 100 && (await cbs()).length < 2; i++) await new Promise((r) => setTimeout(r, 30));
@@ -1108,7 +1028,7 @@ describe('voice-local: the waiting room (every line busy)', () => {
 
   it('never promises a callback it cannot make: withheld or nonsense number, unknown dialled number, wrong secret', async () => {
     for (const from of ['', 'anonymous', 'Restricted', '123']) {
-      expect((await post('queue-callback', { secret: SECRET, from, to: '+2348000000456' })).text).toBe('none withheld');
+      expect((await post('queue-callback', { secret: SECRET, from, to: '+2340000000001' })).text).toBe('none withheld');
     }
     const slug = process.env.LOCAL_VOICE_ORGANIZATION_SLUG;
     delete process.env.LOCAL_VOICE_ORGANIZATION_SLUG;
@@ -1117,7 +1037,7 @@ describe('voice-local: the waiting room (every line busy)', () => {
     } finally {
       process.env.LOCAL_VOICE_ORGANIZATION_SLUG = slug;
     }
-    const bad = await post('queue-callback', { secret: 'wrong', from: '+2348031119003', to: '+2348000000456' });
+    const bad = await post('queue-callback', { secret: 'wrong', from: '+2348031119003', to: '+2340000000001' });
     expect(bad.status).toBe(403);
     expect(bad.text.startsWith('ok')).toBe(false);
     expect(await prisma.callbackRequest.count({ where: { organizationId: tenant.orgId, phoneNumber: { in: ['+2348031119002', '+2348031119003'] } } })).toBe(0);
@@ -1204,9 +1124,9 @@ describe('voice-local: parts', () => {
     fs.rmSync(dir, { recursive: true, force: true });
   });
 
-  it('splits the opening into the Governor, the pause and the assistant', () => {
+  it('splits the opening at its pauses, all in the assistant voice, and never speaks other markup', () => {
     expect(openingSegments('<governor>Good morning, welcome.</governor> <break time="1.0s" /> I\'m Dalyop. How may I help you today?')).toEqual([
-      { kind: 'governor', text: 'Good morning, welcome.' },
+      { kind: 'assistant', text: 'Good morning, welcome.' },
       { kind: 'break', ms: 1000 },
       { kind: 'assistant', text: "I'm Dalyop. How may I help you today?" },
     ]);
@@ -1287,10 +1207,10 @@ describe('voice-local: parts', () => {
       slug: 'plateau-contact',
       timezone: 'Africa/Lagos',
       welcomeMessage:
-        '<governor>{greeting}, and welcome. Our virtual assistant, {name}, will help you now.</governor> <break time="1.0s" /> I\'m {name}, the virtual assistant. To help us resolve your issue and follow up with you, this call is being recorded and your personal details will be logged into our citizen support system. How may I help you today?',
+        '{greeting}, and welcome. Our virtual assistant, {name}, will help you now. <break time="1.0s" /> I\'m {name}, the virtual assistant. To help us resolve your issue and follow up with you, this call is being recorded and your personal details will be logged into our enrollee support system. How may I help you today?',
     };
     const lines = assistantStaticLines(org);
-    expect(lines).toContain('To help us resolve your issue and follow up with you, this call is being recorded and your personal details will be logged into our citizen support system.');
+    expect(lines).toContain('To help us resolve your issue and follow up with you, this call is being recorded and your personal details will be logged into our enrollee support system.');
     expect(lines).toContain('How may I help you today?');
     for (const t of ALL_FILLERS) expect(lines).toContain(t);
     expect(lines.some((t) => /virtual assistant|Gwaman|Chundung|\{/.test(t))).toBe(false);
@@ -1308,53 +1228,30 @@ describe('voice-local: parts', () => {
     expect(lines).not.toContain('You are reporting.'); // "[description]" removed: a sentence no call says
     expect(lines.some((t) => /reference number is/.test(t))).toBe(false);
     expect(lines).toContain('Is this an accurate summary of your complaint?');
-    expect(lines).toContain('Please keep this number safe, as it will help you track the progress of your report and make subsequent enquiries.');
+    expect(lines).toContain('Please keep this number safe, as it will help you track the progress of your complaint and make subsequent enquiries.');
     // A long sentence is split at its comma, as say() splits it: the halves, not the whole, are what a call asks for.
-    const long = 'Your voice matters, and we encourage you to continue using this platform to communicate your concerns, seek information and provide feedback on government services.';
+    const long = 'You have every right to the care your plan covers, and by reporting this you help us hold every accredited facility to that standard.';
     expect(spokenParts(long).length).toBeGreaterThan(1);
     for (const part of spokenParts(long)) expect(lines).toContain(part);
     expect(lines).not.toContain(long);
     // Exactly what say() sends for each sentence of each quote.
-    expect(lines).toContain(spokenParts('Thank you for calling the Plateau State Government Citizen Contact Centre.')[0]);
+    expect(lines).toContain(spokenParts('Thank you for calling the PLASCHEMA Helpline.')[0]);
   });
 
-  it('pre-renders every Governor line once, so none needs ElevenLabs on a call', async () => {
-    const org = {
-      name: 'Plateau State Government Citizen Contact Centre',
-      slug: 'plateau-contact',
-      timezone: 'Africa/Lagos',
-      welcomeMessage:
-        '<governor>{greeting}, and welcome to the Plateau State Government Citizen Contact Centre. Our virtual assistant, {name}, will help you now.</governor> <break time="1.0s" /> I\'m {name}, the virtual assistant. How may I help you today?',
-    };
-    const lines = governorLines(org);
-    // Every roster name, in all three times of day — and nothing else.
-    expect(lines.length).toBe(PLATEAU_MALE_NAMES.length * 3);
-    expect(lines.filter((l) => l.startsWith('Good morning')).length).toBe(PLATEAU_MALE_NAMES.length);
-    expect(lines.every((l) => !/[{}<>]/.test(l))).toBe(true);
-    // With Spitch and 'both', the line picks both male and female names, and the Governor names them all.
-    const both = governorLines(org, true, 'both');
-    // "Naankang" is on both rosters (Ngas "Naan-" names are unisex): same line, counted once.
-    expect(both.length).toBe(new Set([...PLATEAU_MALE_NAMES, ...PLATEAU_FEMALE_NAMES]).size * 3);
-    expect(both.some((l) => l.includes(PLATEAU_FEMALE_NAMES[0]))).toBe(true);
-    // Female only (LOCAL_VOICE_ASSISTANT_GENDER=female): only the female assistants are named.
-    const femaleOnly = governorLines(org, true, 'female');
-    expect(femaleOnly.length).toBe(PLATEAU_FEMALE_NAMES.length * 3);
-    const maleOnlyNames = PLATEAU_MALE_NAMES.filter((n) => !(PLATEAU_FEMALE_NAMES as readonly string[]).includes(n));
-    expect(femaleOnly.some((l) => maleOnlyNames.some((n) => l.includes(`, ${n},`)))).toBe(false);
-    expect(governorLines(org, true, 'male').length).toBe(PLATEAU_MALE_NAMES.length * 3);
-
-    const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'ace-gov-'));
+  it('pre-renders fixed lines once, so a call finds them on disk', async () => {
+    const lines = ['Thank you for calling.', 'How can I help you today?', 'Please hold.'];
+    const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'ace-pre-'));
     const cache = new TtsCache(dir);
     const engine = new FakeEngine('elevenlabs');
     const speech = new CachedSpeech(engine, cache);
-    const report = await prerender(lines.slice(0, 4), speech, cache, false, () => undefined);
+    const report = await prerender(lines.slice(0, 3), speech, cache, false, () => undefined);
     expect(report).toEqual({ present: 0, rendered: 0, replaced: 0, failed: [] });
     expect(engine.said).toEqual([]); // the report renders nothing
-    expect((await prerender(lines.slice(0, 4), speech, cache, true)).rendered).toBe(4);
-    expect((await prerender(lines.slice(0, 4), speech, cache, true)).present).toBe(4);
+    expect((await prerender(lines.slice(0, 3), speech, cache, true)).rendered).toBe(3);
+    expect((await prerender(lines.slice(0, 3), speech, cache, true)).present).toBe(3);
     // The call then finds it on disk: no provider is asked.
     expect((await speech.speak(lines[0], { alwaysCache: true })).cached).toBe(true);
-    expect(engine.said.length).toBe(4);
+    expect(engine.said.length).toBe(3);
     fs.rmSync(dir, { recursive: true, force: true });
   });
 });

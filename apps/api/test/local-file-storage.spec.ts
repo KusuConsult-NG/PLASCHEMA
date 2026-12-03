@@ -262,25 +262,14 @@ describe('Files kept on this server', () => {
   });
 
   describe('no silent fallback', () => {
-    it('a Supabase refusal is an error, and nothing is written to disk instead', async () => {
+    it('there is no hosted storage driver: Supabase settings left on a server are ignored, files stay on disk', async () => {
       setEnv('SUPABASE_URL', 'https://proj.supabase.co');
       setEnv('SUPABASE_SERVICE_ROLE_KEY', 'sb_service_role_000000000');
-      const before = filesUnder(dir).length + filesUnder(path.join(process.cwd(), 'uploads')).length;
-      jest.spyOn(global, 'fetch').mockResolvedValue(new Response('{"error":"Bucket not found"}', { status: 400 }));
-
-      await expect(uploadObject(KNOWLEDGE_BUCKET, owner.orgId, 'a.txt', Buffer.from('a'), 'text/plain')).rejects.toThrow(
-        /could not be stored: file storage refused it \(HTTP 400\)/
-      );
-      expect(filesUnder(dir).length + filesUnder(path.join(process.cwd(), 'uploads')).length).toBe(before);
-    });
-
-    it('an unreachable Supabase is an error too', async () => {
-      setEnv('SUPABASE_URL', 'https://proj.supabase.co');
-      setEnv('SUPABASE_SERVICE_ROLE_KEY', 'sb_service_role_000000000');
-      jest.spyOn(global, 'fetch').mockRejectedValue(new TypeError('fetch failed'));
-      await expect(uploadObject(KNOWLEDGE_BUCKET, owner.orgId, 'a.txt', Buffer.from('a'), 'text/plain')).rejects.toThrow(
-        /could not be reached/
-      );
+      const fetchSpy = jest.spyOn(global, 'fetch');
+      expect(storageDriver()).toBe('local');
+      const p = await uploadObject(KNOWLEDGE_BUCKET, owner.orgId, 'a.txt', Buffer.from('a'), 'text/plain');
+      expect((await downloadObject(KNOWLEDGE_BUCKET, p)).toString()).toBe('a');
+      expect(fetchSpy).not.toHaveBeenCalled();
     });
 
     it('in production with no storage configured, an upload is refused with the reason', async () => {

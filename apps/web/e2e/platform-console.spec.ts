@@ -322,7 +322,7 @@ test('an agency with no active staff says so plainly', async ({ page }) => {
   await expect(panel).toContainText(/Nobody can sign in to this agency/i);
 });
 
-test('no citizen name, number or message appears in the detail panel either', async ({ page }) => {
+test('no enrollee name, number or message appears in the detail panel either', async ({ page }) => {
   const s = await seed();
   await openAs(page, s.operatorToken, true);
   await expect(page.locator('h1').filter({ hasText: 'Platform Console' })).toBeVisible({ timeout: 15000 });
@@ -343,7 +343,7 @@ test('no citizen name, number or message appears in the detail panel either', as
 
   // And the count itself is still reported, so the absence above is the
   // boundary holding rather than the panel having failed to load.
-  await expect(page.getByRole('dialog', { name: 'Agency detail' })).toContainText('Citizens');
+  await expect(page.getByRole('dialog', { name: 'Agency detail' })).toContainText('Enrollees');
 });
 
 test('the detail panel closes on Escape', async ({ page }) => {

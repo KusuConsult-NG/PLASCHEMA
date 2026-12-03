@@ -104,10 +104,11 @@ describe('closing a WhatsApp conversation after silence', () => {
     const r = await service.sweep();
     expect(r.closed).toBe(1);
     expect(sent).toHaveLength(1);
-    // The State's channels, and an explicit invitation to come back — a
+    // PLASCHEMA's own channels, and an explicit invitation to come back — a
     // sign-off that reads like a door shutting is worse than none.
-    expect(sent[0].text).toContain('facebook.com/PLSGov');
-    expect(sent[0].text).toContain('@plsgovt');
+    expect(sent[0].text).toContain('plaschema.pl.gov.ng');
+    expect(sent[0].text).toContain('0700-700-1111');
+    expect(sent[0].text).not.toMatch(/plateaustate\.gov\.ng|PLSGov/);
     expect(sent[0].text).toMatch(/send another message any time/i);
   });
 
@@ -166,7 +167,7 @@ describe('closing a WhatsApp conversation after silence', () => {
     });
     // A row saying the agency sent something it did not send is a lie an
     // officer reading the thread has no way to detect.
-    expect(messages.filter((m) => m.content.includes('PLSGov'))).toHaveLength(0);
+    expect(messages.filter((m) => m.content.includes('plaschema.pl.gov.ng'))).toHaveLength(0);
   });
 
   /**

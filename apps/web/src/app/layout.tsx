@@ -35,6 +35,7 @@ import { io } from 'socket.io-client';
 import { API_URL, clearSession, refreshSession } from '@/lib/api';
 import { ToastProvider } from '@/components/ui/Toast';
 import { canView, storedRole, type Role } from '@/lib/roles';
+import { AGENCY_FULL_NAME, HELPLINE_NAME } from '@/lib/brand';
 
 /**
  * Routes reachable without a session.
@@ -203,8 +204,8 @@ export default function RootLayout({ children }: { children: React.ReactNode }) 
   return (
     <html lang="en" className={theme}>
       <head>
-        <title>Customer Care Platform</title>
-        <meta name="description" content="Citizen customer care for State ministries, departments and agencies — conversations, cases, appointments and reporting." />
+        <title>{HELPLINE_NAME}</title>
+        <meta name="description" content={`The ${HELPLINE_NAME} dashboard for the ${AGENCY_FULL_NAME}: conversations, complaints, callbacks and reporting.`} />
         {/*
           No webfont is fetched from a CDN.
 
@@ -245,7 +246,7 @@ export default function RootLayout({ children }: { children: React.ReactNode }) 
         ) : (
           <div className="flex h-screen overflow-hidden relative">
             {/* The officer's phone. Mounted in the SHELL, not on one page, so
-                a citizen's call reaches whoever is signed in wherever they
+                an enrollee's call reaches whoever is signed in wherever they
                 happen to be working. Renders nothing at all on a deployment
                 that has not switched browser answering on. */}
             <OfficerPhone />
@@ -301,8 +302,8 @@ export default function RootLayout({ children }: { children: React.ReactNode }) 
                       overlapped the portal label under it. Agency names come
                       from the database and are as long as the agency is. */}
                   <div className="min-w-0 flex-1">
-                    <h1 className={`font-bold text-base tracking-tight leading-tight truncate ${theme === 'dark' ? 'text-white' : 'text-slate-900'}`}>{user?.organizationName || 'Customer Care'}</h1>
-                    <p className="text-[11px] font-medium text-brand-700 dark:text-brand-300 truncate">Citizen Care Portal</p>
+                    <h1 className={`font-bold text-base tracking-tight leading-tight truncate ${theme === 'dark' ? 'text-white' : 'text-slate-900'}`}>{user?.organizationName || HELPLINE_NAME}</h1>
+                    <p className="text-[11px] font-medium text-brand-700 dark:text-brand-300 truncate">Helpline Dashboard</p>
                   </div>
                 </div>
 
@@ -353,7 +354,7 @@ export default function RootLayout({ children }: { children: React.ReactNode }) 
                         {section('Service', [
                           link('/', <LayoutDashboard className="w-4 h-4" />, 'Dashboard'),
                           link('/analytics', <BarChart3 className="w-4 h-4" />, 'Analytics'),
-                          link('/crm', <Users className="w-4 h-4" />, 'Citizens & Contacts'),
+                          link('/crm', <Users className="w-4 h-4" />, 'Enrollees & Contacts'),
                           link('/agent-console', <MessageSquareText className="w-4 h-4" />, 'Agent Console'),
                           link('/conversations', <MessageCircle className="w-4 h-4" />, 'Live Conversations'),
                           link('/knowledge', <BookOpen className="w-4 h-4" />, 'Knowledge & FAQs'),
@@ -384,7 +385,6 @@ export default function RootLayout({ children }: { children: React.ReactNode }) 
 
                         {section('Administration', [
                           link('/services', <Briefcase className="w-4 h-4" />, 'Services & Locations'),
-                          link('/budget', <Landmark className="w-4 h-4" />, 'Budget & Projects'),
                           link('/white-label', <Building2 className="w-4 h-4" />, 'Branding & White Label'),
                           link('/settings', <Settings className="w-4 h-4" />, 'System Settings'),
                           link('/system-health', <Activity className="w-4 h-4" />, 'System Health'),
@@ -432,7 +432,7 @@ export default function RootLayout({ children }: { children: React.ReactNode }) 
                     <Menu className="w-5 h-5" />
                   </button>
                   {/* Breadcrumb */}
-                  <span className="font-semibold truncate max-w-[14rem] text-brand-700 dark:text-brand-300">{user?.organizationName || 'Customer Care'}</span>
+                  <span className="font-semibold truncate max-w-[14rem] text-brand-700 dark:text-brand-300">{user?.organizationName || HELPLINE_NAME}</span>
                   <ChevronRight className="w-3.5 h-3.5 opacity-60" />
                   <span className={`font-semibold capitalize ${theme === 'dark' ? 'text-white' : 'text-slate-900'}`}>
                     {pathname === '/' ? 'Executive Dashboard' : pathname.slice(1).replace(/-/g, ' ')}

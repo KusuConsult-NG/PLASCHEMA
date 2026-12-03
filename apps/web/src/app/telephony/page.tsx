@@ -410,7 +410,7 @@ export default function TelephonyPage() {
           </div>
           <div>
             <h2 className="text-base font-extrabold text-slate-900 dark:text-white">Trigger Outbound Phone Call</h2>
-            <p className="text-xs text-slate-600 dark:text-slate-300 font-medium">Enter a citizen&apos;s phone number to place an outbound voice call from the Contact Centre.</p>
+            <p className="text-xs text-slate-600 dark:text-slate-300 font-medium">Enter an enrollee&apos;s phone number to place an outbound voice call from the Helpline.</p>
           </div>
         </div>
 
@@ -832,7 +832,7 @@ export default function TelephonyPage() {
             <div className="space-y-2 text-sm text-slate-700 dark:text-slate-300">
               <p>
                 The carrier accepted the request. <strong>That is not the same as the
-                citizen answering</strong> — what happened to the call appears in the call
+                enrollee answering</strong> — what happened to the call appears in the call
                 log below as the carrier reports it.
               </p>
               <p className="text-xs text-slate-600 dark:text-slate-400">

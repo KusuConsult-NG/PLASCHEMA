@@ -18,7 +18,7 @@
  * Usage:
  *   DATABASE_URL=... DIRECT_URL=... node prisma/seed-gatekipa.js
  * Optional env for the printed snippet:
- *   ACE_API_URL   e.g. https://ace-api.onrender.com   (the API base)
+ *   ACE_API_URL   e.g. https://helpline.example.gov.ng   (the API base)
  */
 
 const { PrismaClient } = require('@prisma/client');

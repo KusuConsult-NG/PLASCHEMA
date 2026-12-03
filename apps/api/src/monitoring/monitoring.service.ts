@@ -161,7 +161,7 @@ export function alertsFor(s: HealthSnapshot): Alert[] {
   const ageMin = (d: Date) => (s.now.getTime() - d.getTime()) / 60_000;
 
   if (!s.external.last) {
-    out.push({ id: 'external-never', severity: 'warning', title: 'The outside monitor has not reported yet', detail: 'Set MONITOR_TOKEN on the server and as a GitHub secret (see PRODUCTION_SIGNOFF.md §12). Until then nobody is told if this server goes down.' });
+    out.push({ id: 'external-never', severity: 'warning', title: 'The outside monitor has not reported yet', detail: 'Set MONITOR_TOKEN on the server and as a GitHub secret (see .github/workflows/production-monitor.yml). Until then nobody is told if this server goes down.' });
   } else {
     if (ageMin(s.external.last.at) > ALERTS.externalSilentMinutes) {
       out.push({ id: 'external-silent', severity: 'critical', title: 'The outside monitor has gone quiet', detail: `Last report ${Math.round(ageMin(s.external.last.at))} minutes ago. Check the "Production monitor" workflow on GitHub.` });
@@ -200,7 +200,7 @@ export function alertsFor(s: HealthSnapshot): Alert[] {
       id: 'model-credit',
       severity: 'critical',
       title: `The language model's credit ran out (${noCredit.count} call${noCredit.count === 1 ? '' : 's'} sent to the backup line in 24 h)`,
-      detail: 'Top up the model account (or raise its spending limit) now: every call fails over until it has credit. Then set a billing alert at the provider (USER_ACTIONS_REQUIRED.md, Action 8).',
+      detail: 'Top up the model account (or raise its spending limit) now: every call fails over until it has credit. Then set a billing alert at the provider.',
     });
   }
   if (s.phone.failoversLastHour >= ALERTS.failoversPerHour) {

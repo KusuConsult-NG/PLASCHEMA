@@ -114,7 +114,6 @@ run('the waiting room on a real Asterisk (line limit 1)', () => {
       }
     };
     voice.assistantEngine = () => new Tone();
-    voice.governorEngine = () => new Tone();
     await app.listen(4555, '127.0.0.1');
     await voice.listen(9192);
   }, 60_000);

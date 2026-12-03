@@ -33,7 +33,6 @@ import { WorkflowTriggerModule } from '../src/workflows/workflow-trigger.module'
 import { AGENT_KEY_PREFIX } from '../src/agent-tools/agent-key.guard';
 import { caseClassFor } from '../src/agent-tools/call-report';
 import {
-  PLATEAU_MALE_NAMES,
   SYSTEM_PROMPT,
   TOOL_NAMES,
   agentDefinitionFor,
@@ -41,7 +40,6 @@ import {
   agentToolCatalog,
   dynamicVariablesFor,
   firstMessageFor,
-  pickPlateauMalePersona,
   openingForUnknownCaller,
   renderWelcome,
   storedPersonaFor,
@@ -52,17 +50,14 @@ import {
 const SCRIPT_FIELDS = ['fullName', 'lga', 'ward', 'community'];
 
 /**
- * The Plateau tenant's greeting and persona live in a script that writes them
- * to the database (`scripts/update-state-info-center.js`). It runs `main()`
- * only when executed directly, so its exports can be loaded here. (It used to
- * run on load, and the constants were read out of its source by regex and
- * evaluated alone — which broke the day the persona's leadership list became
- * generated from data/verified-leadership.json.)
+ * The PLASCHEMA Helpline's greeting and persona, as `scripts/setup-plaschema.js`
+ * writes them to the database. It runs `main()` only when executed directly,
+ * so its exports can be loaded here.
  */
-function plateauConstant(name: 'STATE_WELCOME_MESSAGE' | 'STATE_PERSONA_PROMPT'): string {
+function plaschemaConstant(name: 'WELCOME_MESSAGE' | 'PERSONA_PROMPT'): string {
   // eslint-disable-next-line @typescript-eslint/no-var-requires
-  const value = require(join(__dirname, '..', '..', '..', 'scripts', 'update-state-info-center.js'))[name];
-  if (typeof value !== 'string') throw new Error(`${name} is not exported as a string by scripts/update-state-info-center.js`);
+  const value = require(join(__dirname, '..', '..', '..', 'scripts', 'setup-plaschema.js'))[name];
+  if (typeof value !== 'string') throw new Error(`${name} is not exported as a string by scripts/setup-plaschema.js`);
   return value;
 }
 
@@ -312,7 +307,7 @@ describe('The Contact Centre script on the phone line', () => {
           phoneConfirmedForFollowUp: 'yes',
         });
         expect(res.body.ok).toBe(true);
-        expect(res.body.speak).toMatch(/how may the Plateau State Government assist you today\? Please state the reason for your call/);
+        expect(res.body.speak).toMatch(/how may PLASCHEMA assist you today\? Please tell me the reason for your call/);
         expect(res.body.data.instruction).toBeUndefined();
         const row = await prisma.contact.findFirst({ where: { organizationId: orgId, phoneNumber: number } });
         expect(row?.city).toBe('Jos North');
@@ -530,15 +525,15 @@ describe('The Contact Centre script on the phone line', () => {
         // Phase 8 in the document's words, and nothing more: the office is
         // recorded on the case, not announced.
         expect(res.body.speak).toMatch(
-          /^Thank you for your patience\. Your report has now been registered in our system\. Your unique complaint reference number is /
+          /^Thank you for your patience\. Your complaint has now been registered in our system\. Your unique complaint reference number is /
         );
         expect(res.body.speak).not.toMatch(/directed to|routed to|marked for|attention of|Ministry/);
         // Phase 10, then the question main added so nobody is hung up on.
         expect(res.body.speak).toContain(
-          `Once again, thank you, Nanret Davou, for contacting the Plateau State Government Citizen Contact Centre. ` +
-            `Your report has been recorded under reference number ${spoken}.`
+          `Once again, thank you, Nanret Davou, for contacting the PLASCHEMA Helpline. ` +
+            `Your complaint has been recorded under reference number ${spoken},`
         );
-        expect(res.body.speak).toMatch(/Your voice matters/);
+        expect(res.body.speak).toMatch(/our team will follow it up/);
         expect(res.body.speak).toMatch(/Is there anything else I can assist you with today, or may I go ahead and end the call\?$/);
 
         const c = await caseFor(ref);
@@ -717,7 +712,7 @@ describe('The Contact Centre script on the phone line', () => {
         expect(res.body.dynamic_variables.sip_callerprofile).not.toMatch(/occupation|language/);
         const first = res.body.conversation_config_override.agent.first_message;
         expect(first).toMatch(
-          /^Good (morning|afternoon|evening), Hauwa Musa, welcome back\. To help us resolve your issue and follow up with you, this call is being recorded and your personal details will be logged into our citizen support system\. Are you still calling from/
+          /^Good (morning|afternoon|evening), Hauwa Musa, welcome back\. To help us resolve your issue and follow up with you, this call is being recorded and your personal details will be logged into our enrollee support system\. Are you still calling from/
         );
         expect(first).toMatch(/Are you still calling from Angwan Rogo, Ali Kazaure ward, Jos South\?$/);
         expect(first).not.toMatch(/how (can|may) I (help|assist)/i);
@@ -815,7 +810,7 @@ describe('The Contact Centre script on the phone line', () => {
           const after = timeOfDayGreeting('Africa/Lagos');
           const first = res.body.conversation_config_override.agent.first_message;
           expect([before, after]).toContain(first.split(',')[0]);
-          expect(first).toMatch(/My name is Nanpan\. To get started, may I kindly know your full name\?$/);
+          expect(first).toMatch(/My name is Sarah\. To get started, may I kindly know your full name\?$/);
           expect(first).not.toContain('{');
         });
 
@@ -884,7 +879,7 @@ describe('The Contact Centre script on the phone line', () => {
         const second = await callStarts(number).expect(200);
         expect(second.body.dynamic_variables).toMatchObject({ sip_callerstatus: 'returning', sip_callername: 'Nanret Davou' });
         expect(second.body.conversation_config_override.agent.first_message).toMatch(
-          /Nanret Davou, welcome back\. To help us resolve your issue and follow up with you, this call is being recorded and your personal details will be logged into our citizen support system\. Are you still calling from Mushere Central, Mushere ward, Bokkos\?$/
+          /Nanret Davou, welcome back\. To help us resolve your issue and follow up with you, this call is being recorded and your personal details will be logged into our enrollee support system\. Are you still calling from Mushere Central, Mushere ward, Bokkos\?$/
         );
 
         const tool = await lookup(number);
@@ -897,95 +892,55 @@ describe('The Contact Centre script on the phone line', () => {
   // ── What the agent is told ──────────────────────────────────────────────
   describe('the prompt and the first message', () => {
     const plateau = {
-      name: 'Plateau State Government Citizen Contact Centre',
-      slug: 'plateau-state',
+      name: 'PLASCHEMA',
+      slug: 'plaschema',
       timezone: 'Africa/Lagos',
-      welcomeMessage: plateauConstant('STATE_WELCOME_MESSAGE'),
-      aiPersonaPrompt: plateauConstant('STATE_PERSONA_PROMPT'),
+      welcomeMessage: plaschemaConstant('WELCOME_MESSAGE'),
+      aiPersonaPrompt: plaschemaConstant('PERSONA_PROMPT'),
     };
     const shared = (o = plateau) => agentPromptFor({ ...o, aiPersonaPrompt: null });
 
     const NDPA_NOTICE =
-      'To help us resolve your issue and follow up with you, this call is being recorded and your personal details will be logged into our citizen support system.';
+      'To help us resolve your issue and follow up with you, this call is being recorded and your personal details will be logged into our enrollee support system.';
 
-    it('the Plateau greeting is Phase 1, timed, says it is a virtual assistant, includes the NDPA notice, and ends by asking the name', () => {
+    it('the PLASCHEMA greeting is Phase 1, timed, names the Helpline and Sarah, includes the NDPA notice, and asks how to help', () => {
       const morning = renderWelcome(plateau, new Date('2026-11-13T07:00:00Z')); // 08:00 in Jos
       expect(morning).toBe(
-        `<governor>Good morning, and welcome to the Plateau State Government Citizen Contact Centre. Our virtual assistant will help you now.</governor> <break time="1.0s" /> I'm Nanpan, the virtual assistant with the Ministry of Information. ${NDPA_NOTICE} May I have your full name?`
+        `Good morning! Thank you for calling the PLASCHEMA Helpline, the Plateau State Contributory Healthcare Management Agency. My name is Sarah. ${NDPA_NOTICE} How can I help you today?`
       );
-      expect(morning).not.toMatch(/how (can|may) I (help|assist)/i);
+      expect(morning).not.toMatch(/<governor>|Citizen Contact Centre|Ministry of Information/);
       // The stored copy cannot know the hour.
-      expect(firstMessageFor(plateau)).toMatch(/^<governor>Hello, and welcome/);
+      expect(firstMessageFor(plateau)).toMatch(/^Hello! Thank you for calling the PLASCHEMA Helpline/);
     });
 
     // Returning callers were asked their name on every call: the stored opening
-    // is spoken before lookup-customer runs, and it ended "May I have your full
-    // name?". Callers ring from the same number, so the lookup recognises them —
-    // the opening must not ask first.
+    // is spoken before lookup-customer runs. Callers ring from the same number,
+    // so the lookup recognises them — the opening must not ask first.
     it('the stored opening does not ask for a name before the caller has been looked up', () => {
       const stored = firstMessageFor(plateau);
       expect(stored).not.toMatch(/your (full )?name/i);
-      // Ends with the NDPA notice and the bridge's welcome line: "How may I help you today?" unless the
-      // caller was recognised, then "Welcome back, <name>. …".
-      expect(stored).toMatch(/I'm Nanpan, the virtual assistant with the Ministry of Information\. To help us resolve your issue and follow up with you, this call is being recorded and your personal details will be logged into our citizen support system\. \{\{sip_welcome\}\}$/);
-      // The agency's own variant of the closing question is caught too.
-      expect(
-        openingForUnknownCaller("<governor>Hi! Welcome.</governor> <break time=\"1.0s\" /> Good morning, I'm Gwaman, the virtual assistant. May I have your full name?")
-      ).toBe("<governor>Hi! Welcome.</governor> <break time=\"1.0s\" /> Good morning, I'm Gwaman, the virtual assistant. {{sip_welcome}}");
+      // An agency's closing name question is replaced by the bridge's welcome line.
+      expect(openingForUnknownCaller("Good morning, I'm Sarah. May I have your full name?")).toBe("Good morning, I'm Sarah. {{sip_welcome}}");
       // The whole closing sentence goes, not just the question inside it.
-      expect(openingForUnknownCaller('Hello, and welcome. My name is Nanpan. To get started, may I kindly know your full name?'))
-        .toBe('Hello, and welcome. My name is Nanpan. {{sip_welcome}}');
+      expect(openingForUnknownCaller('Hello, and welcome. My name is Sarah. To get started, may I kindly know your full name?'))
+        .toBe('Hello, and welcome. My name is Sarah. {{sip_welcome}}');
       // Any other ending is the agency's own wording and stays.
-      expect(openingForUnknownCaller("I'm Gwaman, the virtual assistant.")).toBe("I'm Gwaman, the virtual assistant.");
+      expect(openingForUnknownCaller("I'm Sarah, the virtual assistant.")).toBe("I'm Sarah, the virtual assistant.");
       // The rule the agent works to says the same.
       expect(agentPromptFor(plateau)).toMatch(/NEVER ask for a name before you know who is calling/);
     });
 
-    // By the agency's decision the Governor greets and hands over: he does not
-    // say his name or his title.
-    it('the Governor greets without his name or title', () => {
-      const governor = renderWelcome(plateau, new Date('2026-11-13T07:00:00Z')).match(/<governor>([\s\S]*?)<\/governor>/)![1];
-      expect(governor).not.toMatch(/Mutfwang|Caleb|Governor|my name is/i);
-      expect(governor).toMatch(/^Good morning, and welcome/);
-      // A pause between the two voices, so the hand-over is not rushed.
-      expect(renderWelcome(plateau, new Date('2026-11-13T07:00:00Z'))).toMatch(/<\/governor> <break time="1\.0s" \/> I'm /);
-    });
-
-    // A stored persona saved before the names rotated still says "You are
-    // Nanpan"; read as written, every call introduced itself as Nanpan.
-    it('reads a stored Plateau persona that names Nanpan as the per-call name', () => {
-      const prompt = agentPromptFor({ ...plateau, aiPersonaPrompt: 'You are Nanpan, the official AI virtual assistant. Yes, I am Nanpan.' });
-      expect(prompt).toContain('You are {{representative_name}}, the official AI virtual assistant. Yes, I am {{representative_name}}.');
-      expect(prompt).not.toMatch(/You are Nanpan|I am Nanpan/);
-      // Another agency's persona is its own business.
+    it("keeps an agency's stored persona as written", () => {
       const other = agentPromptFor({ name: 'Clinic', slug: 'clinic', timezone: 'Africa/Lagos', welcomeMessage: null, aiPersonaPrompt: 'You are Nanpan.' });
       expect(other).toContain('You are Nanpan.');
     });
 
-    it('rotates through 100 unique Plateau State male names starting with Gwaman on every call', () => {
-      expect(PLATEAU_MALE_NAMES).toHaveLength(100);
-      expect(new Set(PLATEAU_MALE_NAMES).size).toBe(100);
-      expect(PLATEAU_MALE_NAMES[0]).toBe('Gwaman');
-
-      const firstPersona = pickPlateauMalePersona();
-      const secondPersona = pickPlateauMalePersona();
-      expect(PLATEAU_MALE_NAMES).toContain(firstPersona.name);
-      expect(PLATEAU_MALE_NAMES).toContain(secondPersona.name);
-      expect(secondPersona.name).not.toBe(firstPersona.name);
-
-      const dynamicMorning = renderWelcome(plateau, new Date('2026-11-13T07:00:00Z'), firstPersona);
-      expect(dynamicMorning).toBe(
-        `<governor>Good morning, and welcome to the Plateau State Government Citizen Contact Centre. Our virtual assistant will help you now.</governor> <break time="1.0s" /> I'm ${firstPersona.name}, the virtual assistant with the Ministry of Information. ${NDPA_NOTICE} May I have your full name?`
-      );
-    });
-
-    // Nanpan's own spoken handoff after `</governor>` stays concise even with the
-    // mandatory NDPA disclosure (<= 45 words) before its question.
+    // The opening stays concise even with the mandatory NDPA disclosure.
     const words = (s: string) => s.trim().split(/\s+/).length;
     it('every opening stays concise and includes the NDPA disclosure before its question', () => {
-      const nanpanPart = renderWelcome(plateau, new Date('2026-11-13T07:00:00Z')).replace(/^<governor>[\s\S]*?<\/governor>\s*/, '').replace(/^<break[^>]*\/>\s*/, '');
-      expect(nanpanPart).toContain(NDPA_NOTICE);
-      expect(words(nanpanPart)).toBeLessThanOrEqual(45);
+      const opening = renderWelcome(plateau, new Date('2026-11-13T07:00:00Z'));
+      expect(opening).toContain(NDPA_NOTICE);
+      expect(words(opening)).toBeLessThanOrEqual(60);
       const def = agentDefinitionFor(plateau, ['t1']) as any;
       // English only: no Hausa preset, so no second opening.
       expect(def.conversationConfig.languagePresets).toEqual({});
@@ -1016,12 +971,10 @@ describe('The Contact Centre script on the phone line', () => {
       expect(at[at.length - 1]).toBeLessThan(SYSTEM_PROMPT.indexOf('## How You Sound'));
     });
 
-    it('asks the follow-up questions the script lists for each area', () => {
-      for (const area of ['Infrastructure:', 'Healthcare:', 'Education:', 'Public Administration:']) {
-        expect(SYSTEM_PROMPT).toContain(area);
-      }
+    it('asks the complaint questions the script lists (plaschema-script-wording.spec.ts holds them word for word)', () => {
+      expect(SYSTEM_PROMPT).toMatch(/Which hospital, clinic or pharmacy is involved, and where is it\?/);
       expect(SYSTEM_PROMPT).toMatch(/Is anyone currently in need of urgent medical attention\?/);
-      expect(SYSTEM_PROMPT).toMatch(/Is there any additional information, evidence or detail you would like us to include in your report\?/);
+      expect(SYSTEM_PROMPT).toMatch(/Is there any additional information, evidence or detail you would like us to include in your complaint\?/);
     });
 
     it('makes the name optional, in the script\'s words', () => {
@@ -1033,8 +986,8 @@ describe('The Contact Centre script on the phone line', () => {
     it('no source of the prompt still asks the dropped questions or makes them compulsory', () => {
       const sources = {
         'the shared prompt': SYSTEM_PROMPT,
-        'the Plateau persona': plateau.aiPersonaPrompt,
-        'the composed Plateau prompt': agentPromptFor(plateau),
+        'the PLASCHEMA persona': plateau.aiPersonaPrompt,
+        'the composed PLASCHEMA prompt': agentPromptFor(plateau),
       };
       for (const [where, text] of Object.entries(sources)) {
         for (const pattern of [...DROPPED_QUESTIONS, ...COMPULSION]) {
@@ -1062,7 +1015,7 @@ describe('The Contact Centre script on the phone line', () => {
     });
 
     it('an active emergency still comes before the script', () => {
-      expect(shared()).toMatch(/Only an active life-threatening emergency \(ongoing attack, fire, flood or injury\) comes first/);
+      expect(shared()).toMatch(/Only an active life-threatening emergency \(someone seriously ill or injured now, an attack, fire or flood\) comes first/);
       expect(shared()).toMatch(/The one exception is an active emergency/);
       expect(SYSTEM_PROMPT).toMatch(/Before calling create-ticket \(except during an active life-threatening emergency\)/);
     });

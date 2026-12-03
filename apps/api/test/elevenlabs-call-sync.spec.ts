@@ -40,7 +40,7 @@ describe('ElevenLabs call sync — finished calls reach the dashboard without th
         type: 'sip_trunking',
         direction: 'inbound',
         phoneNumberId: 'phnum_x',
-        agentNumber: '+2348000000456',
+        agentNumber: '+2340000000001',
         externalNumber: caller,
         callSid,
       },
@@ -117,7 +117,7 @@ describe('ElevenLabs call sync — finished calls reach the dashboard without th
       durationSeconds: 182,
       provider: 'SIP_TRUNK',
       fromNumber: caller,
-      toNumber: '+2348000000456',
+      toNumber: '+2340000000001',
       summary: 'Asked about a commissioner.',
     });
     expect(log!.transcript).toContain('Who is the Commissioner for Health?');

@@ -94,7 +94,7 @@ const ADMIN_ONLY = ['Automation Workflows', 'WhatsApp Broadcasts', 'Agent Provis
 test('an administrator still sees the whole dashboard', async ({ page }) => {
   await openAs(page, await seedMember('ADMIN'));
   const nav = page.locator('nav');
-  for (const label of [...ADMIN_ONLY, 'Appointments', 'Callback Queue', 'Citizens & Contacts']) {
+  for (const label of [...ADMIN_ONLY, 'Appointments', 'Callback Queue', 'Enrollees & Contacts']) {
     await expect(nav.getByText(label, { exact: false }).first()).toBeVisible({ timeout: 15000 });
   }
 });

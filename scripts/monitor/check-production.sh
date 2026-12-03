@@ -2,7 +2,7 @@
 # The monitor OUTSIDE the production server (GitHub Actions,
 # .github/workflows/production-monitor.yml). Checks the live site and prints
 # one JSON result: {"status":"ok"|"failed","summary":"…","checks":{…}}.
-#   scripts/monitor/check-production.sh https://contact.plateaustate.gov.ng
+#   scripts/monitor/check-production.sh https://<the PLASCHEMA domain>
 # Each check is retried (MONITOR_TRIES, default 3, MONITOR_RETRY_SECS apart) so
 # one dropped packet is not an alert. Always exits 0: the result is the JSON.
 set -uo pipefail

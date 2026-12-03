@@ -1,3 +1,4 @@
+import { HELPLINE_NAME } from '../helpline';
 import { Injectable, OnModuleDestroy, OnModuleInit } from '@nestjs/common';
 import {
   prisma,
@@ -366,7 +367,7 @@ export class CallbackDispatcherService implements OnModuleInit, OnModuleDestroy 
     return callbackOpening({
       greeting: timeOfDayGreeting(org?.timezone ?? 'Africa/Lagos'),
       citizenName: name && !isPlaceholderContactName(name) ? name : null,
-      agencyName: org?.name ?? 'the State Government Contact Centre',
+      agencyName: org?.name ?? HELPLINE_NAME,
       reference: callbackReference(row),
       reason: row.reason,
       update: update?.trim() || undefined,

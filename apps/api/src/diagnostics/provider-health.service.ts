@@ -438,78 +438,9 @@ export class ProviderHealthService {
     };
   }
 
-  /**
-   * Supabase Storage. Both buckets must exist and be PRIVATE — this reports
-   * what is there rather than creating anything.
-   */
+  /** File storage: this server's own disk (STORAGE_DIR), the only driver. */
   private async objectStorage(): Promise<ProviderCheck> {
-    const url = process.env.SUPABASE_URL;
-    const key = process.env.SUPABASE_SERVICE_ROLE_KEY;
-    if (storageDriver() !== 'supabase') return this.localStorageCheck();
-    const base = {
-      id: 'supabase-storage',
-      label: 'File storage (Supabase)',
-      consequence:
-        'Knowledge uploads and citizen selfies cannot be stored. A binary upload is marked ' +
-        'FAILED rather than silently lost, but nothing is captured.',
-    };
-    if (!url || !key) {
-      return {
-        ...base,
-        state: 'not_configured',
-        detail: `${!url ? 'SUPABASE_URL' : 'SUPABASE_SERVICE_ROLE_KEY'} is not set.`,
-      };
-    }
-
-    // Both headers, deliberately: with only the bearer token every Supabase
-    // Storage request fails with a misleading 400/403.
-    const r = await probe(`${url.replace(/\/+$/, '')}/storage/v1/bucket`, {
-      headers: { Authorization: `Bearer ${key}`, apikey: key },
-    });
-    if (!r.ok) {
-      return {
-        ...base,
-        state: 'failed',
-        detail: r.error
-          ? `Could not reach Supabase Storage: ${r.error}`
-          : `Supabase Storage refused (HTTP ${r.status}). ${r.body ?? ''}`,
-      };
-    }
-
-    // It answered; now say whether the buckets the code writes to exist, and
-    // whether either is PUBLIC — a public selfie bucket is citizens' faces on
-    // an open URL.
-    const listed = await fetch(`${url.replace(/\/+$/, '')}/storage/v1/bucket`, {
-      headers: { Authorization: `Bearer ${key}`, apikey: key },
-      signal: AbortSignal.timeout(TIMEOUT_MS),
-    })
-      .then((res) => res.json())
-      .catch(() => null);
-
-    const buckets: Array<{ name?: string; public?: boolean }> = Array.isArray(listed) ? listed : [];
-    const want = ['knowledge-documents', 'onboarding-selfies'];
-    const missing = want.filter((n) => !buckets.some((b) => b.name === n));
-    const exposed = buckets.filter((b) => b.public && want.includes(b.name ?? '')).map((b) => b.name);
-
-    if (exposed.length > 0) {
-      return {
-        ...base,
-        state: 'failed',
-        detail: `PUBLIC bucket(s): ${exposed.join(', ')}. Anything stored there is readable by anyone with the URL.`,
-        consequence:
-          'Citizens’ uploaded photographs and the agency’s documents are world-readable. ' +
-          'This is reported and not changed automatically: objects are already in them.',
-      };
-    }
-
-    return {
-      ...base,
-      state: missing.length > 0 ? 'failed' : 'ok',
-      detail:
-        missing.length > 0
-          ? `Supabase answered, but these buckets do not exist: ${missing.join(', ')}. Run npm run storage:buckets -- --apply.`
-          : `Supabase answered; both buckets exist and are private.`,
-    };
+    return this.localStorageCheck();
   }
 
   /**
@@ -531,7 +462,7 @@ export class ProviderHealthService {
         ...base,
         state: 'not_configured',
         detail:
-          'Neither STORAGE_DIR nor SUPABASE_URL/SUPABASE_SERVICE_ROLE_KEY is set, so uploads are refused. ' +
+          'STORAGE_DIR is not set, so uploads are refused. ' +
           'Set STORAGE_DIR to a persistent, backed-up directory.',
       };
     }
@@ -622,7 +553,7 @@ export class ProviderHealthService {
     if (rows.length === 0) {
       // Naming the trap, because the deployment-level variables LOOK like the
       // line. `WHATSAPP_ACCESS_TOKEN`, `WHATSAPP_PHONE_NUMBER_ID` and
-      // `WHATSAPP_BUSINESS_ID` are declared in render.yaml and read NOWHERE:
+      // `WHATSAPP_BUSINESS_ID` are read NOWHERE:
       // sending always uses the agency's own stored row, and inbound messages
       // are resolved by Meta's `phoneNumberId` against that same table. So a
       // deployment can hold all three, show them set in the Render dashboard,

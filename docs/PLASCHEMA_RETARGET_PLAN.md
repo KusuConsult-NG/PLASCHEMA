@@ -1,0 +1,174 @@
+# Retargeting the fork to PLASCHEMA
+
+This repository started as a copy of the Plateau State Government Citizen Contact Centre
+(`KusuConsult-NG/customer-assistant@1cad67d`). The client is **PLASCHEMA**, the Plateau State
+Contributory Healthcare Management Agency, not the State Government. This file lists what is
+still state-government-specific and the order in which it is being changed.
+
+## Done
+
+- `CLAUDE.md`, `AGENTS.md`: identity is the PLASCHEMA Helpline. State-only invariants (Governor
+  greeting, 58 MDAs, 545 projects, 200 personas) are removed or marked as inherited.
+- `.github/workflows/production-monitor.yml` and `keep-warm.yml`: the schedules are off and the
+  fallback URL `contact.plateaustate.gov.ng` is removed. Before this, the fork would have pinged
+  the State's live server every 5 and 30 minutes and opened alert issues in this repository. Set
+  the `API_BASE_URL` repository variable and restore the schedules once PLASCHEMA is deployed.
+- `scripts/setup-plaschema.js`: now the primary setup script (it still writes only after a report
+  and `--apply`, and refuses a non-local database unless told otherwise).
+- The Jest cache that was committed upstream (`apps/api/.jest-cache`) is not copied, and is ignored.
+
+## Still state-government-specific
+
+### 1. What the assistant says — done in step 1, needs a real-model check
+
+Done:
+
+- `apps/api/src/helpline.ts` holds the line's name (`PLASCHEMA Helpline`), number, farewells (English,
+  Pidgin, Hausa), the Hausa welcome, the queue recording's words and the complaint closing. The
+  farewells, queue message, report read-back and create-ticket instruction all read from it.
+- The call script (`agent-tool-catalog.ts`, PHASE 3 to 10) now runs PLASCHEMA flows: plan and benefit
+  questions, enrolment, finding a facility, enrolment status (offered as a callback, since the line
+  cannot see enrolment records), lost cards, complaints about facilities (word-for-word questions
+  held by `test/plaschema-script-wording.spec.ts`), medical emergencies, and a referral for matters
+  that are not PLASCHEMA's.
+- `isPlaschemaOrg()` identifies PLASCHEMA, which answers as Sarah (`personaFor()`). Enrolment and
+  appointment booking stay in the script, and the local line offers every tool.
+- The knowledge rule, the Hausa vocabulary rule, the NDPA notice ("enrollee support system") and the
+  pre-rendered script lines follow the new script.
+- `scripts/setup-plaschema.js`: the persona no longer contradicts the script (it had said Hausa
+  could not be spoken, used "let me look that up", promised live transfers and logged complaints
+  before the read-back). The greeting now carries the NDPA notice.
+- The State's recorded Hausa welcome (`data/voice-assets/hausa/welcome.wav`) is removed: it named the
+  State line. Until PLASCHEMA records its own, the Hausa welcome is synthesised.
+
+Still to do before any live call:
+
+- **Real-model check.** `AGENTS.md` requires `conversation-check.js` and the call replay against the
+  real model before a script change goes live. CI uses a fake model, which proves only the checker.
+  The scenarios in `apps/api/src/voice-local/conversation-check.ts` are now PLASCHEMA calls (3 Dec
+  2026): P1 a premium answered from the index, P2 an illegal charge read back and registered, P3 drugs
+  out of stock, P4 a facility search in the LGA on file, P5 an enrolment status check (callback, never
+  "you are covered"), P6 a lost ID card, P7 a medical emergency (112 first), P8 a matter that is not
+  PLASCHEMA's (referred, never logged), P9 joining by phone, plus the go-live checklist items and the
+  language choice. Their stand-in knowledge answers repeat `scripts/plaschema-knowledge-base`, so the
+  premiums and provider names in them are still for PLASCHEMA to confirm. Not yet run against the real
+  model. The cases in `data/voice-replay-cases.json` are still State calls.
+- **Native-speaker review** of the Hausa and Pidgin lines in `helpline.ts`, and of the Hausa and Pidgin
+  caller lines in the conversation check's language scenarios (L-ha, L-pcm).
+- **Fixed 3 Dec 2026:** three State lines a caller still heard or read: the PHASE 3 question after a
+  profile save ("how may the Plateau State Government assist you"), the WhatsApp closing message
+  (State website and social accounts, now PLASCHEMA's website, helpline and email), and the line's
+  note to the model about its own search ("the State's records").
+- **Removed in the clean-up:** the 100-name rotation (`PLATEAU_MALE_NAMES`, `PLATEAU_FEMALE_NAMES`,
+  `plateau-name-rotation.ts`, the dashboard's rotation panel), the State-only prompt and tool cut
+  (`isPlateauStateOrg`, `CONTACT_CENTRE_TOOLS`), and `scripts/update-state-info-center.js`. The tests
+  that used the State's greeting and persona now use `scripts/setup-plaschema.js`. Every call names
+  one assistant (Sarah), so `LOCAL_VOICE_ASSISTANT_GENDER` no longer picks a name; the voice follows
+  the persona.
+- **Governor greeting removed:** the `<governor>` part of the opening, the approved recordings
+  (`data/voice-assets/governor/`, `StaticGovernorAudio`), the take-picking tool (`governor-takes.ts`),
+  the Governor lines in the pre-render, and the ElevenLabs Governor voice (a sync now sends no extra
+  voice, which clears it from a live agent). The whole opening is in the assistant's voice. Leftover
+  `<governor>` tags in stored text are not spoken. With no override from the conversation-start
+  webhook, the local line renders the agency's welcome at the call's clock ("Good morning").
+  `deploy/*/PHASE3.md` still describes the State line's Governor greeting;
+  they are records of that deployment and are covered by section 4.
+- The `create-ticket` back end still classifies and routes by State sector and MDA
+  (`routedToMda`, `caseClassFor`). PLASCHEMA complaints arrive as `Healthcare`; routing them to
+  PLASCHEMA's own teams (quality assurance, enrolment) is a follow-up.
+
+### 2. Knowledge and seed data
+
+| Where | What |
+|---|---|
+**Removed in the clean-up:** the State's MDA knowledge (`data/mda-knowledge/`, `data/plateau-mdas*.json`,
+`data/verified-leadership.json`), the scripts that loaded it (`seed-plateau-mdas.js`, `seed-state-faqs.js`,
+`build-mda-knowledge.js`, `enrich-mda-projects.js`, `apply-verified-leadership.js`,
+`fix-stale-leadership.js`, `update-state-info-center.js`) and their npm scripts. The retrieval tests that
+used the State's events list now use a test fixture (`apps/api/test/fixtures/long-events-lineup.md`).
+
+Still to do:
+
+| Where | What |
+|---|---|
+| `data/voice-replay-cases.json` | Replay cases are real State contact-centre calls. PLASCHEMA needs its own cases once it takes calls. |
+
+The PLASCHEMA knowledge base is `scripts/plaschema-knowledge-base/` (5 files) plus the FAQs in
+`setup-plaschema.js` (`npm run plaschema:setup`). Its facts must be checked against `plaschema.pl.gov.ng`
+and by PLASCHEMA staff before going live (premiums, covered services, office hours, facility list).
+
+### 3. Dashboard (`apps/web`)
+
+Done in the clean-up:
+
+- The sign-in, register and home pages, the page title and the sidebar name the PLASCHEMA Helpline
+  and the agency (`apps/web/src/lib/brand.ts`), not the State Government.
+- The Budget & Projects page, its menu entry and its API calls are removed.
+- "Citizen" reads "enrollee" across the dashboard, and case referrals, liaisons and knowledge owners
+  say "team" in place of "MDA". The data fields underneath (`mdaName`, `responsibleMda`,
+  `citizenNotifiedAt`, the `citizens` metric) are unchanged.
+
+Also done:
+
+- **Budget back end removed:** the budget and project-register API (`apps/api/src/budget`), its CSV
+  importer, the database helpers (`packages/database/src/budget.ts`), the WhatsApp answers about budgets
+  and projects (`packages/orchestrator/src/budget-answers.ts`) and the four tables. A database that
+  already has the tables needs
+  `packages/database/prisma/migrations/20261202000000_drop_budget_and_project_register/migration.sql`
+  run before the next `db push` (check the row counts it lists first).
+
+Still to do:
+
+- Referral teams are free text. PLASCHEMA's real teams (quality assurance, enrolment, claims) should
+  be confirmed and offered as a list.
+
+### 4. Deployment
+
+**Owner's rule (3 Dec 2026): PLASCHEMA uses none of the customer-care project's resources.** Its
+servers (the MTN Cloud VPS), domain (`contact.plateaustate.gov.ng`), database, API keys, ElevenLabs
+agents, voices and pronunciation dictionaries, PBX extension and toll-free number, WhatsApp line and
+monitoring belong to that project. PLASCHEMA's infrastructure is being set up separately; until it
+exists a value stays unset or a placeholder. The rule is in `AGENTS.md` and `CLAUDE.md`.
+
+Removed from the code and config the same day:
+- the customer-care ElevenLabs IDs: the cloned "Nanpan" voice (persona and `NANPAN_VOICE_ID`), the
+  remapping of five old dictionary ids to its pronunciation dictionary (the dictionary now comes only
+  from `ELEVENLABS_PRONUNCIATION_DICT_ID` / `_VER_ID`, and the export and review tools no longer
+  fall back to it), and the agent id `scripts/setup-plaschema.js` printed;
+- its PBX host, IP and extension and its toll-free number from `infra/sip-bridge/bridge.env.example`
+  (now blank; `render.sh` refuses to run until PLASCHEMA's are filled in);
+- its domain and server paths from the deploy kits (`/opt/plaschema`, `helpline.example.gov.ng` as
+  a placeholder) and the MTN server's address from `deploy/vps/README.md`;
+- the keep-warm workflow's schedule (it pinged whatever `API_BASE_URL` named every 30 minutes); like
+  the production monitor, it now runs only by hand until PLASCHEMA's address is set.
+
+Render and Supabase removed (3 Dec 2026): `render.yaml`, the Supabase migration and storage
+scripts (`migrate-from-supabase.sh` in both kits, `migrate.env.example`, `copy-supabase-storage.js`,
+`ensure-storage-buckets.js` and `npm run storage:buckets`, the three `supabase-*.sql` files), and
+the API's Supabase storage driver. Files now live only on the server's disk (`STORAGE_DIR`), and the
+health check tests that disk. The env-accounting test reads `deploy/single-server/server.env.example`
+(and `docker-compose.yml`) instead of `render.yaml`; the optional variables are listed, commented,
+at the end of that template.
+
+The customer-care project's own documents were removed on 3 Dec 2026: `docs/reliability/`,
+`docs/HANDOFF.md` and `PRODUCTION_SIGNOFF.md` (its MTN server, Alphatech line, numbers, and Render
+and Supabase history). The test fixtures that used the State line's number `+2348000000456` now use
+`+2340000000001`, which cannot be a real Nigerian number. `AGENTS.md` and `infra/sip-bridge/README.md`
+no longer name the State line, its toll-free number or its ElevenLabs agent; the bridge README now
+describes PLASCHEMA's own (not yet set up) line. The bridge config still uses the inherited
+`ALPHATECH_*` / `alphatech-reg` names, which work for any PBX.
+PLASCHEMA needs its own host, domain, PBX line, phone number and WhatsApp number before any deploy.
+
+## Facts PLASCHEMA must confirm
+
+The assistant answers only from the knowledge index, so these must be correct before launch:
+
+- Helpline number (the existing material says `0700-700-1111`, 24/7) and whether the AI answers it
+- Premiums: informal sector ₦12,000 per person per year, ₦50,000 per family of 6; formal sector 5%
+  of basic salary (1.75% employee, 3.25% employer)
+- Plans offered (Formal, Informal, BHCPF, Equity, TISHIP) and who is eligible for each
+- Covered services, drug cost-sharing (10%), referral rules
+- Accredited facility list by LGA (the material says 400+)
+- Office address, hours (Mon–Fri 8:00–16:00), emails, enrolment portal (`enrollments.plaschema.app`)
+- Complaint escalation path and turnaround times
+- Assistant name ("Sarah"), languages, and the hosting, telephony and WhatsApp providers

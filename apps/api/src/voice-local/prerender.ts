@@ -1,15 +1,7 @@
 /**
- * Render every version of the Governor's opening in his cloned voice, and the
- * assistant's fixed sentences in each assistant voice, ahead of time onto the
- * server's disk, where the voice line plays them from. Run it again after any
- * change of voice or SPEED: both change every clip's key.
- *
- * The opening's Governor part varies by time of day (3) and by the assistant's
- * name (the Plateau roster), and his voice exists only at ElevenLabs. Without
- * this, a version is rendered the first time a caller needs it — and once the
- * ElevenLabs subscription ends, a version never heard before would be spoken
- * in the assistant's voice instead. Run it before cancelling, and again after
- * any change to the welcome message or the roster.
+ * Render the assistant's fixed sentences in each assistant voice, ahead of time
+ * onto the server's disk, where the voice line plays them from. Run it again
+ * after any change of voice or SPEED: both change every clip's key.
  *
  *   node apps/api/dist/voice-local/prerender.js <agency-slug>           report
  *   node apps/api/dist/voice-local/prerender.js <agency-slug> --apply   render what is missing
@@ -18,28 +10,25 @@
  * Every clip rendered is heard by Deepgram before it is kept (speech-check.ts),
  * so DEEPGRAM_API_KEY is required.
  *
- * Needs DATABASE_URL, VOICE_CACHE_DIR (or STORAGE_DIR) and an ElevenLabs key
- * (the agency's own, else ELEVENLABS_API_KEY) — the same settings the API has.
+ * Needs DATABASE_URL, VOICE_CACHE_DIR (or STORAGE_DIR) and the assistant voice's keys
+ * (SPITCH_API_KEY and the like): the same settings the API has.
  */
 import * as path from 'path';
-import { GOVERNOR_VOICE_ID, VOICE_MODEL_ID, VOICE_SETTINGS } from '../agent-tools/elevenlabs-contracts';
 import {
-  PLATEAU_FEMALE_NAMES,
-  PLATEAU_MALE_NAMES,
   TEAM_PERSONAS,
-  isPlateauStateOrg,
   openingForUnknownCaller,
+  personaFor,
   renderWelcome,
-  resolvePersona,
   type AgentOrganization,
   type TeamPersona,
 } from '../agent-tools/agent-tool-catalog';
-import { assistantGenderFromEnv, assistantTtsFromEnv, CachedSpeech, ElevenLabsTts, hausaTtsFromEnv, SpitchTts, speedFromEnv, StaticGovernorAudio, type SpeechEngine } from './tts';
+import { assistantGenderFromEnv, assistantTtsFromEnv, CachedSpeech, hausaTtsFromEnv } from './tts';
 import { TtsCache } from './tts-cache';
 import { clipCheckFromEnv } from './speech-check';
 import { WELCOME_DEFAULT } from '../agent-tools/caller-profile';
 import { LANGUAGE_QUESTION } from './call-setup';
 import { pronounced } from './pronounce';
+import { COMPLAINT_CLOSING_TEMPLATE, HELPLINE_FAREWELL } from '../helpline';
 import { hausaWelcomeRecording } from './hausa-welcome';
 import { CHECK_IN_LINES, FOLLOW_UP_LINES, REPEAT_LINES } from './fillers';
 import { ALL_FILLERS, ALL_HAUSA_FILLERS, ALL_PIDGIN_FILLERS, clipSentences, farewellFor, openingSegments, openingSentences, spokenParts, welcomeClipsFor } from './voice-session';
@@ -47,40 +36,6 @@ import { SentenceSplitter } from './llm';
 
 /** A moment in each greeting period at the agency's clock (Lagos is UTC+1 with no DST). */
 const SAMPLE_TIMES = ['2026-01-05T07:00:00Z', '2026-01-05T12:30:00Z', '2026-01-05T18:00:00Z'].map((t) => new Date(t));
-
-/**
- * Every distinct Governor line a caller can hear, exactly as the voice line will speak it.
- *
- * With Spitch as the assistant's engine the voice line picks a FEMALE Plateau
- * name on half of all calls (LocalVoiceService.begin), and the Governor names
- * her. Rendering only the male roster left those 300 lines unrendered: each was
- * fetched live on the call, or — with no ElevenLabs key — spoken in the female
- * assistant's own voice in place of the Governor's.
- */
-export function governorLines(
-  org: AgentOrganization,
-  includeFemale = assistantTtsFromEnv()?.name === 'spitch',
-  only: 'male' | 'female' | 'both' | undefined = includeFemale ? assistantGenderFromEnv() : undefined,
-): string[] {
-  const named = (names: readonly string[], base: TeamPersona) =>
-    names.map((name) => ({ ...base, id: name.toLowerCase(), name, greetingPhrase: `my name is ${name}` }));
-  // With LOCAL_VOICE_ASSISTANT_GENDER set, only the assistants who answer are named.
-  const personas: TeamPersona[] = isPlateauStateOrg(org)
-    ? [
-        ...(only === 'female' ? [] : named(PLATEAU_MALE_NAMES, TEAM_PERSONAS.nanpan)),
-        ...(includeFemale && only !== 'male' ? named(PLATEAU_FEMALE_NAMES, { ...TEAM_PERSONAS.sarah, gender: 'female' }) : []),
-      ]
-    : [resolvePersona(org.persona)];
-  const lines = new Set<string>();
-  for (const persona of personas) {
-    for (const at of SAMPLE_TIMES) {
-      for (const seg of openingSegments(renderWelcome(org, at, persona))) {
-        if (seg.kind === 'governor') lines.add(seg.text);
-      }
-    }
-  }
-  return [...lines];
-}
 
 /**
  * The assistant's sentences that are the SAME on every call: the parts of the
@@ -95,7 +50,7 @@ export function governorLines(
  * both share are kept.
  */
 export function assistantStaticLines(org: AgentOrganization): string[] {
-  const sample = (name: string): TeamPersona => ({ ...TEAM_PERSONAS.nanpan, id: name.toLowerCase(), name, greetingPhrase: `my name is ${name}` });
+  const sample = (name: string): TeamPersona => ({ ...TEAM_PERSONAS.sarah, id: name.toLowerCase(), name, greetingPhrase: `my name is ${name}` });
   const sentences = (persona: TeamPersona) => {
     const out = new Set<string>();
     for (const at of SAMPLE_TIMES) {
@@ -162,30 +117,22 @@ export const SCRIPT_QUOTES = [
   'Thank you for that information.',
   'Are you comfortable with us using the telephone number you are calling from for subsequent communication?',
   'Could you please give me a telephone number we can reach you on for subsequent communication?',
-  'Thank you for providing those details. Now, how may the Plateau State Government assist you today? Please state the reason for your call.',
-  'Thank you for sharing this information with us. I appreciate you taking the time to bring this matter to our attention. Where necessary, I would like to ask you a few additional questions so that we can properly understand the situation and ensure that your report is directed to the appropriate government office.',
-  'Could you please identify the exact location of the affected road or infrastructure?',
-  'When did you first notice this problem?',
-  'Is the situation affecting movement, businesses or residents in the area?',
-  'Has this matter previously been reported to any government office?',
-  'Which hospital or health facility is involved?',
-  'Could you explain the nature of the problem?',
-  'When did this incident occur?',
-  'Is anyone currently in need of urgent medical attention?',
-  'Which school or educational institution is involved?',
-  'Which community and LGA is the school located in?',
-  'Could you explain the specific concern?',
-  'When did the issue occur?',
-  'Which government office or institution is involved?',
+  'Thank you for providing those details. Now, how may PLASCHEMA assist you today? Please tell me the reason for your call.',
+  'Thank you for telling us about this. I am sorry you have had this experience. I would like to ask you a few questions so that our team can follow it up properly with the facility.',
+  'Which hospital, clinic or pharmacy is involved, and where is it?',
   'Could you explain what happened?',
-  'Have you previously attempted to resolve this matter?',
-  'Is there any additional information, evidence or detail you would like us to include in your report?',
-  'Thank you very much for providing those details. Let me briefly summarise what you have reported to ensure that I have captured everything correctly. You are reporting [description]. The incident or problem is located at [community or location], in [ward], [LGA]. You indicated that [relevant additional details]. Is this an accurate summary of your complaint?',
+  'When did this incident occur?',
+  'Were you asked to pay any money? If so, how much, and for what?',
+  'Do you have your PLASCHEMA ID number with you?',
+  'Is anyone currently in need of urgent medical attention?',
+  'Is there any additional information, evidence or detail you would like us to include in your complaint?',
+  'Thank you very much for providing those details. Let me briefly summarise what you have reported to ensure that I have captured everything correctly. You are reporting [description] at [facility], in [LGA]. You indicated that [relevant additional details]. Is this an accurate summary of your complaint?',
   'Thank you. I have captured the information as you have explained it.',
-  'Thank you for correcting that information. I will update the report accordingly.',
-  'Thank you for your patience. Your report has now been registered in our system. Your unique complaint reference number is [REFERENCE NUMBER]. Please keep this number safe, as it will help you track the progress of your report and make subsequent enquiries.',
-  "Once again, thank you, [Caller's Name], for contacting the Plateau State Government Citizen Contact Centre. Your report has been recorded under reference number [REFERENCE NUMBER]. We appreciate your contribution towards improving governance and public service delivery across Plateau State. Your voice matters, and we encourage you to continue using this platform to communicate your concerns, seek information and provide feedback on government services. Is there anything else I can assist you with today, or may I go ahead and end the call?",
-  'Thank you for calling the Plateau State Government Citizen Contact Centre. We wish you a pleasant day. Goodbye.',
+  'Thank you for correcting that information. I will update the complaint accordingly.',
+  'Thank you for your patience. Your complaint has now been registered in our system. Your unique complaint reference number is [REFERENCE NUMBER]. Please keep this number safe, as it will help you track the progress of your complaint and make subsequent enquiries.',
+  COMPLAINT_CLOSING_TEMPLATE,
+  'Thank you for calling the PLASCHEMA Helpline. Is there anything else I can assist you with today, or may I go ahead and end the call?',
+  HELPLINE_FAREWELL.en,
   'Thank you for that information!',
   'Thank you for confirming that.',
   'Okay, thank you.',
@@ -269,28 +216,6 @@ export async function prerender(
   return { present, rendered, replaced, failed };
 }
 
-/**
- * The Governor's engine exactly as the voice line builds it
- * (LocalVoiceService.governorVoice): the clips land under the key a call looks up.
- */
-export async function governorEngineFor(organizationId: string): Promise<{ engine: SpeechEngine; label: string }> {
-  const spitchKey = process.env.SPITCH_API_KEY?.trim();
-  const spitchGovVoice = process.env.SPITCH_GOVERNOR_VOICE?.trim();
-  if (spitchKey && spitchGovVoice) {
-    const engine = new SpitchTts({
-      key: spitchKey,
-      voice: spitchGovVoice,
-      language: process.env.SPITCH_LANGUAGE?.trim() || 'en',
-      speed: speedFromEnv('SPITCH_GOVERNOR_SPEED', speedFromEnv('SPITCH_SPEED')),
-    });
-    return { engine, label: `spitch (voice ${spitchGovVoice}, speed ${engine.speed})` };
-  }
-  const { prisma, decryptSecret } = await import('@ace/database');
-  const config = await prisma.hostedAgentConfig.findUnique({ where: { organizationId }, select: { apiKey: true } });
-  const key = config?.apiKey ? decryptSecret(config.apiKey, `HostedAgentConfig.apiKey org=${organizationId}`) : process.env.ELEVENLABS_API_KEY ?? '';
-  return { engine: new ElevenLabsTts(key, GOVERNOR_VOICE_ID, VOICE_MODEL_ID, VOICE_SETTINGS), label: 'elevenlabs' };
-}
-
 async function main() {
   const slug = process.argv[2];
   const apply = process.argv.includes('--apply');
@@ -305,7 +230,6 @@ async function main() {
     select: { id: true, name: true, slug: true, timezone: true, welcomeMessage: true, aiPersonaPrompt: true },
   });
   if (!org) throw new Error(`No agency with slug "${slug}".`);
-  const lines = governorLines(org);
   const dir = process.env.VOICE_CACHE_DIR?.trim() || path.join(process.env.STORAGE_DIR?.trim() || process.cwd(), 'tts-cache');
   const cache = new TtsCache(dir, Number(process.env.VOICE_CACHE_MAX_MB || 2048) * 1024 * 1024);
 
@@ -357,21 +281,6 @@ async function main() {
     for (const f of hr.failed) console.log(`  FAILED ${f}`);
   }
 
-  if (!lines.length) {
-    console.log('This agency’s welcome message has no <governor> part: no Governor lines to render.');
-    await cache.flush();
-    await prisma.$disconnect();
-    process.exit(failedCount ? 1 : 0);
-  }
-  // The Governor's part is ONLY ever the 3 approved recordings (AGENTS.md):
-  // nothing is rendered for it. This used to render it with SPITCH_GOVERNOR_VOICE
-  // or the ElevenLabs clone, clips a call would play if the recordings went missing.
-  const approved = StaticGovernorAudio.resolveDir();
-  console.log(
-    approved
-      ? `Governor: the 3 approved recordings in ${approved} are played on every call; nothing is rendered for him.`
-      : 'Governor: the approved recordings were NOT found (data/voice-assets/governor/good-morning.wav, good-afternoon.wav, good-evening.wav): calls say his part in the assistant voice until they are restored. Nothing is rendered for him.',
-  );
   await cache.flush();
   await prisma.$disconnect();
   process.exit(failedCount ? 1 : 0);

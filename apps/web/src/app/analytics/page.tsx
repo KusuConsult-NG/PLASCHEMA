@@ -463,7 +463,7 @@ function RankedBars({ theme, rows, color, colorOf }: {
 }
 
 /**
- * Service standards (PRD §16): whether citizens are being SERVED — cases,
+ * Service standards (PRD §16): whether enrollees are being SERVED — cases,
  * callbacks kept, MDA response times, emergencies, unanswered questions.
  * A figure the API could not read is shown as "—" and named, never as 0.
  */
@@ -510,7 +510,7 @@ function ServiceStandards({ card, heading, sub }: { card: string; heading: strin
       <div className="flex flex-wrap items-end justify-between gap-3">
         <div>
           <h2 id="standards" className={`text-lg font-bold ${heading}`}>Service standards</h2>
-          <p className={`text-xs mt-1 ${sub}`}>{r?.note ?? 'Whether citizens who contacted the service were served.'}</p>
+          <p className={`text-xs mt-1 ${sub}`}>{r?.note ?? 'Whether enrollees who contacted the service were served.'}</p>
         </div>
         <div className="flex items-center gap-2">
           <select aria-label="Report period" value={period} onChange={(e) => setPeriod(e.target.value as any)}
@@ -548,7 +548,7 @@ function ServiceStandards({ card, heading, sub }: { card: string; heading: strin
               <ul className="space-y-1">{Object.entries(r.cases.byLga ?? {}).sort((a: any, b: any) => b[1] - a[1]).map(([k, n]: any) => <li key={k} className="flex justify-between"><span>{k}</span><span className="tabular-nums">{n}</span></li>)}</ul>
             </div>
             <div>
-              <h3 className={`font-bold mb-2 ${heading}`}>MDA referrals</h3>
+              <h3 className={`font-bold mb-2 ${heading}`}>Team referrals</h3>
               {(r.mdaReferrals ?? []).length === 0 ? <p className={sub}>None in this period.</p> : (
                 <ul className="space-y-1">{r.mdaReferrals.map((m: any) => (
                   <li key={m.mda} className="flex justify-between gap-2"><span className="truncate">{m.mda}</span><span className="tabular-nums">{m.responded}/{m.sent} · {m.medianHoursToRespond === null ? '—' : `${m.medianHoursToRespond}h`}</span></li>

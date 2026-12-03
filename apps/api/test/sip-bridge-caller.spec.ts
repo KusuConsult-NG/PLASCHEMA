@@ -43,7 +43,7 @@ beforeAll(async () => {
       name: 'Plateau State Government Citizen Contact Centre (test)',
       timezone: 'Africa/Lagos',
       welcomeMessage:
-        '<governor>{greeting}, and welcome to the Plateau State Government Citizen Contact Centre. Our virtual assistant, {name}, will help you now.</governor> <break time="1.0s" /> I\'m {name}, the virtual assistant. May I have your full name?',
+        '{greeting}, and welcome to the Plateau State Government Citizen Contact Centre. Our virtual assistant, {name}, will help you now. <break time="1.0s" /> I\'m {name}, the virtual assistant. May I have your full name?',
     },
   });
   // The toll-free line, as production holds it: a SIP-trunk TelephonyConfig.
@@ -130,7 +130,7 @@ describe('what the agent is configured with', () => {
     slug: 'plateau-contact',
     timezone: 'Africa/Lagos',
     welcomeMessage:
-      '<governor>{greeting}, and welcome. Our virtual assistant, {name}, will help you now.</governor> <break time="1.0s" /> I\'m {name}, the virtual assistant. May I have your full name?',
+      '{greeting}, and welcome. Our virtual assistant, {name}, will help you now. <break time="1.0s" /> I\'m {name}, the virtual assistant. May I have your full name?',
     aiPersonaPrompt: null,
   };
 

@@ -1,7 +1,7 @@
 'use client';
 
 /**
- * Connecting this agency's agent to the lines citizens actually reach it on.
+ * Connecting this agency's agent to the lines enrollees actually reach it on.
  *
  * Every operation here existed as an API endpoint before it existed as a
  * screen, and the gap was the problem. The two with real-world consequence —
@@ -27,7 +27,7 @@
  *     second description of one state — which drifts from the first.
  *
  * Reads are open to any member: knowing which number the agent answers is what
- * a support officer needs when a citizen says the line behaved oddly. Writes
+ * a support officer needs when an enrollee says the line behaved oddly. Writes
  * are OWNER/ADMIN and the API enforces that; this page states the limit up
  * front rather than leaving someone to discover it by clicking.
  */
@@ -475,7 +475,7 @@ export default function AgentProvisioningPage() {
             </div>
             {/* ElevenLabs sells no numbers — it answers one brought from
                 Twilio, Exotel or a SIP trunk. A local carrier over SIP means
-                local numbers and no overseas intermediary on citizen calls,
+                local numbers and no overseas intermediary on enrollee calls,
                 and it is the option that removes Twilio from voice entirely. */}
             <p className="text-[11px] text-slate-500 dark:text-slate-400 leading-relaxed">
               A SIP trunk lets a local carrier serve the line instead of Twilio. It costs one
@@ -486,7 +486,7 @@ export default function AgentProvisioningPage() {
         ) : sipOpen ? (
           <div className="rounded-xl border border-amber-300 dark:border-amber-500/40 bg-amber-500/[0.07] p-4 space-y-4">
             <p className="text-xs font-bold text-amber-900 dark:text-amber-200 uppercase tracking-wider">
-              This changes who talks to your citizens, and gives up takeover
+              This changes who talks to your enrollees, and gives up takeover
             </p>
             <p className="text-xs text-amber-800 dark:text-amber-300 leading-relaxed">
               The agent will answer this trunk instead of this platform&rsquo;s call handler, using
@@ -546,7 +546,7 @@ export default function AgentProvisioningPage() {
         ) : (
           <div className="rounded-xl border border-amber-300 dark:border-amber-500/40 bg-amber-500/[0.07] p-4 space-y-4">
             <p className="text-xs font-bold text-amber-900 dark:text-amber-200 uppercase tracking-wider">
-              This changes who talks to your citizens
+              This changes who talks to your enrollees
             </p>
             <p className="text-xs text-amber-800 dark:text-amber-300 leading-relaxed">
               ElevenLabs is given this agency&rsquo;s Twilio credentials so it can answer the number
@@ -659,7 +659,7 @@ export default function AgentProvisioningPage() {
                 {a.isOurs && a.messagingEnabled === false && (
                   <Note kind="warn">
                     <p>
-                      The agent is not replying on this line. Messages from citizens still arrive and
+                      The agent is not replying on this line. Messages from enrollees still arrive and
                       nothing answers them, so somebody has to.
                     </p>
                   </Note>
@@ -712,7 +712,7 @@ export default function AgentProvisioningPage() {
                 </p>
                 <p className="text-xs text-red-700 dark:text-red-300/90 leading-relaxed">
                   ElevenLabs offers no way to stop one conversation, so the only lever is the whole
-                  line. Pausing stops the agent replying to <strong>every citizen</strong> messaging{' '}
+                  line. Pausing stops the agent replying to <strong>every enrollee</strong> messaging{' '}
                   {attached.phoneNumber}, not just the thread you are looking at. Their messages
                   still arrive; nobody answers them until a person does, or until the line is
                   resumed.

@@ -8,16 +8,12 @@ import * as path from 'path';
 import { decryptSecret, prisma, phoneNumberVariants } from '@ace/database';
 import { chatCompletionsUrl, llmConfig } from '@ace/orchestrator';
 import {
-  isPlateauStateOrg,
-  pickPlateauMalePersona,
-  pickPlateauPersona,
-  resolvePersona,
+  personaFor,
   type AgentOrganization,
 } from '../agent-tools/agent-tool-catalog';
 import { AgentToolsService } from '../agent-tools/agent-tools.service';
 import { ElevenLabsWebhookService, type PostCallPayload } from '../agent-tools/elevenlabs-webhook.service';
 import {
-  GOVERNOR_VOICE_ID,
   VOICE_MODEL_ID,
   VOICE_SETTINGS,
 } from '../agent-tools/elevenlabs-contracts';
@@ -31,7 +27,6 @@ import { genderFrom } from './voice-gender';
 import { streamChat, warmPromptCache, type OnUsage } from './llm';
 import { createSpitchHausaTranscriber, deepgramStt, spitchHausaSttEnabled, type SttFactory } from './stt';
 import {
-  assistantGenderFromEnv,
   assistantTtsFromEnv,
   CachedSpeech,
   ElevenLabsTts,
@@ -39,7 +34,6 @@ import {
   spitchCircuitState,
   SpitchTts,
   speedFromEnv,
-  StaticGovernorAudio,
   type SpeechEngine,
 } from './tts';
 import { TtsCache } from './tts-cache';
@@ -128,11 +122,6 @@ export class LocalVoiceService implements OnModuleInit, OnModuleDestroy {
   llm = streamChat;
   warmLlm: ((m: any[], t: any[], u?: OnUsage) => Promise<void>) | undefined = (m, t, u) => warmPromptCache(m, t, fetch, u);
   assistantEngine: (gender?: 'male' | 'female') => SpeechEngine | null = (gender) => assistantTtsFromEnv(gender);
-  /** A marker only: the live line plays the approved recordings (governorVoice); tests replace it with a stand-in. */
-  private static readonly defaultGovernorEngine = (_key: string): SpeechEngine => {
-    throw new Error('The Governor is never synthesised: only the approved recordings are played.');
-  };
-  governorEngine: (key: string) => SpeechEngine = LocalVoiceService.defaultGovernorEngine;
 
   constructor(
     private readonly tools: AgentToolsService,
@@ -401,20 +390,9 @@ export class LocalVoiceService implements OnModuleInit, OnModuleDestroy {
       conversation_id: `local-${reg.uuid}`,
     });
     const vars = start.dynamic_variables;
-    const probeEngine = this.assistantEngine();
-    const supportsDualGender = probeEngine?.name === 'spitch';
-    const persona = isPlateauStateOrg(agentOrg)
-      ? supportsDualGender
-        ? pickPlateauPersona(assistantGenderFromEnv())
-        : { ...pickPlateauMalePersona(), ...(vars.representative_name ? { name: vars.representative_name } : {}) }
-      : resolvePersona(null);
-    // Keep representative_name in sync with the chosen male/female persona so
-    // the Governor's intro, the agent's self-intro, and the voice gender match.
-    if (supportsDualGender && isPlateauStateOrg(agentOrg)) {
-      vars.representative_name = persona.name;
-    } else {
-      vars.representative_name ||= persona.name;
-    }
+    // One assistant (PLASCHEMA: Sarah); the voice follows the persona's gender.
+    const persona = personaFor(agentOrg);
+    vars.representative_name ||= persona.name;
     vars.organization_name ||= org.name;
     const now = new Date();
     // Every caller is asked the language at the end of the opening, returning callers too (owner,
@@ -440,7 +418,6 @@ export class LocalVoiceService implements OnModuleInit, OnModuleDestroy {
     const assistantVoice = this.spoken(speechEngine);
     const hausaEngine = hausaTtsFromEnv();
     const hausaVoice = hausaEngine ? this.spoken(hausaEngine) : null;
-    const governorVoice = await this.governorVoice(reg.organizationId);
 
     const callerNumber = reg.callerNumber;
     const conversationId = `local-${reg.uuid}`;
@@ -457,10 +434,9 @@ export class LocalVoiceService implements OnModuleInit, OnModuleDestroy {
         // Owner rule (2 Dec 2026): new Hausa callers are asked for their full name right after
         // language choice (pre-rendered Amina clips), instead of the older "how can I help" WAV.
         hausaWelcome: null,
-        governorVoice,
         llm: (m, t, s, u) => this.llm(m, t, s, fetch, u),
         warm: this.warmLlm,
-        tools: localToolDefinitions({ contactCentre: isPlateauStateOrg(agentOrg) }),
+        tools: localToolDefinitions(),
         runTool: (name, args) => runLocalTool(this.tools, name, args, { organizationId: reg.organizationId, callerNumber, conversationId }),
         log: (event, detail) => this.log.log(`${event} uuid=${reg.uuid} ${detail ? JSON.stringify(detail) : ''}`),
       },
@@ -490,30 +466,6 @@ export class LocalVoiceService implements OnModuleInit, OnModuleDestroy {
       this.log.error(`voice_local_hausa_welcome_recording_missing: data/voice-assets/hausa/${HAUSA_WELCOME_FILE} was not found, so the Hausa welcome is synthesised in the Hausa voice`);
     }
     return audio;
-  }
-
-  /**
-   * The Governor's voice, for the `<governor>` part of the opening.
-   * ALWAYS plays the 3 approved studio WAV recordings in
-   * `data/voice-assets/governor/` (good-morning / good-afternoon / good-evening)
-   * directly with zero AI synthesis. Only a test stub replacing `governorEngine`
-   * bypasses them.
-   */
-  private async governorVoice(_organizationId: string): Promise<CachedSpeech | null> {
-    if (this.governorEngine === LocalVoiceService.defaultGovernorEngine) {
-      const approved = StaticGovernorAudio.fromDisk();
-      if (approved) return new CachedSpeech(approved, null);
-      // AGENTS.md: ONLY the 3 approved recordings may be played for the
-      // Governor; his voice is never synthesised. Without them his words are
-      // said in the ASSISTANT's voice (null here), never in an AI copy of his:
-      // SPITCH_GOVERNOR_VOICE and the ElevenLabs clone used to be the fallback.
-      this.log.error(
-        'voice_local_governor_recordings_missing: data/voice-assets/governor/ has not all of good-morning/good-afternoon/good-evening.wav, so the Governor part of the opening is spoken in the assistant voice',
-      );
-      return null;
-    }
-    // Tests only: a stand-in engine replaces the recordings.
-    return this.spoken(this.governorEngine('') as any);
   }
 
   private clipCheck: ClipCheck | null | undefined;

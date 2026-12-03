@@ -51,7 +51,6 @@ import { chatCompletionsUrl, embeddingsUrl, llmConfig } from './llm';
 
 export * from './llm';
 import { detectEmergency, emergencyReply } from './emergency';
-import { answerBudgetQuestion, answerProjectQuestion, type StructuredAnswer } from './budget-answers';
 
 /**
  * What a citizen is told when their report becomes a case. Promises exactly
@@ -71,7 +70,6 @@ function caseOpenedReply(r: { ticketNumber: string; category: string; anonymous:
   if (!r.lga) parts.push(`If you can, tell me the LGA and community where this is, so it reaches the right office.`);
   return parts.join(' ');
 }
-export * from './budget-answers';
 export * from './emergency';
 
 // ─── Types ───────────────────────────────────────────────────────────────────
@@ -211,8 +209,7 @@ const MAX_HISTORY_TURNS = 12;
 /**
  * West Africa Time is UTC+1 year-round (no daylight saving), so the offset is a
  * constant. This matters because the previous code used `Date#setHours`, which
- * applies the *server's* local timezone — on a UTC host (every container in
- * render.yaml) "10:00 AM Lagos time" was actually written as 10:00 UTC, i.e. 11:00
+ * applies the *server's* local timezone — on a UTC host (every container) "10:00 AM Lagos time" was actually written as 10:00 UTC, i.e. 11:00
  * in Lagos, and then re-rendered with `toLocaleString('en-NG', { timeZone })` so the
  * customer was quoted an hour later than the slot that was reserved.
  */
@@ -1718,33 +1715,6 @@ export class ConversationOrchestrator {
       } catch (err) {
         return this.toolFailureReply('REQUEST_QUOTATION', err, lang);
       }
-    }
-
-    // ── 9b. Budget and project questions (PRD §03, §04) ─────────────────────
-    //
-    // Answered from the structured register, never from the model: the figure
-    // and its source are read off approved rows and the sentence is assembled
-    // from them. Above the ticket branch so "the road project in Bokkos was
-    // abandoned" is recorded against the project, not as a generic complaint.
-    // Returns null — and changes nothing — for an agency with no budget data.
-    try {
-      const structured: StructuredAnswer | null =
-        (await answerProjectQuestion(prisma, context.organizationId, cleanInput, (context as any).contactId ?? null, context.channel)) ??
-        (await answerBudgetQuestion(prisma, context.organizationId, cleanInput));
-      if (structured) {
-        return {
-          replyText: structured.replyText,
-          intentDetected: structured.intent,
-          confidenceScore: 1.0,
-          shouldHandoff: structured.needsHuman,
-          ...(structured.needsHuman ? { handoffReason: HandoffReason.COMPLEX_QUERY } : {}),
-          toolCallsExecuted: [{ toolName: 'budget_project_register', result: structured.toolResult ?? null }],
-        };
-      }
-    } catch (err) {
-      // PRD §20 "knowledge or API failure: do not guess". A figure question
-      // that could not be checked is told so, never sent to the model to answer.
-      return this.toolFailureReply('BUDGET_ANSWER', err, lang);
     }
 
     // ── 10. Tool: Support Ticket ───────────────────────────────────────────────

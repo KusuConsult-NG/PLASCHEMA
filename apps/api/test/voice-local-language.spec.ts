@@ -33,9 +33,9 @@ const org = {
   industry: 'GOVERNMENT',
   timezone: 'Africa/Lagos',
   welcomeMessage:
-    '<governor>{greeting}, and welcome to the Plateau State Government Citizen Contact Centre.</governor> <break time="1.0s" /> I\'m {name}, the virtual assistant. This call is being recorded. How may I help you today?',
+    '{greeting}, and welcome to the Plateau State Government Citizen Contact Centre. <break time="1.0s" /> I\'m {name}, the virtual assistant. This call is being recorded. How may I help you today?',
 } as any;
-const persona = TEAM_PERSONAS.nanpan;
+const persona = TEAM_PERSONAS.sarah;
 const NOW = new Date('2026-11-28T10:00:00Z');
 
 describe('the language question', () => {
@@ -60,9 +60,9 @@ describe('the language question', () => {
     // This agency's own closing question.
     expect(callWelcome(org, persona, {}, NOW)).toBe('How may I help you today?');
     // An opening ending in the name question: the call's {{sip_welcome}}, a returning caller's welcome back included.
-    const named = { ...org, welcomeMessage: '<governor>{greeting}.</governor> I\'m {name}. May I have your name, please?' };
+    const named = { ...org, welcomeMessage: '{greeting}. I\'m {name}. May I have your name, please?' };
     expect(callWelcome(named, persona, { sip_welcome: 'Welcome back, Amina. How may I help you today?' }, NOW)).toBe('Welcome back, Amina. How may I help you today?');
-    expect(callOpening(named, persona, { sip_welcome: 'x' }, NOW, undefined, { askLanguage: true }).endsWith(`I'm Nanpan. ${LANGUAGE_QUESTION}`)).toBe(true);
+    expect(callOpening(named, persona, { sip_welcome: 'x' }, NOW, undefined, { askLanguage: true }).endsWith(`I'm Sarah. ${LANGUAGE_QUESTION}`)).toBe(true);
   });
 
   it('is on unless LOCAL_VOICE_ASK_LANGUAGE=0', () => {
@@ -163,8 +163,8 @@ describe('one language rule for the model', () => {
     expect(localDescription('Only if the caller says so. Recorded for officers only: this call stays in English regardless. Never guess it.')).toBe(
       'Only if the caller says so. Recorded for officers. Never guess it.',
     );
-    expect(JSON.stringify(localToolDefinitions({ contactCentre: true }))).not.toMatch(/stays in English/);
-    expect(localToolDefinitions({ contactCentre: true }).map((t) => t.function.name)).toContain('set-call-language');
+    expect(JSON.stringify(localToolDefinitions())).not.toMatch(/stays in English/);
+    expect(localToolDefinitions().map((t) => t.function.name)).toContain('set-call-language');
   });
 
   it('plays the official PHASE 10 farewell in Hausa (or Pidgin/English) when the model calls end_call silently', async () => {
@@ -181,7 +181,6 @@ describe('one language rule for the model', () => {
         },
         assistantVoice: new CachedSpeech({ name: 'spitch', voice: 'lucy', synthesize: async () => tone } as any, null),
         hausaVoice: new CachedSpeech({ name: 'spitch', voice: 'amina', synthesize: async (t: string) => (aminaSaid.push(t), tone) } as any, null),
-        governorVoice: null,
         llm: async function* (messages) {
           const last = messages[messages.length - 1];
           if (last.role === 'user' && /kashe|end/i.test(last.content)) {
@@ -190,7 +189,7 @@ describe('one language rule for the model', () => {
           }
           yield { type: 'text' as const, delta: 'Sannu da zuwa, ta yaya zan taimaka maka?' };
         },
-        tools: localToolDefinitions({ contactCentre: true }),
+        tools: localToolDefinitions(),
         runTool: async () => ({ ok: true }),
         log: () => undefined,
       },
@@ -203,7 +202,7 @@ describe('one language rule for the model', () => {
     sttEv.onFinal('Ka kashe wayar, na gode.', true);
     await session.done;
     expect(aminaSaid).toEqual(expect.arrayContaining(clipSentences(farewellFor('ha')).map((l) => pronounced(l, undefined, 'ha'))));
-    expect(farewellFor('pcm')).toMatch(/Plateau State Government Citizen Contact Centre/);
+    expect(farewellFor('pcm')).toMatch(/PLASCHEMA Helpline/);
     expect(farewellFor('en')).toMatch(/Thank you for calling/);
   }, 15_000);
 
@@ -224,12 +223,11 @@ describe('one language rule for the model', () => {
           },
           assistantVoice: new CachedSpeech({ name: 'spitch', voice: 'lucy', synthesize: async (t: string) => (lucySaid.push(t), tone) } as any, null),
           hausaVoice: new CachedSpeech({ name: 'spitch', voice: 'amina', synthesize: async (t: string) => (aminaSaid.push(t), tone) } as any, null),
-          governorVoice: null,
           llm: async function* () {
             llmCalls++;
             yield { type: 'text' as const, delta: 'Should not be called.' };
           },
-          tools: localToolDefinitions({ contactCentre: true }),
+          tools: localToolDefinitions(),
           runTool: async () => ({ ok: true }),
           log: () => undefined,
         },
@@ -244,7 +242,7 @@ describe('one language rule for the model', () => {
     await sHa.finish('completed');
     // The voice gets the spoken spellings; the transcript and the model get the written words.
     expect(aminaSaid).toEqual(welcomeClipsFor('ha').map((l) => pronounced(l, undefined, 'ha')));
-    expect(aminaSaid.join(' ')).toContain('Jihar-Filato');
+    expect(aminaSaid.join(' ')).toContain('Plas-cheh-ma');
     expect(sHa.transcript.find((t) => t.role === 'agent' && /Sannu/.test(t.message))?.message).toBe(welcomeFor('ha'));
     expect(welcomeFor('ha')).not.toMatch(/-/);
     expect(llmCalls).toBe(0);
@@ -268,11 +266,11 @@ describe('one language rule for the model', () => {
     for (const w of welcomeClips) expect(hausaStaticLines(true)).not.toContain(w);
   }, 15_000);
 
-  it("plays the owner's Hausa welcome recording, with nothing synthesised, and keeps the written words in the transcript", async () => {
-    const recording = hausaWelcomeRecording();
-    expect(recording).not.toBeNull();
-    // The recording on disk is the owner's file (8 kHz mono, about 6.35 s).
-    expect(recording!.length / 2 / 8000).toBeGreaterThan(6);
+  it("plays an installed Hausa welcome recording, with nothing synthesised, and keeps the written words in the transcript", async () => {
+    // The State contact centre's recording named the State line, so it is not
+    // shipped with PLASCHEMA: until PLASCHEMA records its own, the welcome is
+    // synthesised (welcomeClipsFor). The playback path is tested with a marker.
+    expect(hausaWelcomeRecording()).toBeNull();
     const aminaSaid: string[] = [];
     let llmCalls = 0;
     let sttEv: any = null;
@@ -293,12 +291,11 @@ describe('one language rule for the model', () => {
         assistantVoice: new CachedSpeech({ name: 'spitch', voice: 'lucy', synthesize: async () => tone } as any, null),
         hausaVoice: new CachedSpeech({ name: 'spitch', voice: 'amina', synthesize: async (t: string) => (aminaSaid.push(t), tone) } as any, null),
         hausaWelcome: marker,
-        governorVoice: null,
         llm: async function* () {
           llmCalls++;
           yield { type: 'text' as const, delta: 'Should not be called.' };
         },
-        tools: localToolDefinitions({ contactCentre: true }),
+        tools: localToolDefinitions(),
         runTool: async () => ({ ok: true }),
         log: () => undefined,
       },
@@ -323,15 +320,15 @@ describe('one language rule for the model', () => {
     );
     expect(pronounced('Ta yaya zan iya taimaka maka yau?', undefined, 'ha')).toBe('Ta yaya zan iya taimaka maka yau?');
     expect(welcomeClipsFor('ha')).toEqual([
-      "Sannu da zuwa Cibiyar Tuntuɓar Jama'a. Ta Gwamnatin Jihar Filato.",
+      'Sannu da zuwa layin taimako na PLASCHEMA.',
       'Don farawa, mene ne cikakken sunanka?',
     ]);
     expect(welcomeClipsFor('ha').map((l) => pronounced(l, undefined, 'ha'))).toEqual([
-      "Sannu da zuwa Cibiyar Tuntuɓar Jama'a. Ta Gwamnatin Jihar-Filato.",
+      'Sannu da zuwa layin taimako na Plas-cheh-ma.',
       'Don farawa, mene ne cikakken sunanka?',
     ]);
     expect(sentenceEnd('Gwamnatin Jihar Filato. Muna yi maka fatan alheri. ')).toBe('Gwamnatin Jihar Filato.'.length);
-    expect(clipSentences(farewellFor('ha'))[0]).toMatch(/Jihar Filato\.$/);
+    expect(clipSentences(farewellFor('ha'))[0]).toBe('Mun gode da kiran layin taimako na PLASCHEMA.');
     // English keeps Platoe as confirmed by ear.
     expect(pronounced('Welcome to Plateau State.', undefined, 'en')).toBe('Welcome to Platoe State.');
     // "Ka yi" / "Ki yi" are two words in Hausa; single words like "sake" stay unsplit (1 Dec 2026).
@@ -374,11 +371,10 @@ describe('one language rule for the model', () => {
         },
         assistantVoice: new CachedSpeech({ name: 'spitch', voice: 'lucy', synthesize: async (t: string) => (lucySaid.push(t), tone) } as any, null),
         hausaVoice: new CachedSpeech({ name: 'spitch', voice: 'amina', synthesize: async (t: string) => (aminaSaid.push(t), tone) } as any, null),
-        governorVoice: null,
         llm: async function* () {
           yield { type: 'text' as const, delta: 'Sure, continuing in English.' };
         },
-        tools: localToolDefinitions({ contactCentre: true }),
+        tools: localToolDefinitions(),
         runTool: async () => ({ ok: true }),
         log: () => undefined,
       },
@@ -413,11 +409,10 @@ describe('one language rule for the model', () => {
         },
         assistantVoice: new CachedSpeech({ name: 'spitch', voice: 'lucy', synthesize: async (t: string) => (lucy2.push(t), tone) } as any, null),
         hausaVoice: new CachedSpeech({ name: 'spitch', voice: 'amina', synthesize: async (t: string) => (amina2.push(t), tone) } as any, null),
-        governorVoice: null,
         llm: async function* () {
           yield { type: 'text' as const, delta: 'Kayi hakuri Malam Steven. Barka da sake dawowa!' };
         },
-        tools: localToolDefinitions({ contactCentre: true }),
+        tools: localToolDefinitions(),
         runTool: async () => ({ ok: true }),
         log: () => undefined,
       },
@@ -524,7 +519,6 @@ describe('review of #183 (30 Nov 2026)', () => {
         close: () => undefined,
         stt: async () => ({ send: () => undefined, close: () => undefined }),
         ...voices(said),
-        governorVoice: null,
         llm: async function* () {},
         tools: [],
         runTool: async () => ({ ok: true }),
@@ -556,7 +550,6 @@ describe('review of #183 (30 Nov 2026)', () => {
         stt: async () => ({ send: () => undefined, close: () => undefined }),
         ...voices(said2),
         hausaWelcome: marker,
-        governorVoice: null,
         llm: async function* () {},
         tools: [],
         runTool: async () => ({ ok: true }),
@@ -585,13 +578,12 @@ describe('review of #183 (30 Nov 2026)', () => {
           return { send: () => undefined, close: () => undefined };
         },
         ...voices({ lucy: [], amina: [] }),
-        governorVoice: null,
         llm: async function* () {
           turn++;
           if (turn === 1) yield { type: 'tool_calls' as const, calls: [{ id: 't1', type: 'function', function: { name: 'set-call-language', arguments: '{"language":"pcm"}' } }] as any };
           else yield { type: 'text' as const, delta: 'Okay.' };
         },
-        tools: localToolDefinitions({ contactCentre: true }),
+        tools: localToolDefinitions(),
         runTool: async (name, args) => {
           if (name === 'update-caller-profile' && args.preferredLanguage) saved.push(args.preferredLanguage);
           return { ok: true };
@@ -650,13 +642,12 @@ describe('Spitch Hausa STT integration in VoiceSession', () => {
         },
         assistantVoice: new CachedSpeech({ name: 'spitch', voice: 'lucy', synthesize: async () => tone } as any, null),
         hausaVoice: new CachedSpeech({ name: 'spitch', voice: 'amina', synthesize: async () => tone } as any, null),
-        governorVoice: null,
         llm: async function* (messages) {
           const last = messages[messages.length - 1];
           if (last?.role === 'user' && typeof last.content === 'string') seenByLlm.push(last.content);
           yield { type: 'text' as const, delta: 'Mun ji korafinku.' };
         },
-        tools: localToolDefinitions({ contactCentre: true }),
+        tools: localToolDefinitions(),
         runTool: async () => ({ ok: true }),
         log: (event, detail) => logs.push([event, detail]),
       },
@@ -708,13 +699,12 @@ describe('Spitch Hausa STT integration in VoiceSession', () => {
           return 'should not run';
         },
         assistantVoice: new CachedSpeech({ name: 'spitch', voice: 'lucy', synthesize: async () => tone } as any, null),
-        governorVoice: null,
         llm: async function* (messages) {
           const last = messages[messages.length - 1];
           if (last?.role === 'user' && typeof last.content === 'string') enSeen.push(last.content);
           yield { type: 'text' as const, delta: 'Okay.' };
         },
-        tools: localToolDefinitions({ contactCentre: true }),
+        tools: localToolDefinitions(),
         runTool: async () => ({ ok: true }),
         log: () => undefined,
       },
@@ -734,7 +724,7 @@ describe('Spitch Hausa STT integration in VoiceSession', () => {
   it('guides search-knowledge to query in English for Hausa/Pidgin calls and reject unrelated office results', () => {
     expect(KNOWLEDGE_RULE).toContain('Always write the search-knowledge query in English');
     expect(KNOWLEDGE_RULE).toContain('do NOT read an unrelated office or result');
-    const searchTool = localToolDefinitions({ contactCentre: true }).find((t) => t.function.name === 'search-knowledge');
+    const searchTool = localToolDefinitions().find((t) => t.function.name === 'search-knowledge');
     const queryDesc = String((searchTool?.function.parameters as any)?.properties?.query?.description ?? '');
     expect(queryDesc).toContain('Always write the search query in English');
 
@@ -775,13 +765,12 @@ describe('Spitch Hausa STT integration in VoiceSession', () => {
         },
         assistantVoice: new CachedSpeech({ name: 'spitch', voice: 'lucy', synthesize: async (t: string) => (spoken.push(t), tone) } as any, null),
         hausaVoice: new CachedSpeech({ name: 'spitch', voice: 'amina', synthesize: async (t: string) => (spoken.push(t), tone) } as any, null),
-        governorVoice: null,
         llm: async function* (messages) {
           const last = [...messages].reverse().find((m) => m.role === 'user') as any;
           llmSeen.push(String(last?.content ?? ''));
           yield { type: 'text' as const, delta: 'Understood.' };
         },
-        tools: localToolDefinitions({ contactCentre: true }),
+        tools: localToolDefinitions(),
         runTool: async () => ({ ok: true }),
         log: () => undefined,
       },

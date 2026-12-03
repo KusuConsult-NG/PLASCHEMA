@@ -1,4 +1,4 @@
-import { agentToolCatalog, CALLER_VARIABLE, CONTACT_CENTRE_TOOLS, CONVERSATION_VARIABLE, TOOL_NAMES, type ToolName } from '../agent-tools/agent-tool-catalog';
+import { agentToolCatalog, CALLER_VARIABLE, CONVERSATION_VARIABLE, TOOL_NAMES, type ToolName } from '../agent-tools/agent-tool-catalog';
 import type { AgentToolsService, ToolResult } from '../agent-tools/agent-tools.service';
 
 /**
@@ -55,11 +55,6 @@ export const SET_CALL_LANGUAGE_TOOL: OpenAiTool = {
 };
 
 /**
- * `contactCentre`: the State contact centre's line, which takes reports and
- * books callbacks only (CONTACT_CENTRE_TOOLS). Every other agency gets every
- * catalog tool, as before.
- */
-/**
  * A catalog description as the multilingual local line needs it: the
  * catalog's "this call stays in English regardless" is for the ElevenLabs
  * backup line, and here contradicted the line's own language rule.
@@ -68,10 +63,9 @@ export function localDescription(text: string): string {
   return text.replace(/\s*Recorded for officers only: this call stays in English regardless\./g, ' Recorded for officers.');
 }
 
-export function localToolDefinitions(opts: { contactCentre?: boolean } = {}): OpenAiTool[] {
+export function localToolDefinitions(): OpenAiTool[] {
   const catalog = agentToolCatalog({ baseUrl: 'http://local.invalid', authorization: 'local' });
-  const names = opts.contactCentre ? LOCAL_TOOLS.filter((t) => CONTACT_CENTRE_TOOLS.has(t)) : LOCAL_TOOLS;
-  const defs = names.map((name) => {
+  const defs = LOCAL_TOOLS.map((name) => {
     const cfg: any = (catalog[name] as any).toolConfig;
     const schema = cfg.apiSchema.requestBodySchema;
     const properties: Record<string, unknown> = {};

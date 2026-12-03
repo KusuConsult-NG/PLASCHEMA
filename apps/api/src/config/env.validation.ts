@@ -73,8 +73,6 @@ export const ENV_SPECS: EnvSpec[] = [
   { key: 'TWILIO_ACCOUNT_SID', required: false, description: 'Twilio Account SID (required for Voice AI telephony)' },
   { key: 'TWILIO_AUTH_TOKEN', required: false, description: 'Twilio Auth Token (required for Voice AI telephony)' },
   { key: 'TELNYX_PUBLIC_KEY', required: false, description: 'Telnyx Ed25519 public key (required to verify Telnyx webhooks)' },
-  { key: 'SUPABASE_URL', required: false, description: 'Supabase project URL — with SUPABASE_SERVICE_ROLE_KEY, uploaded documents and selfies are stored in Supabase Storage' },
-  { key: 'SUPABASE_SERVICE_ROLE_KEY', required: false, description: 'Supabase service role key (see SUPABASE_URL)' },
   // ── Email, over HTTPS, from whichever provider is configured ──────────────
   //
   // SMTP is NOT an alternative on this host: Render blocks outbound traffic to

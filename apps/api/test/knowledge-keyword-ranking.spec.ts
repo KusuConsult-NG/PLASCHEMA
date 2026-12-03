@@ -20,7 +20,7 @@ import { QdrantRAGService } from '@ace/orchestrator';
 
 const LINEUP_TITLE = 'December Tourism Month 2026 — Plateau State Events Lineup';
 const LINEUP = readFileSync(
-  join(__dirname, '..', '..', '..', 'data', 'mda-knowledge', 'December-Tourism-Month-2026-Events.md'),
+  join(__dirname, 'fixtures', 'long-events-lineup.md'),
   'utf8'
 );
 
