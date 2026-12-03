@@ -78,6 +78,7 @@ async function bootstrap() {
   const jsonBodyLimit = process.env.JSON_BODY_LIMIT ?? process.env.MAX_JSON_BODY_SIZE ?? '70mb';
   app.useBodyParser('json', { limit: jsonBodyLimit });
   app.useBodyParser('urlencoded', { extended: true, limit: '1mb' });
+  app.useBodyParser('raw', { type: ['audio/wav', 'audio/x-wav', 'application/octet-stream'], limit: '60mb' });
 
   // Behind a load balancer / reverse proxy (Render, Nginx, Cloudflare) the
   // client IP arrives in X-Forwarded-For. Without trust proxy, ThrottlerGuard

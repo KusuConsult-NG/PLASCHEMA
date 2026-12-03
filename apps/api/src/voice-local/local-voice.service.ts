@@ -12,6 +12,8 @@ import {
   type AgentOrganization,
 } from '../agent-tools/agent-tool-catalog';
 import { AgentToolsService } from '../agent-tools/agent-tools.service';
+import type { LiveConversation } from '../agent-tools/elevenlabs-live.service';
+import type { TakeoverOutcome } from '../agent-tools/elevenlabs-takeover.service';
 import { ElevenLabsWebhookService, type PostCallPayload } from '../agent-tools/elevenlabs-webhook.service';
 import {
   VOICE_MODEL_ID,
@@ -115,7 +117,10 @@ export class LocalVoiceService implements OnModuleInit, OnModuleDestroy {
   private server: net.Server | null = null;
   private readonly pending = new Map<string, Registration>();
   private readonly outcomes = new Map<string, { outcome: Outcome; at: number }>();
+  private readonly transferTargets = new Map<string, { target: string; at: number }>();
+  private readonly pendingFullRecordings = new Map<string, { audio: Buffer; at: number }>();
   private readonly live = new Set<VoiceSession>();
+  private readonly liveMeta = new Map<string, { reg: Registration; session: VoiceSession }>();
   private cache: TtsCache | null = null;
   /** Replaceable in tests: the provider each part talks to. */
   stt: SttFactory = deepgramStt;
@@ -292,9 +297,14 @@ export class LocalVoiceService implements OnModuleInit, OnModuleDestroy {
 
   outcomeOf(uuid: string): string {
     const o = this.outcomes.get(uuid);
-    if (o) return o.outcome;
-    // Registered but the audio never arrived: Asterisk could not connect, so
-    // the caller has heard nothing yet — ElevenLabs should take it.
+    if (o) {
+      if (o.outcome === 'transfer') {
+        const target = this.transferTargets.get(uuid)?.target;
+        return target ? `transfer ${target}` : 'completed';
+      }
+      return o.outcome;
+    }
+    // Registered but the audio never arrived: Asterisk could not connect.
     if (this.pending.has(uuid)) return 'fallback';
     return 'unknown';
   }
@@ -303,6 +313,8 @@ export class LocalVoiceService implements OnModuleInit, OnModuleDestroy {
     const now = Date.now();
     for (const [k, v] of this.pending) if (now - v.at > REGISTRATION_TTL_MS) this.pending.delete(k);
     for (const [k, v] of this.outcomes) if (now - v.at > OUTCOME_TTL_MS) this.outcomes.delete(k);
+    for (const [k, v] of this.transferTargets) if (now - v.at > OUTCOME_TTL_MS) this.transferTargets.delete(k);
+    for (const [k, v] of this.pendingFullRecordings) if (now - v.at > OUTCOME_TTL_MS) this.pendingFullRecordings.delete(k);
   }
 
   // ── Step 2: the call ──────────────────────────────────────────────────────
@@ -452,6 +464,9 @@ export class LocalVoiceService implements OnModuleInit, OnModuleDestroy {
       },
     );
     this.live.add(session);
+    if (!reg.testCall) {
+      this.liveMeta.set(`local-${reg.uuid}`, { reg, session });
+    }
     void session.done.then(() => this.after(reg, session));
     onSession?.(session);
     await session.start();
@@ -488,8 +503,9 @@ export class LocalVoiceService implements OnModuleInit, OnModuleDestroy {
 
   private async after(reg: Registration, session: VoiceSession): Promise<void> {
     this.live.delete(session);
+    this.liveMeta.delete(`local-${reg.uuid}`);
     const outcome = session.outcome ?? 'completed';
-    // Counted for the system health page: why calls reach the backup line.
+    // Counted for the system health page: why calls fail over.
     if (outcome === 'fallback' && !reg.testCall) void recordFailover('session', session.failure ?? 'unknown');
     // The check on every finished call (call-quality.ts): the release gate's
     // rules plus a caller saying they were not heard. Rule codes and turns are
@@ -526,8 +542,9 @@ export class LocalVoiceService implements OnModuleInit, OnModuleDestroy {
     const durationSecs = Math.round((Date.now() - session.startedAt) / 1000);
     const conversationId = `local-${reg.uuid}`;
     const handedOver = session.outcome === 'fallback';
+    const transferred = session.outcome === 'transfer';
     const summary = handedOver
-      ? `Started on the platform's own voice line and handed to the backup voice agent (${session.failure ?? 'provider failure'}).`
+      ? `Started on the platform's own voice line and ended due to a provider error (${session.failure ?? 'provider failure'}).`
       : await this.summarise(session).catch(() => null);
 
     const payload: PostCallPayload = {
@@ -546,7 +563,11 @@ export class LocalVoiceService implements OnModuleInit, OnModuleDestroy {
         metadata: {
           start_time_unix_secs: Math.floor(session.startedAt / 1000),
           call_duration_secs: durationSecs,
-          termination_reason: handedOver ? 'handed to backup voice agent' : session.outcome ?? 'completed',
+          termination_reason: transferred
+            ? 'transferred to human officer'
+            : handedOver
+              ? 'provider failure'
+              : session.outcome ?? 'completed',
           phone_call: {
             type: 'sip_trunking',
             direction: 'inbound',
@@ -565,14 +586,23 @@ export class LocalVoiceService implements OnModuleInit, OnModuleDestroy {
       return;
     }
 
-    // The audio: ours, so it is kept in our own storage.
-    if (session.recorder.frames > 0 && storageDriver() !== 'none') {
-      const stored = await uploadObject(CALL_RECORDING_BUCKET, reg.organizationId, `${reg.uuid}.wav`, session.recorder.toWav(), 'audio/wav');
-      await prisma.callLog.update({ where: { callSid: conversationId }, data: { recordingUrl: localRecordingRef(stored) } });
+    // Prefer a full-call MixMonitor WAV if Asterisk already uploaded it; otherwise
+    // save the AudioSocket WAV now (attachFullRecording replaces it once the full
+    // bridged call — including any human agent takeover — ends).
+    if (storageDriver() !== 'none') {
+      const pendingFull = this.pendingFullRecordings.get(reg.uuid);
+      if (pendingFull) {
+        this.pendingFullRecordings.delete(reg.uuid);
+        const stored = await uploadObject(CALL_RECORDING_BUCKET, reg.organizationId, `${reg.uuid}-full.wav`, pendingFull.audio, 'audio/wav');
+        await prisma.callLog.update({ where: { callSid: conversationId }, data: { recordingUrl: localRecordingRef(stored) } });
+      } else if (session.recorder.frames > 0) {
+        const stored = await uploadObject(CALL_RECORDING_BUCKET, reg.organizationId, `${reg.uuid}.wav`, session.recorder.toWav(), 'audio/wav');
+        await prisma.callLog.update({ where: { callSid: conversationId }, data: { recordingUrl: localRecordingRef(stored) } });
+      }
     }
   }
 
-  /** One sentence for the call list, as ElevenLabs' analysis gives. Best effort. */
+  /** One sentence for the call list. Best effort. */
   private async summarise(session: VoiceSession): Promise<string | null> {
     const req = callSummaryRequest(session.transcript);
     if ('fixed' in req) return req.fixed;
@@ -588,6 +618,150 @@ export class LocalVoiceService implements OnModuleInit, OnModuleDestroy {
     return data?.choices?.[0]?.message?.content?.trim() || null;
   }
 
+  // ── Live console feed, human takeover & full-call recordings ──────────────
+
+  /** Active Spitch/Asterisk voice calls for one organization, for the Agent Console. */
+  liveConversationsFor(organizationId: string): LiveConversation[] {
+    const now = Date.now();
+    const out: LiveConversation[] = [];
+    for (const [conversationId, { reg, session }] of this.liveMeta) {
+      if (reg.organizationId !== organizationId) continue;
+      const turns = session.transcript
+        .filter((t) => t.message?.trim())
+        .map((t) => ({
+          role: t.role,
+          message: t.message.trim(),
+          timeInCallSecs: t.atSecs,
+        }));
+      out.push({
+        conversationId,
+        agentId: 'local-voice',
+        status: session.outcome ? 'processing' : 'in-progress',
+        startedAt: new Date(session.startedAt).toISOString(),
+        durationSecs: Math.max(0, Math.round((now - session.startedAt) / 1000)),
+        channel: 'voice',
+        customerNumber: reg.callerNumber || null,
+        turns,
+        turnCount: turns.length,
+      });
+    }
+    return out;
+  }
+
+  /**
+   * Sanitizes a dial target (PBX extension, ring group, or E.164 phone number)
+   * so nothing passed to Asterisk's `Dial(PJSIP/<target>@...)` can inject dialplan syntax.
+   */
+  static sanitizeTransferTarget(raw: string | null | undefined): string | null {
+    if (!raw) return null;
+    const cleaned = raw.trim().replace(/[\s()-]+/g, '');
+    if (!/^[+0-9*#a-zA-Z_-]{2,32}$/.test(cleaned)) return null;
+    return cleaned;
+  }
+
+  /**
+   * Resolves the human-agent destination for live takeover:
+   * 1) explicit target passed by the operator,
+   * 2) organization's TelephonyConfig.forwardingNumber (Settings → Voice & Telephony),
+   * 3) deployment-level LOCAL_VOICE_TRANSFER_TARGET.
+   */
+  async resolveTransferTarget(organizationId: string, explicitTarget?: string): Promise<string | null> {
+    const explicit = LocalVoiceService.sanitizeTransferTarget(explicitTarget);
+    if (explicit) return explicit;
+
+    const line = await prisma.telephonyConfig
+      .findFirst({
+        where: { organizationId, forwardingNumber: { not: null } },
+        orderBy: [{ isDefault: 'desc' }, { updatedAt: 'desc' }],
+        select: { forwardingNumber: true },
+      })
+      .catch(() => null);
+    const fromOrg = LocalVoiceService.sanitizeTransferTarget(line?.forwardingNumber);
+    if (fromOrg) return fromOrg;
+
+    return LocalVoiceService.sanitizeTransferTarget(process.env.LOCAL_VOICE_TRANSFER_TARGET);
+  }
+
+  /**
+   * Live human agent takeover for an active Spitch/Asterisk voice call.
+   *
+   * Resolves and validates the transfer target BEFORE touching the call. Once
+   * confirmed, records `transfer <target>` for Asterisk's outcome check, plays
+   * a brief language-aware handoff announcement in Spitch, and closes the
+   * AudioSocket leg so Asterisk bridges the live caller straight to the officer.
+   */
+  async takeOverCall(
+    organizationId: string,
+    conversationId: string,
+    opts: { target?: string; announcement?: string } = {},
+  ): Promise<TakeoverOutcome> {
+    const entry = this.liveMeta.get(conversationId);
+    if (!entry) {
+      return { taken: false, reason: 'That call has already ended.' };
+    }
+    if (entry.reg.organizationId !== organizationId) {
+      return { taken: false, reason: 'That call does not belong to this organization.' };
+    }
+
+    const target = await this.resolveTransferTarget(organizationId, opts.target);
+    if (!target) {
+      return {
+        taken: false,
+        reason:
+          'No human-agent transfer destination is configured. Save a Forwarding Number under Settings → Voice & Telephony (or set LOCAL_VOICE_TRANSFER_TARGET on the server).',
+      };
+    }
+
+    this.transferTargets.set(entry.reg.uuid, { target, at: Date.now() });
+    const started = await entry.session.requestTransfer(opts.announcement);
+    if (!started) {
+      return { taken: false, reason: 'That call is already ending or being transferred.' };
+    }
+
+    this.log.log(`voice_local_takeover_initiated org=${organizationId} call=${conversationId} target=${target}`);
+    return {
+      taken: true,
+      channel: 'voice',
+      message: `Transferring caller to ${target}. The AI assistant is dropping off and the call remains recorded.`,
+    };
+  }
+
+  /**
+   * Attaches the full-call Asterisk MixMonitor WAV recording (covering BOTH the
+   * AI conversation and any live human agent takeover) to the CallLog so staff
+   * can play back the entire call in the dashboard.
+   */
+  async attachFullRecording(uuid: string, audio: Buffer): Promise<boolean> {
+    if (!/^[0-9a-f-]{36}$/i.test(uuid)) return false;
+    if (audio.length <= 44 || audio.length > 60 * 1024 * 1024) return false;
+    // Basic WAV container check (RIFF .... WAVE).
+    if (audio.subarray(0, 4).toString('ascii') !== 'RIFF' || audio.subarray(8, 12).toString('ascii') !== 'WAVE') {
+      this.log.warn(`voice_local_full_recording_invalid_wav uuid=${uuid} bytes=${audio.length}`);
+      return false;
+    }
+    if (storageDriver() === 'none') return false;
+
+    const callSid = `local-${uuid}`;
+    const call = await prisma.callLog
+      .findUnique({ where: { callSid }, select: { id: true, organizationId: true } })
+      .catch(() => null);
+
+    if (!call) {
+      // Asterisk can finish uploading while `record()` is still generating the summary.
+      // Buffer briefly so `record()` attaches this full WAV as soon as the CallLog is written.
+      this.pendingFullRecordings.set(uuid, { audio, at: Date.now() });
+      this.log.log(`voice_local_full_recording_buffered uuid=${uuid} bytes=${audio.length}`);
+      return true;
+    }
+
+    const stored = await uploadObject(CALL_RECORDING_BUCKET, call.organizationId, `${uuid}-full.wav`, audio, 'audio/wav');
+    await prisma.callLog.update({
+      where: { id: call.id },
+      data: { recordingUrl: localRecordingRef(stored) },
+    });
+    this.log.log(`voice_local_full_recording_attached org=${call.organizationId} call=${call.id} bytes=${audio.length}`);
+    return true;
+  }
 
   /** For the readiness screen and tests. */
   liveCalls(): number {

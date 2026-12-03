@@ -32,9 +32,10 @@
  * the last one leaves. An always-on poller across every tenant would spend a
  * rate limit budget on an empty room.
  */
-import { Injectable, Logger, OnModuleDestroy } from '@nestjs/common';
+import { forwardRef, Inject, Injectable, Logger, OnModuleDestroy, Optional } from '@nestjs/common';
 import { prisma } from '@ace/database';
 import { ElevenLabsApi } from './elevenlabs-client';
+import { LocalVoiceService } from '../voice-local/local-voice.service';
 
 /** How often a watched organization is polled. */
 export const POLL_INTERVAL_MS = 4_000;
@@ -86,7 +87,10 @@ export class ElevenLabsLiveService implements OnModuleDestroy {
   private timer: NodeJS.Timeout | null = null;
   private sink: LiveSink | null = null;
 
-  constructor(private readonly api: ElevenLabsApi) {}
+  constructor(
+    private readonly api: ElevenLabsApi,
+    @Optional() @Inject(forwardRef(() => LocalVoiceService)) private readonly localVoice?: LocalVoiceService,
+  ) {}
 
   /**
    * Where snapshots go. Set by the gateway at construction rather than injected
@@ -180,20 +184,29 @@ export class ElevenLabsLiveService implements OnModuleDestroy {
   }
 
   /**
-   * Everything this organization's agent is saying right now.
+   * Everything this organization's voice line is saying right now (Spitch local
+   * calls first, plus any legacy hosted agent conversations when configured).
    *
    * Public so the console can fetch a snapshot on load rather than waiting a
    * poll interval to see anything.
    */
   async fetchLive(organizationId: string): Promise<LiveConversation[]> {
+    const localLive = this.localVoice?.liveConversationsFor(organizationId) ?? [];
+
     const config = await prisma.hostedAgentConfig.findUnique({
       where: { organizationId },
       select: { agentId: true, apiKey: true },
     });
-    // No agent means nothing to watch. Not an error — most tenants are here.
-    if (!config?.agentId) return [];
+    // No hosted agent configured (the normal Spitch setup) — return local live calls directly.
+    if (!config?.agentId) return localLive;
 
-    const client = this.api.for(this.api.keyFor(organizationId, config.apiKey));
+    let client: any;
+    try {
+      client = this.api.for(this.api.keyFor(organizationId, config.apiKey));
+    } catch (err) {
+      if (localLive.length > 0) return localLive;
+      throw err;
+    }
 
     let page;
     try {
@@ -204,11 +217,12 @@ export class ElevenLabsLiveService implements OnModuleDestroy {
         pageSize: 30,
       });
     } catch (err) {
+      if (localLive.length > 0) return localLive;
       this.api.fail('the live conversation list', err);
     }
 
     const live = (page.conversations ?? []).filter((c: any) => LIVE_STATUSES.has(c.status));
-    if (live.length === 0) return [];
+    if (live.length === 0) return localLive;
 
     const details = await Promise.all(
       live.map(async (summary: any) => {
@@ -228,7 +242,7 @@ export class ElevenLabsLiveService implements OnModuleDestroy {
       })
     );
 
-    return details;
+    return [...localLive, ...details];
   }
 
   /**

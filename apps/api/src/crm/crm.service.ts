@@ -8,6 +8,7 @@ import { WorkflowTriggerService } from '../workflows/workflow-trigger.service';
 import { LeadStatus, DealStage, TicketStatus, TicketPriority } from '@ace/shared-types';
 import { PdfGeneratorService } from '@ace/pdf-generator';
 import { SUPPORTED_LANGUAGES, type Language } from '@ace/orchestrator';
+import { scheduleResolutionCallback } from '../telephony/callback-scheduling';
 
 /**
  * A reference prefix derived from the agency's own name.
@@ -351,13 +352,18 @@ export class CrmService {
     ticketId: string,
     status: TicketStatus,
     organizationId: string,
-    actor: Actor
+    actor: Actor,
+    opts?: { resolutionNote?: string; preferredTime?: string; scheduleCallback?: boolean }
   ) {
     const ticket = await prisma.ticket.findFirst({ where: { id: ticketId, organizationId } });
     if (!ticket) throw new NotFoundException('Ticket not found');
     const updated = await prisma.ticket.update({
       where: { id: ticketId },
-      data: { status },
+      data: {
+        status,
+        ...(status === 'RESOLVED' && !ticket.resolvedAt ? { resolvedAt: new Date() } : {}),
+        ...(opts?.resolutionNote?.trim() ? { resolutionOutcome: opts.resolutionNote.trim().slice(0, 4000) } : {}),
+      },
       include: { contact: true },
     });
 
@@ -370,6 +376,20 @@ export class CrmService {
       previousValue: { status: ticket.status },
       newValue: { status: updated.status, ticketNumber: updated.ticketNumber },
     });
+
+    if (status === 'RESOLVED' && ticket.status !== 'RESOLVED' && opts?.scheduleCallback !== false) {
+      const resolutionCallback = await scheduleResolutionCallback({
+        organizationId,
+        ticketId: ticket.id,
+        ticketNumber: ticket.ticketNumber,
+        subject: ticket.subject,
+        contactId: ticket.contactId,
+        isAnonymous: ticket.isAnonymous,
+        resolutionOutcome: opts?.resolutionNote ?? ticket.resolutionOutcome,
+        preferredTime: opts?.preferredTime,
+      });
+      return { ...updated, resolutionCallback };
+    }
 
     return updated;
   }

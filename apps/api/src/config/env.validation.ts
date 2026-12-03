@@ -145,6 +145,12 @@ export const ENV_SPECS: EnvSpec[] = [
   { key: 'STORAGE_DIR', required: false, description: 'Single-server deployment: a PERMANENT, backed-up directory for uploads and call recordings' },
   { key: 'STORAGE_LINK_SECRET', required: false, description: 'Signs the expiring links to files kept on this server (STORAGE_DIR). The single-server installer generates one; unset, links are signed with a key derived from JWT_SECRET' },
   { key: 'LOCAL_VOICE_PIPELINE', required: false, description: 'Set to 1 to answer calls on this server (Asterisk AudioSocket → Deepgram → OpenAI → Spitch)' },
+  {
+    key: 'LOCAL_VOICE_TRANSFER_TARGET',
+    required: false,
+    description:
+      'Optional default PBX extension or forwarding phone number for live human agent takeover when an organization has no forwardingNumber saved in Settings → Voice & Telephony.',
+  },
   { key: 'ENCRYPTION_KEY', required: false, description: 'AES-256 key (openssl rand -base64 32) for credentials at rest — unset, storing encrypted provider credentials is REFUSED rather than written in the clear' },
   { key: 'ENCRYPTION_KEY_PREVIOUS', required: false, description: 'The key retired at the last rotation, tried only on decrypt; remove once scripts/encrypt-secrets.js --apply has re-encrypted everything' },
   { key: 'CALLBACK_AUTO_DIAL', required: false, description: 'Set to 1 to ring every due callback automatically. OFF by default: an officer rings the enrollee from the Callbacks page with the update they are owed' },

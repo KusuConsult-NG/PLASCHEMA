@@ -1,16 +1,26 @@
-import { Body, Controller, ForbiddenException, Get, Header, HttpCode, Param, Post, Query } from '@nestjs/common';
+import {
+  BadRequestException,
+  Body,
+  Controller,
+  ForbiddenException,
+  Get,
+  Header,
+  Headers,
+  HttpCode,
+  Param,
+  Post,
+  Query,
+  Req,
+} from '@nestjs/common';
+import type { Request } from 'express';
 import { SkipThrottle } from '@nestjs/throttler';
 import { LocalVoiceService } from './local-voice.service';
 
 /**
  * Called by Asterisk's CURL() on the same server, never by a browser. Plain
  * text replies because the dialplan reads them with CUT(): `ok <uuid>`,
- * `fallback <reason>`, or an outcome word. Authenticated by the shared
- * LOCAL_VOICE_SECRET that only the API and the bridge's config hold.
- *
- * A wrong secret is 403 — and the dialplan treats anything but `ok` as
- * fallback, so even a misconfigured secret costs the caller nothing: they get
- * the ElevenLabs agent, exactly as before this existed.
+ * `fallback <reason>`, `transfer <target>`, or an outcome word. Authenticated
+ * by the shared LOCAL_VOICE_SECRET that only the API and the bridge's config hold.
  */
 @SkipThrottle()
 @Controller('api/voice-local')
@@ -54,5 +64,45 @@ export class LocalVoiceController {
   async queueCallback(@Body() body: { secret?: string; from?: string; to?: string }): Promise<string> {
     if (!this.voice.secretMatches(body?.secret)) throw new ForbiddenException('none bad-secret');
     return this.voice.queueCallback(body?.from ?? '', body?.to ?? '');
+  }
+
+  /**
+   * Receives the full-call WAV recording (AI + any live human agent takeover)
+   * uploaded by Asterisk's MixMonitor hangup handler on the same server.
+   */
+  @Post('recording/:uuid')
+  @HttpCode(200)
+  @Header('Content-Type', 'text/plain')
+  async uploadRecording(
+    @Param('uuid') uuid: string,
+    @Query('secret') querySecret: string | undefined,
+    @Headers('x-local-voice-secret') headerSecret: string | undefined,
+    @Req() req: Request & { rawBody?: Buffer },
+  ): Promise<string> {
+    if (!this.voice.secretMatches(headerSecret || querySecret)) {
+      throw new ForbiddenException('bad-secret');
+    }
+    const audio = await this.readAudioBuffer(req);
+    if (!audio || audio.length === 0) {
+      throw new BadRequestException('empty recording');
+    }
+    const ok = await this.voice.attachFullRecording(uuid, audio);
+    return ok ? 'ok' : 'ignored';
+  }
+
+  private async readAudioBuffer(req: Request & { rawBody?: Buffer }): Promise<Buffer> {
+    if (Buffer.isBuffer(req.body) && req.body.length > 0) return req.body;
+    if (Buffer.isBuffer(req.rawBody) && req.rawBody.length > 0) return req.rawBody;
+    if (req.readableEnded) return Buffer.alloc(0);
+    const chunks: Buffer[] = [];
+    let total = 0;
+    const maxBytes = 60 * 1024 * 1024;
+    for await (const chunk of req) {
+      const buf = Buffer.isBuffer(chunk) ? chunk : Buffer.from(chunk);
+      total += buf.length;
+      if (total > maxBytes) throw new BadRequestException('recording too large');
+      chunks.push(buf);
+    }
+    return Buffer.concat(chunks);
   }
 }

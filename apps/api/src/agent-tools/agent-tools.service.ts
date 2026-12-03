@@ -65,6 +65,7 @@ import { OnboardingService, type PhotoDeliveryChannel } from '../onboarding/onbo
 import { PlaschemaEnrolmentService } from '../enrolment/enrolment.service';
 import { PaymentsService } from '../payments/payments.service';
 import { HELPLINE_FAREWELL } from '../helpline';
+import { parseConvenientCallbackTime } from '../telephony/callback-scheduling';
 
 /**
  * The body ElevenLabs expects back from the conversation-start webhook — the
@@ -1327,10 +1328,12 @@ export class AgentToolsService implements OnModuleInit, OnModuleDestroy {
       phoneNumber: string;
       reason: string;
       whenMinutes?: number;
+      preferredTime?: string;
+      scheduledFor?: string;
       fullName?: string;
       callbackNumber?: string;
       numberConfirmed?: boolean | string;
-      /** true when the caller asked to move a callback they already have to whenMinutes. */
+      /** true when the caller asked to move a callback they already have to a new convenient time. */
       reschedule?: boolean | string;
     }
   ): Promise<ToolResult> {
@@ -1372,6 +1375,24 @@ export class AgentToolsService implements OnModuleInit, OnModuleDestroy {
 
       const contact = await this.contactFor(organizationId, input.phoneNumber, input.fullName);
 
+      // Remember the caller's stated convenient time on their contact record so
+      // later resolution callbacks can honour it automatically.
+      const savePreferredTime = async (pref: string | null) => {
+        if (!pref) return;
+        const meta = ((contact as any).metadata as Record<string, any>) || {};
+        await prisma.contact
+          .update({
+            where: { id: contact.id },
+            data: { metadata: { ...meta, preferredCallbackTime: pref } },
+          })
+          .catch(() => {});
+      };
+
+      const hasRequestedTime =
+        Number.isFinite(Number(input.whenMinutes)) ||
+        Boolean(input.preferredTime?.trim()) ||
+        Boolean(input.scheduledFor?.trim());
+
       // Check and create (or move) as ONE step for this citizen: two requests at
       // once each found no open callback and each made one (2 Dec 2026, C1).
       return await withCitizenCallbackLock(prisma, organizationId, contact.id, async (tx): Promise<ToolResult> => {
@@ -1388,25 +1409,41 @@ export class AgentToolsService implements OnModuleInit, OnModuleDestroy {
         });
         const spokenNumber = targetNumber.replace(/\D/g, '').split('').join(' ');
         const wantsMove = input.reschedule === true || /^(true|yes)$/i.test(String(input.reschedule ?? ''));
-        if (existing && wantsMove && Number.isFinite(Number(input.whenMinutes))) {
+        if (existing && wantsMove && hasRequestedTime) {
           // The caller asked to move the callback they already have (test call
           // local-0a9bafd4, 27 Nov 2026: "I need a call in seventy two hours" —
           // the line could only repeat that one was booked for tomorrow). The
           // same promise is moved, never a second one made.
-          const minutes = callbackMinutes(input.whenMinutes);
+          const schedule = parseConvenientCallbackTime({
+            whenMinutes: input.whenMinutes,
+            preferredTime: input.preferredTime,
+            scheduledFor: input.scheduledFor,
+          });
           const hours = await outboundContactHoursFrom(prisma, organizationId);
-          const dueAt = nextServiceTime(new Date(Date.now() + minutes * 60_000), hours);
-          const promisedText = callbackPromisedText(minutes);
+          const dueAt = nextServiceTime(schedule.targetTime, hours);
           const moved = await tx.callbackRequest.update({
             where: { id: existing.id },
-            data: { dueAt, promisedText, ...(input.callbackNumber?.trim() ? { phoneNumber: targetNumber } : {}) },
+            data: {
+              dueAt,
+              promisedText: schedule.promisedText,
+              ...(schedule.preferredTime ? { preferredTime: schedule.preferredTime } : {}),
+              ...(input.callbackNumber?.trim() ? { phoneNumber: targetNumber } : {}),
+            },
           });
+          await savePreferredTime(schedule.preferredTime);
           return {
             ok: true,
             speak:
               `I have moved your callback, reference ${spokenReference(callbackReference(moved))}. ` +
-              `Someone will call you back ${promisedText.toLowerCase()} on ${spokenNumber}.`,
-            data: { callbackId: moved.id, reference: callbackReference(moved), rescheduled: true, dueAt: dueAt.toISOString(), callbackNumber: targetNumber },
+              `Someone will call you back ${schedule.promisedText.toLowerCase()} on ${spokenNumber}.`,
+            data: {
+              callbackId: moved.id,
+              reference: callbackReference(moved),
+              rescheduled: true,
+              dueAt: dueAt.toISOString(),
+              preferredTime: moved.preferredTime ?? null,
+              callbackNumber: targetNumber,
+            },
           };
         }
         if (existing) {
@@ -1425,21 +1462,25 @@ export class AgentToolsService implements OnModuleInit, OnModuleDestroy {
               callbackId: existing.id,
               reference: callbackReference(existing),
               duplicate: true,
+              preferredTime: existing.preferredTime ?? null,
               callbackNumber: targetNumber,
               instruction:
-                'If the caller wants this callback at a different time, call request-callback again with reschedule=true and whenMinutes set to the time they asked for. It moves this callback; do not tell them to sort it out with the officer.',
+                'If the caller wants this callback at a different convenient time, call request-callback again with reschedule=true and preferredTime, scheduledFor, or whenMinutes set to the time they asked for. It moves this callback; do not tell them to sort it out with the officer.',
             },
           };
         }
 
-        const minutes = callbackMinutes(input.whenMinutes);
-        const promisedText = callbackPromisedText(minutes);
+        const schedule = parseConvenientCallbackTime({
+          whenMinutes: input.whenMinutes,
+          preferredTime: input.preferredTime,
+          scheduledFor: input.scheduledFor,
+        });
 
         // Outbound contact hours, matching the orchestrator's callback flow —
         // the same promise made on a voice call and on WhatsApp must fall due
         // at the same time.
         const hours = await outboundContactHoursFrom(prisma, organizationId);
-        const dueAt = nextServiceTime(new Date(Date.now() + minutes * 60_000), hours);
+        const dueAt = nextServiceTime(schedule.targetTime, hours);
 
         const row = await tx.callbackRequest.create({
           data: {
@@ -1448,17 +1489,25 @@ export class AgentToolsService implements OnModuleInit, OnModuleDestroy {
             contactId: contact.id,
             phoneNumber: targetNumber,
             reason: input.reason.trim().slice(0, 1000),
-            promisedText,
+            promisedText: schedule.promisedText,
+            preferredTime: schedule.preferredTime,
             dueAt,
           },
         });
+        await savePreferredTime(schedule.preferredTime);
 
         return {
           ok: true,
           speak:
             `That is arranged — your reference is ${spokenReference(callbackReference(row))}. ` +
-            `Someone will call you back ${promisedText.toLowerCase()} on ${targetNumber.replace(/\D/g, '').split('').join(' ')}.`,
-          data: { callbackId: row.id, reference: callbackReference(row), dueAt: dueAt.toISOString(), callbackNumber: targetNumber },
+            `Someone will call you back ${schedule.promisedText.toLowerCase()} on ${spokenNumber}.`,
+          data: {
+            callbackId: row.id,
+            reference: callbackReference(row),
+            dueAt: dueAt.toISOString(),
+            preferredTime: row.preferredTime ?? null,
+            callbackNumber: targetNumber,
+          },
         };
       });
     } catch (err) {

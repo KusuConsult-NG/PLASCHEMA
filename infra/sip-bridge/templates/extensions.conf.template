@@ -33,7 +33,13 @@ exten => s,1,NoOp(Inbound from PBX: caller=${CALLERID(num)} dialled=${EXTEN})
  same => n,Set(LV=${CURL(http://127.0.0.1:${API_PORT}/api/voice-local/register,secret=${LOCAL_VOICE_SECRET}&from=${URIENCODE(${CALLERID(num)})}&to=${URIENCODE(${TOLLFREE_E164})})})
  same => n,NoOp(voice-local register: ${LV})
  same => n,GotoIf($["${LV:0:3}" != "ok "]?unavailable)
+ same => n,Set(REC_UUID=${LV:3})
  same => n,Answer()
+ ; Full-call recording via MixMonitor (RECORD_CALLS=1, default): records the
+ ; ENTIRE call — both the AI conversation and any live human agent takeover —
+ ; and uploads the completed WAV to the API on hangup for dashboard playback.
+ same => n,ExecIf($["${RECORD_CALLS}" = "1"]?Set(CHANNEL(hangup_handler_push)=call-recording-upload,s,1))
+ same => n,ExecIf($["${RECORD_CALLS}" = "1"]?MixMonitor(/tmp/rec-${REC_UUID}.wav,b))
  same => n,ExecIf($["${INTRO_SOUND}" != ""]?Playback(${INTRO_SOUND}))
  ; NO jitter buffer on this path. One was added here on 27 Nov 2026
  ; (JITTERBUFFER(adaptive)=300,60,40) and the caller's audio stopped reaching
@@ -45,11 +51,23 @@ exten => s,1,NoOp(Inbound from PBX: caller=${CALLERID(num)} dialled=${EXTEN})
  ; leg ending returns here (option g), whatever the reason.
  ; c(slin): 16-bit linear at 8 kHz, which is what the voice line reads and
  ; writes.
- same => n,Dial(AudioSocket/127.0.0.1:${AUDIOSOCKET_PORT}/${LV:3}/c(slin),,g)
- same => n,Set(LVO=${CURL(http://127.0.0.1:${API_PORT}/api/voice-local/outcome/${LV:3}?secret=${LOCAL_VOICE_SECRET})})
+ same => n,Dial(AudioSocket/127.0.0.1:${AUDIOSOCKET_PORT}/${REC_UUID}/c(slin),,g)
+ same => n,Set(LVO=${CURL(http://127.0.0.1:${API_PORT}/api/voice-local/outcome/${REC_UUID}?secret=${LOCAL_VOICE_SECRET})})
  same => n,NoOp(voice-local outcome: ${LVO})
+ ; Live human agent takeover: the AI announced the transfer and ended AudioSocket
+ ; with `transfer <target>`. Bridge the still-connected caller straight to the
+ ; human officer while MixMonitor keeps recording the full call.
+ same => n,GotoIf($["${LVO:0:9}" = "transfer "]?human-transfer)
  same => n,GotoIf($["${LVO}" = "fallback"]?unavailable)
  same => n,GotoIf($["${LVO}" = "unknown"]?unavailable)
+ same => n,Hangup()
+
+ ; ── Live human agent takeover (PBX extension / forwarding number) ────────
+ same => n(human-transfer),Set(TARGET=${LVO:9})
+ same => n,NoOp(Live human takeover: uuid=${REC_UUID} target=${TARGET} endpoint=${TRANSFER_ENDPOINT})
+ same => n,Dial(PJSIP/${TRANSFER_DIAL_PREFIX}${TARGET}@${TRANSFER_ENDPOINT},45)
+ same => n,NoOp(Human takeover ended: DIALSTATUS=${DIALSTATUS} HANGUPCAUSE=${HANGUPCAUSE})
+ same => n,ExecIf($["${DIALSTATUS}" != "ANSWER"]?Playback(${FALLBACK_SOUND}))
  same => n,Hangup()
 
  ; ── Unavailable fallback (local voice line down or not enabled) ──────────
@@ -62,6 +80,16 @@ exten => s,1,NoOp(Inbound from PBX: caller=${CALLERID(num)} dialled=${EXTEN})
  same => n(ceiling),NoOp(Concurrent call ceiling reached: ${GROUP_COUNT(inbound)} > ${MAX_CONCURRENT_CALLS})
  same => n,Busy(5)
  same => n,Hangup(17)
+
+; ── Full-call recording upload on hangup ──────────────────────────────────
+; Stops MixMonitor so the WAV header is flushed cleanly, uploads the complete
+; recording (AI + human agent legs) to the API over localhost, and removes the
+; temporary file from /tmp.
+[call-recording-upload]
+exten => s,1,NoOp(Uploading full call recording: uuid=${REC_UUID})
+ same => n,StopMixMonitor()
+ same => n,ExecIf($["${REC_UUID}" != ""]?System(curl -fsS --max-time 30 -X POST -H "Content-Type: audio/wav" -H "X-Local-Voice-Secret: ${LOCAL_VOICE_SECRET}" --data-binary @/tmp/rec-${REC_UUID}.wav "http://127.0.0.1:${API_PORT}/api/voice-local/recording/${REC_UUID}" >/dev/null 2>&1; rm -f /tmp/rec-${REC_UUID}.wav))
+ same => n,Return()
 
 ; ── The waiting room ──────────────────────────────────────────────────────
 ; Every line is busy: the caller is answered, told so, and held, strictly in

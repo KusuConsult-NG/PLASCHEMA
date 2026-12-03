@@ -195,6 +195,7 @@ const MACHINE_FACING: Array<{ method: string; path: string; calledBy: string }> 
   { method: 'GET', path: '/api/voice-local/outcome/:uuid', calledBy: 'Asterisk dialplan CURL (same server)' },
   { method: 'POST', path: '/api/voice-local/queue-event', calledBy: 'Asterisk dialplan CURL (same server): the waiting room' },
   { method: 'POST', path: '/api/voice-local/queue-callback', calledBy: 'Asterisk dialplan CURL (same server): the waiting room' },
+  { method: 'POST', path: '/api/voice-local/recording/:uuid', calledBy: 'Asterisk hangup handler curl (same server): full-call MixMonitor WAV upload' },
 
   // ── Signed file links ──────────────────────────────────────────────────
   //

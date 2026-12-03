@@ -36,6 +36,19 @@ describe('the bridge dialplan', () => {
     expect(render).toContain('LOCAL_VOICE="${LOCAL_VOICE:-1}"');
   });
 
+  it('supports live human takeover and full-call MixMonitor recording upload', () => {
+    const render = fs.readFileSync(path.join(__dirname, '../../../infra/sip-bridge/render.sh'), 'utf8');
+    expect(code).toContain('MixMonitor(/tmp/rec-${REC_UUID}.wav,b)');
+    expect(code).toContain('[call-recording-upload]');
+    expect(code).toContain('StopMixMonitor()');
+    expect(code).toContain('/api/voice-local/recording/${REC_UUID}');
+    expect(code).toContain('GotoIf($["${LVO:0:9}" = "transfer "]?human-transfer)');
+    expect(code).toContain('Dial(PJSIP/${TRANSFER_DIAL_PREFIX}${TARGET}@${TRANSFER_ENDPOINT},45)');
+    for (const v of ['RECORD_CALLS', 'TRANSFER_ENDPOINT', 'TRANSFER_DIAL_PREFIX']) {
+      expect(render).toMatch(new RegExp(`VARS='[^']*\\$\\{${v}\\}`));
+    }
+  });
+
   // The waiting room ([queue]). Proven on a real Asterisk by
   // voice-local-queue-asterisk.spec.ts (not run in CI: it needs Asterisk);
   // these keep its rules from being edited away unnoticed.
