@@ -1408,7 +1408,7 @@ export class VoiceSession {
       searchText += ` ${earlier}`;
     }
     try {
-      // A question the State's records may answer: the line searches with the caller's own words and gives the
+      // A question PLASCHEMA's records may answer: the line searches with the caller's own words and gives the
       // model the result with the question, so it answers in ONE call. 30 Nov 2026: such turns took two model
       // calls in a row (about 2.5 s each: decide to search, then answer), 6-10 s in all, and callers repeated
       // themselves. Only a result that found something is given; otherwise the model searches as before.
@@ -2335,7 +2335,7 @@ export const UNBACKED_FACT_NOTE =
 
 /** Put before a search the line made itself for the caller's question (never heard by the caller). */
 export const PREFETCHED_SEARCH_NOTE =
-  '[Note from the system, not the caller: the line has already searched the State\'s records (search-knowledge) for the caller\'s words; the result is below. ' +
+  '[Note from the system, not the caller: the line has already searched PLASCHEMA\'s records (search-knowledge) for the caller\'s words; the result is below. ' +
   'If it answers what the caller asked, answer from it now, following its howToSpeakIt, and do not call search-knowledge again for this question. ' +
   'If the caller asked for something else, or for more than it holds, search with your own English query.]';
 
@@ -2804,7 +2804,7 @@ export function nameReadBack(name: string, agentSaid: string): boolean {
 }
 
 /**
- * A search-knowledge query that is not a question for the State's records: a
+ * A search-knowledge query that is not a question for PLASCHEMA's records: a
  * greeting or check on the line ("Hello, can you hear me?"), or a question
  * about the assistant ("Am I talking to a real person or a robot?"). The
  * conversation check of 1 Dec 2026 showed gpt-4.1 searching for both.

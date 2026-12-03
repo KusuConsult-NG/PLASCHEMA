@@ -307,7 +307,7 @@ describe('The Contact Centre script on the phone line', () => {
           phoneConfirmedForFollowUp: 'yes',
         });
         expect(res.body.ok).toBe(true);
-        expect(res.body.speak).toMatch(/how may the Plateau State Government assist you today\? Please state the reason for your call/);
+        expect(res.body.speak).toMatch(/how may PLASCHEMA assist you today\? Please tell me the reason for your call/);
         expect(res.body.data.instruction).toBeUndefined();
         const row = await prisma.contact.findFirst({ where: { organizationId: orgId, phoneNumber: number } });
         expect(row?.city).toBe('Jos North');

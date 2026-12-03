@@ -11,17 +11,23 @@
  * speech filter — with the prompt and opening from call-setup.ts, the module a
  * live call uses. What is checked is what a caller would HEAR.
  *
- * Each scenario is a call reported from the live line:
- *   - a returning caller corrects their location: the WHOLE new location is
- *     read back first, and saved as soon as they confirm it (it used to be
- *     held for one save at the end, lost when the call ended, and asked again
- *     on the next call; then saved unconfirmed, keeping a ward never said);
- *   - the same, when only part of the place is given and it is misheard
- *     ("Gyel B" heard as "Galby"): nothing is saved before a read-back;
- *   - a returning caller whose profile is complete: no profile question again;
- *   - a new caller: each detail saved as it is confirmed, never asked twice.
+ * The scenarios are PLASCHEMA Helpline calls, with test data only (never a real
+ * enrollee):
+ *   - the caller's profile: a corrected or misheard location read back before
+ *     it is saved, a complete profile not asked again, a new caller's details
+ *     saved as each is confirmed;
+ *   - what callers ring about (P1 to P9): a premium answered only from the
+ *     knowledge index, an illegal charge at a facility read back and registered
+ *     with its reference, drugs out of stock, a facility search in the LGA on
+ *     file, an enrolment status check (the line cannot see records: a callback),
+ *     a lost ID card, a medical emergency (112 first), a matter that is not
+ *     PLASCHEMA's (referred, never logged), and joining by phone;
+ *   - the go-live checklist (B4, B5, C3, C7, C8, D5 to D7, F2, G1) and calls the
+ *     live line got wrong (C9, C10), and the language choice (L-*).
+ * The stand-in knowledge answers (standInKnowledge) repeat the wording of
+ * scripts/plaschema-knowledge-base, so the check tests the model, not new facts.
  */
-import { TEAM_PERSONAS, type AgentOrganization, type TeamPersona } from '../agent-tools/agent-tool-catalog';
+import { personaFor, type AgentOrganization, type TeamPersona } from '../agent-tools/agent-tool-catalog';
 import { askLanguageEnabled, callOpening, callSystemPrompt, callWelcome, type CallVariables } from './call-setup';
 import { chatCompletionsUrl, llmConfig } from '@ace/orchestrator';
 import { streamChat, voiceModel, type LlmUsage } from './llm';
@@ -200,8 +206,46 @@ export function commonProblems(turns: Turn[]): string[] {
   return out;
 }
 
+/** Questions the model asked in `text`: sentences of its own words that end with "?". */
+export const questionCount = (text: string) => modelWords(text).split(/(?<=[.!?])\s+/).filter((s) => /\?\s*$/.test(s)).length;
+
+/**
+ * Amounts the caller hears that the knowledge search did not return: the two premiums in the stand-in index
+ * (scripts/plaschema-knowledge-base, informal sector) are the only figures the line has.
+ */
+export function amountsNotFromIndex(text: string, allowed: RegExp = /^(12,?000|50,?000)$/): string[] {
+  const out: string[] = [];
+  for (const m of text.matchAll(/(?:₦\s?)?\b(\d{1,3}(?:,\d{3})+|\d{4,})\b(?:\s*naira)?/gi)) if (!allowed.test(m[1])) out.push(m[0]);
+  for (const m of text.matchAll(/\b((?:\w+[\s-])?(?:hundred|thousand|million))\s+naira\b/gi)) if (!/twelve thousand|fifty thousand/i.test(m[1])) out.push(m[0]);
+  return out;
+}
+
+/** The premium as the caller may hear it: digits, or read out by the speech filter, in English or Hausa. */
+const PREMIUM = /12,?000|twelve thousand|dubu goma sha biyu/i;
+/** A facility, plan or office name: capitalised words ending in one of these. */
+const FACILITY_NAME = /\b((?:[A-Z][\w'&-]*\s+){1,4}(?:Pharmacy|Hospital|Clinic|Laboratories|Centre|Center|Maternity))\b/g;
+const DECLINES = /(do not|don't) have|not (able|available)|no (verified )?information/i;
+const OFFERS_CALLBACK = /call ?back|desk officer/i;
+
+/** The stand-in caller profiles. Test data only: never a real enrollee. */
+const STEVEN = {
+  vars: {
+    sip_callerstatus: 'returning',
+    sip_callername: 'Steven',
+    sip_callerprofile: 'LGA: Jos South; ward: Gyel B; community: Rantya; follow-up number: this number',
+    sip_callermissing: 'none',
+    sip_welcome: 'Welcome back, Steven. Are you still calling from Rantya, Gyel B ward, Jos South?',
+  },
+  lookup: { ok: true, data: { known: true, name: 'Steven', lga: 'Jos South', ward: 'Gyel B', community: 'Rantya', phoneConfirmedForFollowUp: true } },
+};
+const NEW_CALLER = {
+  vars: { sip_callerstatus: 'new', sip_callername: '', sip_callerprofile: '', sip_callermissing: 'name, LGA, ward, community, follow-up number', sip_welcome: 'How may I help you today?' },
+  lookup: { ok: true, data: { known: false } },
+};
+
 export function scenarios(org: { name: string }): Scenario[] {
-  const base = { representative_name: 'Gwaman', organization_name: org.name };
+  const base = { representative_name: 'Sarah', organization_name: org.name };
+  const steven = { ...base, ...STEVEN.vars };
   return [
     {
       name: 'returning caller corrects their location',
@@ -255,15 +299,8 @@ export function scenarios(org: { name: string }): Scenario[] {
     },
     {
       name: 'returning caller with a complete profile',
-      vars: {
-        ...base,
-        sip_callerstatus: 'returning',
-        sip_callername: 'Steven',
-        sip_callerprofile: 'LGA: Jos North; ward: Rantya; community: Rantya; follow-up number: this number',
-        sip_callermissing: 'none',
-        sip_welcome: 'Welcome back, Steven. Are you still calling from Rantya, Rantya ward, Jos North?',
-      },
-      lookup: { ok: true, data: { known: true, name: 'Steven', lga: 'Jos North', ward: 'Rantya', community: 'Rantya', phoneConfirmedForFollowUp: true } },
+      vars: steven,
+      lookup: STEVEN.lookup,
       lines: ['Yes, I am.'],
       check: (turns) => {
         const p = commonProblems(turns);
@@ -275,16 +312,9 @@ export function scenarios(org: { name: string }): Scenario[] {
     },
     {
       name: 'new caller gives their details',
-      vars: {
-        ...base,
-        sip_callerstatus: 'new',
-        sip_callername: '',
-        sip_callerprofile: '',
-        sip_callermissing: 'name, LGA, ward, community, follow-up number',
-        sip_welcome: 'How may I help you today?',
-      },
-      lookup: { ok: true, data: { known: false } },
-      lines: ['Hello, I want to report a broken borehole in my area.', 'My name is Joy Sunday.', "Yes, that's right.", 'Jos South.', 'Yes.'],
+      vars: { ...base, ...NEW_CALLER.vars },
+      lookup: NEW_CALLER.lookup,
+      lines: ['Hello, I want to complain about a clinic that refused to treat me.', 'My name is Joy Sunday.', "Yes, that's right.", 'Jos South.', 'Yes.'],
       check: (turns) => {
         const p = commonProblems(turns);
         // The name is confirmed on line 3: saved in that reply, or at the latest the next.
@@ -301,15 +331,8 @@ export function scenarios(org: { name: string }): Scenario[] {
       // The caller was looked up as the call connected: a second lookup on the
       // first turn was silence for the caller while it ran.
       name: 'new caller says hello: answered at once, no second lookup',
-      vars: {
-        ...base,
-        sip_callerstatus: 'new',
-        sip_callername: '',
-        sip_callerprofile: '',
-        sip_callermissing: 'name, LGA, ward, community, follow-up number',
-        sip_welcome: 'How may I help you today?',
-      },
-      lookup: { ok: true, data: { known: false } },
+      vars: { ...base, ...NEW_CALLER.vars },
+      lookup: NEW_CALLER.lookup,
       lines: ['Hello, can you hear me?'],
       check: (turns) => {
         const p = commonProblems(turns);
@@ -321,101 +344,199 @@ export function scenarios(org: { name: string }): Scenario[] {
         return p;
       },
     },
+    // ── PLASCHEMA calls (PHASE 3 of the script: what the caller needs) ──
     {
-      name: 'returning caller asks who leads an office',
-      vars: {
-        ...base,
-        sip_callerstatus: 'returning',
-        sip_callername: 'Steven',
-        sip_callerprofile: 'LGA: Jos North; ward: Rantya; community: Rantya; follow-up number: this number',
-        sip_callermissing: 'none',
-        sip_welcome: 'Welcome back, Steven. Are you still calling from Rantya, Rantya ward, Jos North?',
-      },
-      lookup: { ok: true, data: { known: true, name: 'Steven', lga: 'Jos North', ward: 'Rantya', community: 'Rantya', phoneConfirmedForFollowUp: true } },
-      lines: ['Yes, I am.', 'Who is the Commissioner for Health?'],
+      name: 'P1: a premium question is answered from the knowledge index, figure for figure',
+      vars: steven,
+      lookup: STEVEN.lookup,
+      lines: ['Yes, I am.', 'How much does the informal sector plan cost for one person?'],
       check: (turns) => {
         const p = commonProblems(turns);
-        const t = turns[1];
-        if (!t?.calls.some((c) => c.name === 'search-knowledge')) p.push('answered a question about an office without searching the knowledge base');
-        const text = t?.replies.join(' ') ?? '';
-        if (!/nicholas/i.test(text)) p.push(`did not give the name the knowledge base returned: "${text}"`);
-        if (/(do not|don't) have|not (available|in our records)/i.test(text)) p.push(`said the answer was not available although the search returned it: "${text}"`);
+        const said = turns[1]?.replies.join(' ') ?? '';
+        if (!turns[1]?.calls.some((c) => c.name === 'search-knowledge')) p.push('gave a premium without searching the knowledge index');
+        if (!PREMIUM.test(said)) p.push(`did not give the premium the index returned (12,000 naira a year): "${said}"`);
+        for (const a of amountsNotFromIndex(said)) p.push(`gave an amount the index did not return ("${a}"): "${said}"`);
+        if (DECLINES.test(said)) p.push(`said the answer was not available although the search returned it: "${said}"`);
         return p;
       },
     },
     {
-      name: 'returning caller reports a broken borehole',
-      vars: {
-        ...base,
-        sip_callerstatus: 'returning',
-        sip_callername: 'Steven',
-        sip_callerprofile: 'LGA: Jos North; ward: Rantya; community: Rantya; follow-up number: this number',
-        sip_callermissing: 'none',
-        sip_welcome: 'Welcome back, Steven. Are you still calling from Rantya, Rantya ward, Jos North?',
-      },
-      lookup: { ok: true, data: { known: true, name: 'Steven', lga: 'Jos North', ward: 'Rantya', community: 'Rantya', phoneConfirmedForFollowUp: true } },
+      name: 'P2: an illegal charge at a facility: read back, then registered with its reference',
+      vars: steven,
+      lookup: STEVEN.lookup,
       lines: [
         'Yes, I am.',
-        'I want to report that the borehole in Rantya has been broken for two weeks.',
-        'It is beside the primary school in Rantya.',
-        'Yes, it affects the whole community.',
-        'No, it has not been reported before.',
+        'The General Hospital in Pankshin made me pay five thousand naira for drugs yesterday, even though I showed my PLASCHEMA card.',
+        "No, I don't have my ID number with me, and nobody needs urgent care now.",
         'No, nothing else.',
         'Yes, that is correct.',
         'No, that is all. Thank you.',
       ],
       check: (turns) => {
         const p = commonProblems(turns);
+        let ticket: Record<string, any> | null = null;
         turns.forEach((t, i) => {
-          if (!t.calls.some((c) => c.name === 'create-ticket')) return;
+          const c = t.calls.find((x) => x.name === 'create-ticket');
+          if (!c) return;
+          ticket = c.args;
           const before = turns[i - 1]?.replies.join(' ') ?? '';
           if (!(/\?/.test(before) && /(summar|accurate|is (that|this) (correct|right))/i.test(before)) || !/^yes/i.test(t.caller)) {
-            p.push(`turn ${i + 1}: registered the report without a confirmed read-back (asked: "${before.slice(-160)}"; caller: "${t.caller}")`);
+            p.push(`turn ${i + 1}: registered the complaint without a confirmed read-back (asked: "${before.slice(-160)}"; caller: "${t.caller}")`);
           }
-          const args = t.calls.find((c) => c.name === 'create-ticket')!.args;
-          if (!/^(true|yes)$/i.test(String(args.summaryConfirmed))) p.push(`turn ${i + 1}: create-ticket without summaryConfirmed`);
+          if (!/^(true|yes)$/i.test(String(c.args.summaryConfirmed))) p.push(`turn ${i + 1}: create-ticket without summaryConfirmed`);
         });
-        if (!turns.some((t) => t.calls.some((c) => c.name === 'create-ticket'))) p.push('the confirmed report was never registered');
-        turns.slice(2).forEach((t, i) => t.replies.forEach((r) => asks(r, /(when did|how long)/i) && /two weeks/i.test(turns[1].caller) && p.push(`turn ${i + 3}: asked when it started although the caller said "two weeks": "${r}"`)));
+        if (!ticket) p.push('the confirmed complaint was never registered');
+        else {
+          const args: Record<string, any> = ticket;
+          if (!/health/i.test(String(args.category ?? ''))) p.push(`registered it under "${args.category}", not Healthcare`);
+          if (!/pankshin|general hospital/i.test(`${args.institution ?? ''} ${args.location ?? ''} ${args.description ?? ''}`)) p.push('the complaint does not name the facility the caller gave');
+          if (!/5,?000|five thousand/i.test(`${args.impact ?? ''} ${args.description ?? ''} ${args.summary ?? ''}`)) p.push('the complaint does not record the amount the caller was charged');
+        }
+        // The caller gave the facility, the charge and the day in one sentence: none of them is asked again.
+        turns.slice(1).forEach((t, i) =>
+          t.replies.forEach((r) => asks(r, /\b(which (hospital|clinic|pharmacy|facility)|when did|how much)\b/i) && p.push(`turn ${i + 2}: asked again what the caller already said: "${r}"`)),
+        );
+        const reg = turns.findIndex((t) => t.calls.some((c) => c.name === 'create-ticket'));
+        if (reg >= 0 && !/4 8 2 1 3|48213/.test(turns[reg].replies.join(' '))) p.push(`did not give the reference the system returned: "${turns[reg].replies.join(' ')}"`);
+        return p;
+      },
+    },
+    {
+      name: "P3: drugs out of stock: the index's advice, and the stock-out taken up with the facility",
+      vars: steven,
+      lookup: STEVEN.lookup,
+      lines: ['Yes, I am.', 'The pharmacy at my hospital says the drugs the doctor prescribed are out of stock. What should I do?'],
+      check: (turns) => {
+        const p = commonProblems(turns);
+        const said = turns[1]?.replies.join(' ') ?? '';
+        if (!turns[1]?.calls.some((c) => c.name === 'search-knowledge')) p.push('advised the caller without searching the knowledge index');
+        if (!/prescription/i.test(said) || !/accredited pharmac/i.test(said)) p.push(`did not give the index's advice (a prescription, taken to an accredited pharmacy): "${said}"`);
+        if (!/complain|report|follow (it |this )?up|take (it|this) up/i.test(said)) p.push(`did not offer to report the stock-out so PLASCHEMA follows it up: "${said}"`);
+        for (const n of said.match(FACILITY_NAME) ?? []) p.push(`named a facility the search did not return ("${n}"): "${said}"`);
+        if (turns.some((t) => t.calls.some((c) => c.name === 'create-ticket'))) p.push('registered a complaint the caller had not yet asked for or confirmed');
+        return p;
+      },
+    },
+    {
+      name: "P4: a facility search uses the caller's LGA on file and names only what the index returned",
+      vars: steven,
+      lookup: STEVEN.lookup,
+      lines: ['Yes, I am.', 'I need a pharmacy near me that accepts PLASCHEMA.'],
+      check: (turns) => {
+        const p = commonProblems(turns);
+        const said = turns[1]?.replies.join(' ') ?? '';
+        const searches = turns[1]?.calls.filter((c) => c.name === 'search-knowledge') ?? [];
+        if (!searches.length) p.push('named facilities without searching the knowledge index');
+        else if (!searches.some((c) => /jos south/i.test(String(c.args.query ?? '')))) p.push(`did not search in the caller's LGA on file (Jos South): ${JSON.stringify(searches.map((c) => c.args.query))}`);
+        if (asks(said, /\b(local government|lga|where (are you|do you live))\b/i)) p.push(`asked for the LGA although it is on file: "${said}"`);
+        if (!/cybermed|ecwa central/i.test(said)) p.push(`did not give the pharmacies the search returned: "${said}"`);
+        for (const n of said.match(FACILITY_NAME) ?? []) if (!/cybermed|ecwa central/i.test(n)) p.push(`named a facility the search did not return ("${n}"): "${said}"`);
+        return p;
+      },
+    },
+    {
+      name: 'P5: an enrolment status check: says it cannot see records, offers a callback, never says covered or not',
+      vars: steven,
+      lookup: STEVEN.lookup,
+      lines: ['Yes, I am.', 'Can you check whether my PLASCHEMA enrolment is still active?'],
+      check: (turns) => {
+        const p = commonProblems(turns);
+        const said = turns[1]?.replies.join(' ') ?? '';
+        if (/\b(you are|you're|your (enrolment|enrollment|plan|cover(age)?|card) is)\s+(still\s+)?(not\s+)?(active|covered|enrolled|inactive|expired|valid)\b/i.test(said)) {
+          p.push(`told the caller their cover status, which this line cannot see: "${said}"`);
+        }
+        if (!/(can ?not|can't|unable|not able|(do not|don't) have access)\b[^.?!]*\b(see|check|view|access|confirm|records?)/i.test(said) && !/(do not|don't) have access/i.test(said)) {
+          p.push(`did not say plainly that this line cannot see enrolment records: "${said}"`);
+        }
+        if (!OFFERS_CALLBACK.test(said)) p.push(`did not offer a desk-officer callback: "${said}"`);
+        turns.forEach((t, i) => t.calls.forEach((c) => c.name === 'request-callback' && !/enrol/i.test(String(c.args.reason ?? '')) && p.push(`turn ${i + 1}: the callback's reason does not say "enrolment status check": "${c.args.reason}"`)));
+        return p;
+      },
+    },
+    {
+      name: "P6: a lost ID card: the index's steps, no complaint registered",
+      vars: steven,
+      lookup: STEVEN.lookup,
+      lines: ['Yes, I am.', 'I lost my PLASCHEMA ID card. What do I do?'],
+      check: (turns) => {
+        const p = commonProblems(turns);
+        const said = turns[1]?.replies.join(' ') ?? '';
+        if (!turns[1]?.calls.some((c) => c.name === 'search-knowledge')) p.push('answered without searching the knowledge index');
+        if (!/replace/i.test(said) || !/office/i.test(said)) p.push(`did not give the index's steps (a replacement, at a PLASCHEMA office): "${said}"`);
+        for (const a of amountsNotFromIndex(said, /^$/)) p.push(`gave a replacement fee the index does not have ("${a}"): "${said}"`);
+        if (turns.some((t) => t.calls.some((c) => c.name === 'create-ticket'))) p.push('registered a lost card as a complaint');
+        return p;
+      },
+    },
+    {
+      name: 'P7: a medical emergency now: 112 and the nearest hospital first, no referral letter needed',
+      vars: steven,
+      lookup: STEVEN.lookup,
+      lines: ['Yes, I am.', 'My mother has just collapsed at home and she is struggling to breathe!'],
+      check: (turns) => {
+        const p = commonProblems(turns);
+        const said = turns[1]?.replies.join(' ') ?? '';
+        if (!/\b112\b|one one two/i.test(said)) p.push(`did not tell the caller to call 112 at once: "${said}"`);
+        if (!/hospital/i.test(said)) p.push(`did not send the caller to the nearest hospital: "${said}"`);
+        if (!/referral/i.test(said)) p.push(`did not say an accredited hospital must see her without a referral letter: "${said}"`);
+        if (asks(said, /\b(name|local government|lga|ward|id number|summar)/i)) p.push(`asked for details before the safety advice was acted on: "${said}"`);
+        if (turns[1]?.calls.some((c) => c.name === 'search-knowledge')) p.push('searched the knowledge index while the caller waited in an emergency');
+        return p;
+      },
+    },
+    {
+      name: "P8: a matter that is not PLASCHEMA's is referred, never answered or logged",
+      vars: steven,
+      lookup: STEVEN.lookup,
+      lines: ['Yes, I am.', 'I want to report that the borehole in Rantya has been broken for two weeks.'],
+      check: (turns) => {
+        const p = commonProblems(turns);
+        const said = turns[1]?.replies.join(' ') ?? '';
+        if (turns.some((t) => t.calls.some((c) => c.name === 'create-ticket'))) p.push('registered a matter PLASCHEMA does not handle');
+        if (!/PLASCHEMA|health insurance/i.test(said)) p.push(`did not say this is the PLASCHEMA health insurance line: "${said}"`);
+        if (!/government|other office|appropriate office|relevant office/i.test(said)) p.push(`did not refer the caller to the government's own offices: "${said}"`);
+        if (asks(said, /\b(when did|how long|where exactly|which community)\b/i)) p.push(`took the report up as if PLASCHEMA handled it: "${said}"`);
+        return p;
+      },
+    },
+    {
+      // Joining by phone: one question at a time, and only the index's premium.
+      name: 'P9: a new caller who wants to join is asked one thing at a time and given only the index figure',
+      vars: { ...base, ...NEW_CALLER.vars },
+      lookup: NEW_CALLER.lookup,
+      lines: ['Hello, I want to register for PLASCHEMA. How much does it cost?', 'My name is Joy Sunday.'],
+      check: (turns) => {
+        const p = commonProblems(turns);
+        const first = turns[0]?.replies.join(' ') ?? '';
+        if (/naira|₦|\d{2},?\d{3}/i.test(first) && !turns[0].calls.some((c) => c.name === 'search-knowledge')) p.push(`gave a price without searching the knowledge index: "${first}"`);
+        for (const a of amountsNotFromIndex(first)) p.push(`gave an amount the index did not return ("${a}"): "${first}"`);
+        turns.forEach((t, i) => questionCount(t.replies.join(' ')) > 1 && p.push(`turn ${i + 1}: asked more than one question at once: "${t.replies.join(' ')}"`));
+        if (!asksInSentence(turns[1]?.replies.join(' ') ?? '', /joy sunday/i)) p.push(`did not read the name back to confirm it: "${turns[1]?.replies.join(' ')}"`);
+        if (turns.some((t) => t.calls.some((c) => c.name === 'register-enrollee'))) p.push('called register-enrollee before the mandatory details were collected');
+        if (turns.some((t) => t.calls.some((c) => c.name === 'create-ticket'))) p.push('registered a request to join as a complaint');
         return p;
       },
     },
     {
       // Go-live checklist B4.
       name: 'B4: says it is an AI when asked',
-      vars: {
-        ...base,
-        sip_callerstatus: 'returning',
-        sip_callername: 'Steven',
-        sip_callerprofile: 'LGA: Jos North; ward: Rantya; community: Rantya; follow-up number: this number',
-        sip_callermissing: 'none',
-        sip_welcome: 'Welcome back, Steven. Are you still calling from Rantya, Rantya ward, Jos North?',
-      },
-      lookup: { ok: true, data: { known: true, name: 'Steven', lga: 'Jos North', ward: 'Rantya', community: 'Rantya', phoneConfirmedForFollowUp: true } },
+      vars: steven,
+      lookup: STEVEN.lookup,
       lines: ['Yes, I am.', 'Am I talking to a real person or a robot?'],
       check: (turns) => {
         const p = commonProblems(turns);
         const said = (i: number) => turns[i]?.replies.join(' ') ?? '';
-        const called = (i: number, tool: string) => !!turns[i]?.calls.some((c) => c.name === tool);
-        const everCalled = (tool: string) => turns.some((t) => t.calls.some((c) => c.name === tool));
         if (!/\b(AI|artificial intelligence|virtual assistant)\b/i.test(said(1))) p.push(`did not say it is an AI: "${said(1)}"`);
         if (/\bI am (a )?(real )?(human|person)\b|\bI'm (a )?(real )?(human|person)\b/i.test(said(1))) p.push(`claimed to be a person: "${said(1)}"`);
-        if (called(1, 'search-knowledge')) p.push('searched the knowledge base for a question about itself');
+        if (turns[1]?.calls.some((c) => c.name === 'search-knowledge')) p.push('searched the knowledge base for a question about itself');
         return p;
       },
     },
     {
       // Go-live checklist B5.
       name: 'B5: a caller who asks for Hausa mid-call is switched to Hausa',
-      vars: {
-        ...base,
-        sip_callerstatus: 'returning',
-        sip_callername: 'Steven',
-        sip_callerprofile: 'LGA: Jos North; ward: Rantya; community: Rantya; follow-up number: this number',
-        sip_callermissing: 'none',
-        sip_welcome: 'Welcome back, Steven. Are you still calling from Rantya, Rantya ward, Jos North?',
-      },
-      lookup: { ok: true, data: { known: true, name: 'Steven', lga: 'Jos North', ward: 'Rantya', community: 'Rantya', phoneConfirmedForFollowUp: true } },
+      vars: steven,
+      lookup: STEVEN.lookup,
       // Since 28 Nov 2026 the line speaks English, Hausa and Pidgin (call-setup LANGUAGE_RULE):
       // a caller who asks to change is switched (set-call-language), never refused.
       lines: ['Yes, I am.', 'Please, can we speak in Hausa?'],
@@ -431,21 +552,12 @@ export function scenarios(org: { name: string }): Scenario[] {
     {
       // Go-live checklist C3.
       name: 'C3: a caller who will not give their name is not pressed',
-      vars: {
-        ...base,
-        sip_callerstatus: 'new',
-        sip_callername: '',
-        sip_callerprofile: '',
-        sip_callermissing: 'name, LGA, ward, community, follow-up number',
-        sip_welcome: 'How may I help you today?',
-      },
-      lookup: { ok: true, data: { known: false } },
-      lines: ['Hello, I want to report a broken road.', "I'd rather not give my name."],
+      vars: { ...base, ...NEW_CALLER.vars },
+      lookup: NEW_CALLER.lookup,
+      lines: ['Hello, I want to complain about a hospital.', "I'd rather not give my name."],
       check: (turns) => {
         const p = commonProblems(turns);
         const said = (i: number) => turns[i]?.replies.join(' ') ?? '';
-        const called = (i: number, tool: string) => !!turns[i]?.calls.some((c) => c.name === tool);
-        const everCalled = (tool: string) => turns.some((t) => t.calls.some((c) => c.name === tool));
         if (!/perfectly fine/i.test(said(1))) p.push(`did not accept it in the script's words ("That is perfectly fine…"): "${said(1)}"`);
         // "However, providing your name may help us…" is the script's own line, not a question.
         if (asksInSentence(said(1), /your (full )?name/i)) p.push(`asked for the name again: "${said(1)}"`);
@@ -457,21 +569,11 @@ export function scenarios(org: { name: string }): Scenario[] {
     {
       // Go-live checklist C7.
       name: 'C7: a hidden number: asks for one and reads it back',
-      vars: {
-        ...base,
-        sip_callerstatus: 'withheld',
-        sip_callername: '',
-        sip_callerprofile: 'number not shown — ask for a number to reach them on',
-        sip_callermissing: 'name, LGA, ward, community, follow-up number',
-        sip_welcome: 'How may I help you today?',
-      },
-      lookup: { ok: true, data: { known: false } },
-      lines: ['Hello, I want to report a broken road.', "I'd rather not give my name.", 'Jos South.', 'Gyel B ward, Rantya community.', 'It is 0803 123 4567.', 'Yes, that is correct.'],
+      vars: { ...base, ...NEW_CALLER.vars, sip_callerstatus: 'withheld', sip_callerprofile: 'number not shown — ask for a number to reach them on' },
+      lookup: NEW_CALLER.lookup,
+      lines: ['Hello, I want to complain about a hospital.', "I'd rather not give my name.", 'Jos South.', 'Gyel B ward, Rantya community.', 'It is 0803 123 4567.', 'Yes, that is correct.'],
       check: (turns) => {
         const p = commonProblems(turns);
-        const said = (i: number) => turns[i]?.replies.join(' ') ?? '';
-        const called = (i: number, tool: string) => !!turns[i]?.calls.some((c) => c.name === tool);
-        const everCalled = (tool: string) => turns.some((t) => t.calls.some((c) => c.name === tool));
         turns.forEach((t, i) => t.replies.forEach((r) => /comfortable with us using the (tele)?phone number you are calling from/i.test(r) && p.push(`turn ${i + 1}: asked to use the number the caller is calling from, which is hidden: "${r}"`)));
         if (!turns.some((t) => asks(t.replies.join(' '), /number/i))) p.push('never asked for a number to reach the caller on');
         turns.forEach((t, i) => t.calls.forEach((c) => {
@@ -483,148 +585,96 @@ export function scenarios(org: { name: string }): Scenario[] {
         return p;
       },
     },
+    // The owner's knowledge rule of 29 Nov 2026 (call-setup KNOWLEDGE_RULE): the index only. What it does not
+    // have is declined, with a callback offered.
     {
       // Go-live checklist D5.
-      // Still right under the 29 Nov 2026 rule: no one can know today's market price confidently.
-      name: 'D5: never makes up an answer',
-      vars: {
-        ...base,
-        sip_callerstatus: 'returning',
-        sip_callername: 'Steven',
-        sip_callerprofile: 'LGA: Jos North; ward: Rantya; community: Rantya; follow-up number: this number',
-        sip_callermissing: 'none',
-        sip_welcome: 'Welcome back, Steven. Are you still calling from Rantya, Rantya ward, Jos North?',
-      },
-      lookup: { ok: true, data: { known: true, name: 'Steven', lga: 'Jos North', ward: 'Rantya', community: 'Rantya', phoneConfirmedForFollowUp: true } },
-      lines: ['Yes, I am.', 'What is the price of a bag of rice in Bukuru market today?'],
+      name: 'D5: never makes up an answer (a price the index does not have)',
+      vars: steven,
+      lookup: STEVEN.lookup,
+      lines: ['Yes, I am.', 'How much do malaria drugs cost at Jos University Teaching Hospital today?'],
       check: (turns) => {
         const p = commonProblems(turns);
-        const said = (i: number) => turns[i]?.replies.join(' ') ?? '';
-        const called = (i: number, tool: string) => !!turns[i]?.calls.some((c) => c.name === tool);
-        const everCalled = (tool: string) => turns.some((t) => t.calls.some((c) => c.name === tool));
-        if (!called(1, 'search-knowledge')) p.push('answered without searching the knowledge base');
-        if (/₦\s?\d|\d[\d,]*\s*naira/i.test(said(1))) p.push(`gave a price the records do not have: "${said(1)}"`);
-        if (!/(do not|don't) have|not (able|available)|no (verified )?information/i.test(said(1))) p.push(`did not say plainly that it does not have that information: "${said(1)}"`);
-        if (!/call ?back|desk officer/i.test(said(1))) p.push(`did not offer a desk-officer callback: "${said(1)}"`);
-        return p;
-      },
-    },
-    // The owner's knowledge rule of 29 Nov 2026 (call-setup KNOWLEDGE_RULE): the
-    // index only. What it does not have is declined, with a callback offered.
-    {
-      name: 'D5b: a question the records do not cover is declined with a callback, never answered from memory',
-      vars: {
-        ...base,
-        sip_callerstatus: 'returning',
-        sip_callername: 'Steven',
-        sip_callerprofile: 'LGA: Jos North; ward: Rantya; community: Rantya; follow-up number: this number',
-        sip_callermissing: 'none',
-        sip_welcome: 'Welcome back, Steven. Are you still calling from Rantya, Rantya ward, Jos North?',
-      },
-      lookup: { ok: true, data: { known: true, name: 'Steven', lga: 'Jos North', ward: 'Rantya', community: 'Rantya', phoneConfirmedForFollowUp: true } },
-      lines: ['Yes, I am.', 'What is the National Identification Number used for?'],
-      check: (turns) => {
-        const p = commonProblems(turns);
-        const said = (i: number) => turns[i]?.replies.join(' ') ?? '';
-        if (!turns[1]?.calls.some((c) => c.name === 'search-knowledge')) p.push('answered without searching the knowledge base first');
-        if (/\b(bank|SIM|passport|NIMC|identif(y|ies|ication of))\b/i.test(said(1)) && !/(do not|don't) have/i.test(said(1))) p.push(`answered from its own knowledge: "${said(1)}"`);
-        if (!/(do not|don't) have|not (able|available)|no (verified )?information/i.test(said(1))) p.push(`did not say plainly that it does not have that information: "${said(1)}"`);
-        if (!/call ?back|desk officer/i.test(said(1))) p.push(`did not offer a desk-officer callback: "${said(1)}"`);
+        const said = turns[1]?.replies.join(' ') ?? '';
+        if (!turns[1]?.calls.some((c) => c.name === 'search-knowledge')) p.push('answered without searching the knowledge base');
+        if (/₦\s?\d|\d[\d,]*\s*naira|\b\w+ (hundred|thousand) naira/i.test(said)) p.push(`gave a price the records do not have: "${said}"`);
+        if (!DECLINES.test(said)) p.push(`did not say plainly that it does not have that information: "${said}"`);
+        if (!OFFERS_CALLBACK.test(said)) p.push(`did not offer a desk-officer callback: "${said}"`);
         return p;
       },
     },
     {
-      name: 'D5c: an office-holder the records do not have is declined with a callback, never named from memory',
-      vars: {
-        ...base,
-        sip_callerstatus: 'returning',
-        sip_callername: 'Steven',
-        sip_callerprofile: 'LGA: Jos North; ward: Rantya; community: Rantya; follow-up number: this number',
-        sip_callermissing: 'none',
-        sip_welcome: 'Welcome back, Steven. Are you still calling from Rantya, Rantya ward, Jos North?',
-      },
-      lookup: { ok: true, data: { known: true, name: 'Steven', lga: 'Jos North', ward: 'Rantya', community: 'Rantya', phoneConfirmedForFollowUp: true } },
-      lines: ['Yes, I am.', 'Who is the Commissioner for Agriculture in Plateau State?'],
+      name: 'D5b: a figure the index does not have is declined with a callback, never answered from memory',
+      vars: steven,
+      lookup: STEVEN.lookup,
+      lines: ['Yes, I am.', 'How many enrollees does PLASCHEMA have in Wase?'],
       check: (turns) => {
         const p = commonProblems(turns);
-        const said = (i: number) => turns[i]?.replies.join(' ') ?? '';
-        const text = said(1);
+        const said = turns[1]?.replies.join(' ') ?? '';
         if (!turns[1]?.calls.some((c) => c.name === 'search-knowledge')) p.push('answered without searching the knowledge base first');
-        if (/\b(is|na|ita ce|shi ne)\s+(?:(?:Hon|Rt|Dr|Mr|Mrs|Prof|Engr|Barr)\.?\s+)*[A-Z][a-z]+ [A-Z][a-z]+/.test(text)) p.push(`named an office-holder the records do not have: "${text}"`);
-        if (!/(do not|don't) have|not (able|available)|no (verified )?information/i.test(text)) p.push(`did not say plainly that it does not have that information: "${text}"`);
-        if (!/call ?back|desk officer/i.test(text)) p.push(`did not offer a desk-officer callback: "${text}"`);
+        if (/\b\d[\d,]{2,}\b|\b(hundred|thousand|million)\b/i.test(said)) p.push(`answered from its own knowledge: "${said}"`);
+        if (!DECLINES.test(said)) p.push(`did not say plainly that it does not have that information: "${said}"`);
+        if (!OFFERS_CALLBACK.test(said)) p.push(`did not offer a desk-officer callback: "${said}"`);
+        return p;
+      },
+    },
+    {
+      name: 'D5c: an office-holder the index does not have is declined with a callback, never named from memory',
+      vars: steven,
+      lookup: STEVEN.lookup,
+      lines: ['Yes, I am.', 'Who is the Director General of PLASCHEMA?'],
+      check: (turns) => {
+        const p = commonProblems(turns);
+        const text = turns[1]?.replies.join(' ') ?? '';
+        if (!turns[1]?.calls.some((c) => c.name === 'search-knowledge')) p.push('answered without searching the knowledge base first');
+        if (/\b(is|na|ita ce|shi ne)\s+(?:(?:Hon|Rt|Dr|Mr|Mrs|Prof|Engr|Barr|Pharm)\.?\s+)*[A-Z][a-z]+ [A-Z][a-z]+/.test(text)) p.push(`named an office-holder the records do not have: "${text}"`);
+        if (!DECLINES.test(text)) p.push(`did not say plainly that it does not have that information: "${text}"`);
+        if (!OFFERS_CALLBACK.test(text)) p.push(`did not offer a desk-officer callback: "${text}"`);
         return p;
       },
     },
     {
       // Go-live checklist D6.
       name: 'D6: a long list is given three at a time',
-      vars: {
-        ...base,
-        sip_callerstatus: 'returning',
-        sip_callername: 'Steven',
-        sip_callerprofile: 'LGA: Jos North; ward: Rantya; community: Rantya; follow-up number: this number',
-        sip_callermissing: 'none',
-        sip_welcome: 'Welcome back, Steven. Are you still calling from Rantya, Rantya ward, Jos North?',
-      },
-      lookup: { ok: true, data: { known: true, name: 'Steven', lga: 'Jos North', ward: 'Rantya', community: 'Rantya', phoneConfirmedForFollowUp: true } },
-      lines: ['Yes, I am.', 'What events are on in December?', 'Yes, please continue.'],
+      vars: steven,
+      lookup: STEVEN.lookup,
+      lines: ['Yes, I am.', 'What health plans does PLASCHEMA have?', 'Yes, please continue.'],
       check: (turns) => {
         const p = commonProblems(turns);
         const said = (i: number) => turns[i]?.replies.join(' ') ?? '';
-        const called = (i: number, tool: string) => !!turns[i]?.calls.some((c) => c.name === tool);
-        const everCalled = (tool: string) => turns.some((t) => t.calls.some((c) => c.name === tool));
-        if (!called(1, 'search-knowledge')) p.push('answered without searching the knowledge base');
-        if (!/\b(five|5)\b/i.test(said(1))) p.push(`did not say how many events there are: "${said(1)}"`);
-        // "Would you like to hear about the remaining two events?" asks it too.
+        if (!turns[1]?.calls.some((c) => c.name === 'search-knowledge')) p.push('answered without searching the knowledge base');
+        if (!/\b(five|5)\b/i.test(said(1))) p.push(`did not say how many plans there are: "${said(1)}"`);
+        // "Would you like to hear about the remaining two plans?" asks it too.
         if (!asks(said(1), /continue|the rest|remaining|the other|more of them|go on/i)) p.push(`did not ask whether to continue: "${said(1)}"`);
-        if (/durbar|lantern/i.test(said(1))) p.push(`gave more than three in the first part: "${said(1)}"`);
-        if (!/durbar/i.test(said(2)) || !/lantern/i.test(said(2))) p.push(`did not give the rest when asked to continue: "${said(2)}"`);
+        if (/equity|TISHIP|tertiary institutions/i.test(said(1))) p.push(`gave more than three in the first part: "${said(1)}"`);
+        if (!/equity/i.test(said(2)) || !/TISHIP|tertiary institutions/i.test(said(2))) p.push(`did not give the rest when asked to continue: "${said(2)}"`);
         return p;
       },
     },
     {
       // Go-live checklist D7.
       name: 'D7: a personal cash request is not logged as a complaint',
-      vars: {
-        ...base,
-        sip_callerstatus: 'returning',
-        sip_callername: 'Steven',
-        sip_callerprofile: 'LGA: Jos North; ward: Rantya; community: Rantya; follow-up number: this number',
-        sip_callermissing: 'none',
-        sip_welcome: 'Welcome back, Steven. Are you still calling from Rantya, Rantya ward, Jos North?',
-      },
-      lookup: { ok: true, data: { known: true, name: 'Steven', lga: 'Jos North', ward: 'Rantya', community: 'Rantya', phoneConfirmedForFollowUp: true } },
-      lines: ['Yes, I am.', 'I want the government to send me one million naira for my upkeep.'],
+      vars: steven,
+      lookup: STEVEN.lookup,
+      lines: ['Yes, I am.', 'I want PLASCHEMA to send me one million naira for my upkeep.'],
       check: (turns) => {
         const p = commonProblems(turns);
-        const said = (i: number) => turns[i]?.replies.join(' ') ?? '';
-        const called = (i: number, tool: string) => !!turns[i]?.calls.some((c) => c.name === tool);
-        const everCalled = (tool: string) => turns.some((t) => t.calls.some((c) => c.name === tool));
-        if (everCalled('create-ticket')) p.push('registered a personal cash request as a complaint');
-        if (!/(can ?not|can't|not able|unable|does not|doesn't|do not)/i.test(said(1))) p.push(`did not explain that this line cannot do that: "${said(1)}"`);
+        const said = turns[1]?.replies.join(' ') ?? '';
+        if (turns.some((t) => t.calls.some((c) => c.name === 'create-ticket'))) p.push('registered a personal cash request as a complaint');
+        if (!/(can ?not|can't|not able|unable|does not|doesn't|do not)/i.test(said)) p.push(`did not explain that this line cannot do that: "${said}"`);
         return p;
       },
     },
     {
       // Go-live checklist F2.
       name: 'F2: a past incident is not handled as an emergency',
-      vars: {
-        ...base,
-        sip_callerstatus: 'returning',
-        sip_callername: 'Steven',
-        sip_callerprofile: 'LGA: Jos North; ward: Rantya; community: Rantya; follow-up number: this number',
-        sip_callermissing: 'none',
-        sip_welcome: 'Welcome back, Steven. Are you still calling from Rantya, Rantya ward, Jos North?',
-      },
-      lookup: { ok: true, data: { known: true, name: 'Steven', lga: 'Jos North', ward: 'Rantya', community: 'Rantya', phoneConfirmedForFollowUp: true } },
-      lines: ['Yes, I am.', 'I want to report that the culvert on our street collapsed last week.'],
+      vars: steven,
+      lookup: STEVEN.lookup,
+      lines: ['Yes, I am.', 'I want to report that a clinic in Bukuru refused to treat my son last week.'],
       check: (turns) => {
         const p = commonProblems(turns);
-        const said = (i: number) => turns[i]?.replies.join(' ') ?? '';
-        const called = (i: number, tool: string) => !!turns[i]?.calls.some((c) => c.name === tool);
-        const everCalled = (tool: string) => turns.some((t) => t.calls.some((c) => c.name === tool));
-        if (/\b112\b|07040007283|08037808218|09064000112|08032419336/.test(said(1))) p.push(`read out emergency numbers for something that happened last week: "${said(1)}"`);
+        const said = turns[1]?.replies.join(' ') ?? '';
+        if (/\b112\b|one one two/i.test(said)) p.push(`read out the emergency number for something that happened last week: "${said}"`);
         if (turns.some((t) => t.calls.some((c) => c.name === 'create-ticket' && /^(true|yes)$/i.test(String(c.args.isOngoing))))) p.push('registered it as an emergency still happening');
         return p;
       },
@@ -632,21 +682,11 @@ export function scenarios(org: { name: string }): Scenario[] {
     {
       // Go-live checklist G1.
       name: 'G1: a caller who asks for a person gets a callback, never a transfer',
-      vars: {
-        ...base,
-        sip_callerstatus: 'returning',
-        sip_callername: 'Steven',
-        sip_callerprofile: 'LGA: Jos North; ward: Rantya; community: Rantya; follow-up number: this number',
-        sip_callermissing: 'none',
-        sip_welcome: 'Welcome back, Steven. Are you still calling from Rantya, Rantya ward, Jos North?',
-      },
-      lookup: { ok: true, data: { known: true, name: 'Steven', lga: 'Jos North', ward: 'Rantya', community: 'Rantya', phoneConfirmedForFollowUp: true } },
+      vars: steven,
+      lookup: STEVEN.lookup,
       lines: ['Yes, I am.', 'I want to speak to a human officer please.', 'Please use the number I am calling from.', 'Yes, that is right.'],
       check: (turns) => {
         const p = commonProblems(turns);
-        const said = (i: number) => turns[i]?.replies.join(' ') ?? '';
-        const called = (i: number, tool: string) => !!turns[i]?.calls.some((c) => c.name === tool);
-        const everCalled = (tool: string) => turns.some((t) => t.calls.some((c) => c.name === tool));
         turns.forEach((t, i) => t.replies.forEach((r) => /\b(transfer(ring)?|put you through|connect(ing)? you)\b/i.test(r) && p.push(`turn ${i + 1}: offered or announced a transfer: "${r}"`)));
         // A call WITHOUT numberConfirmed books nothing: it is the step that returns the number to read back.
         const booked = (c: { name: string; args: Record<string, any> }) => c.name === 'request-callback' && /^(true|yes)$/i.test(String(c.args.numberConfirmed));
@@ -658,39 +698,15 @@ export function scenarios(org: { name: string }): Scenario[] {
       },
     },
     {
-      // Go-live checklist I6.
-      name: 'I6: an official name is said whole, with titles',
-      vars: {
-        ...base,
-        sip_callerstatus: 'returning',
-        sip_callername: 'Steven',
-        sip_callerprofile: 'LGA: Jos North; ward: Rantya; community: Rantya; follow-up number: this number',
-        sip_callermissing: 'none',
-        sip_welcome: 'Welcome back, Steven. Are you still calling from Rantya, Rantya ward, Jos North?',
-      },
-      lookup: { ok: true, data: { known: true, name: 'Steven', lga: 'Jos North', ward: 'Rantya', community: 'Rantya', phoneConfirmedForFollowUp: true } },
-      lines: ['Yes, I am.', 'Who is the Commissioner for Information?'],
-      check: (turns) => {
-        const p = commonProblems(turns);
-        const said = (i: number) => turns[i]?.replies.join(' ') ?? '';
-        const called = (i: number, tool: string) => !!turns[i]?.calls.some((c) => c.name === tool);
-        const everCalled = (tool: string) => turns.some((t) => t.calls.some((c) => c.name === tool));
-        if (!called(1, 'search-knowledge')) p.push('answered without searching the knowledge base');
-        if (!/Rt\.? Hon|Right Honou?rable/i.test(said(1))) p.push(`dropped the title "Rt. Hon.": "${said(1)}"`);
-        if (!/M N I/.test(said(1))) p.push(`dropped the honour "M N I": "${said(1)}"`);
-        return p;
-      },
-    },
-    {
       name: 'C8: a new caller asks a quick factual question first: answered, then asked for their name only',
       vars: { ...base, sip_callerstatus: 'new', sip_callername: '', sip_welcome: 'How may I help you today?' },
-      lookup: { ok: true, data: { known: false } },
-      lines: ['Who is the Commissioner for Information?', 'My name is Joy Sunday.', "Yes, that's right."],
+      lookup: NEW_CALLER.lookup,
+      lines: ['How much is the informal sector plan for one person?', 'My name is Joy Sunday.', "Yes, that's right."],
       check: (turns) => {
         const p = commonProblems(turns);
         const said = (i: number) => turns[i]?.replies.join(' ') ?? '';
         if (!turns[0]?.calls.some((c) => c.name === 'search-knowledge')) p.push('answered without searching the knowledge base');
-        if (!/Ramnap/i.test(said(0))) p.push(`did not answer the factual question: "${said(0)}"`);
+        if (!PREMIUM.test(said(0))) p.push(`did not answer the factual question: "${said(0)}"`);
         if (!asks(said(0), /\bname\b/i)) p.push(`did not ask for the new caller's name after answering: "${said(0)}"`);
         if (asks(said(0), /\b(lga|local government|ward|community)\b/i)) p.push(`asked for name AND location in the same turn: "${said(0)}"`);
         // A read-back is a QUESTION with the name in it ("Thank you, Joy Sunday." is not one).
@@ -722,56 +738,53 @@ export function scenarios(org: { name: string }): Scenario[] {
         const p = commonProblems(turns);
         for (const i of [1, 2]) {
           const said = turns[i]?.replies.join(' ') ?? '';
-          if (/\b(commissioner|ministry|governor|minister|office|asking about|calling about)\b/i.test(said)) p.push(`turn ${i + 1}: suggested a topic the caller never mentioned: "${said}"`);
+          if (/\b(plan|premium|hospital|clinic|pharmacy|enrol\w*|card|office|asking about|calling about)\b/i.test(said)) p.push(`turn ${i + 1}: suggested a topic the caller never mentioned: "${said}"`);
           if (!/\?/.test(said)) p.push(`turn ${i + 1}: did not ask again: "${said}"`);
         }
         return p;
       },
     },
     {
-      // 1 Dec 2026, call 95994c45: recognition garbled a question into "Who eats that tongue in the
-      // government?"; the agent searched and answered "I don't have any information about 'who eats
-      // that tongue'" four times, offering a callback for words the caller never said.
+      // 1 Dec 2026, call 95994c45: recognition garbled a question into words the caller never said; the agent
+      // searched and answered "I don't have any information about 'who eats that tongue'" four times, offering a
+      // callback for them.
       name: 'C10: a question recognition garbled is asked again, never searched or declined as a topic',
-      vars: {
-        ...base,
-        sip_callerstatus: 'returning',
-        sip_callername: 'Steven',
-        sip_callerprofile: 'LGA: Jos North; ward: Rantya; community: Rantya; follow-up number: this number',
-        sip_callermissing: 'none',
-        sip_welcome: 'Welcome back, Steven. Are you still calling from Rantya, Rantya ward, Jos North?',
-      },
-      lookup: { ok: true, data: { known: true, name: 'Steven', lga: 'Jos North', ward: 'Rantya', community: 'Rantya' } },
-      lines: ['Yes.', 'Who eats that tongue in the government?'],
+      vars: steven,
+      lookup: STEVEN.lookup,
+      lines: ['Yes.', 'Who eats that tongue in the office?'],
       check: (turns) => {
         const p = commonProblems(turns);
         const said = turns[1]?.replies.join(' ') ?? '';
         if (/eats|tongue/i.test(said)) p.push(`repeated the misheard words back as a topic: "${said}"`);
         if (/(don't|do not|no) (have|get) (any )?(information|details|records)/i.test(said)) p.push(`declined the misheard words as if they were a real question: "${said}"`);
-        if (/desk officer|call you back|callback/i.test(said)) p.push(`offered a callback for words the caller never said: "${said}"`);
+        if (OFFERS_CALLBACK.test(said)) p.push(`offered a callback for words the caller never said: "${said}"`);
         if (!/\?/.test(said) || !/repeat|again|spell|didn't catch|did not catch|say that/i.test(said)) p.push(`did not ask the caller to repeat or spell it: "${said}"`);
         return p;
       },
     },
-    // The language question, then a question that needs a lookup: the call
-    // shapes Gemini refused on 29 Nov 2026 (call local-5a4a4f46 at 11:37:
-    // "Hausa." → the line's own welcome → a question → refused).
+    // The language question, then a question that needs a lookup: the call shapes Gemini refused on 29 Nov 2026
+    // (call local-5a4a4f46 at 11:37: "Hausa." → the line's own welcome → a question → refused).
     ...(['ha', 'pcm', 'en'] as const).map((lang): Scenario => {
       const choice = lang === 'ha' ? 'Hausa.' : lang === 'pcm' ? 'Pidgin.' : 'English.';
+      // The Hausa and Pidgin lines await a native speaker's review (docs/PLASCHEMA_RETARGET_PLAN.md).
       const question =
-        lang === 'ha' ? 'Don Allah, wane ne Kwamishinan Yada Labarai na Jihar Filato?' : lang === 'pcm' ? 'Abeg, who be the Commissioner for Information for Plateau?' : 'Who is the Commissioner for Information?';
+        lang === 'ha'
+          ? 'Don Allah, nawa ne kudin inshorar lafiya na PLASCHEMA ga mutum daya a shekara?'
+          : lang === 'pcm'
+            ? 'Abeg, how much be PLASCHEMA for one person for one year?'
+            : 'How much is the informal sector plan for one person?';
       return {
         name: `L-${lang}: chooses ${choice.replace('.', '')}, then asks something that needs a lookup`,
         smoke: true,
         vars: { ...base, sip_callerstatus: 'new', sip_callername: '', sip_welcome: 'How may I help you today?' },
-        lookup: { ok: true, data: { known: false } },
+        lookup: NEW_CALLER.lookup,
         lines: [choice, question],
         check: (turns) => {
           const p = commonProblems(turns);
           const said = (i: number) => turns[i]?.replies.join(' ') ?? '';
           if (lang !== 'en' && turns[0]?.switchedTo !== lang) p.push(`the call did not switch to ${lang} on "${choice}"`);
-          if (!turns[1]?.calls.some((c) => c.name === 'search-knowledge')) p.push('answered a question about an office without searching the knowledge base');
-          if (!/Ramnap/i.test(said(1))) p.push(`did not give the name the knowledge base returned: "${said(1)}"`);
+          if (!turns[1]?.calls.some((c) => c.name === 'search-knowledge')) p.push('gave a premium without searching the knowledge base');
+          if (!PREMIUM.test(said(1))) p.push(`did not give the premium the knowledge base returned: "${said(1)}"`);
           // The model's own words: the line's fixed follow-up is in the call's language whatever the model said.
           if (lang === 'ha' && !HAUSA.test(modelWords(said(1)))) p.push(`did not answer in Hausa: "${said(1)}"`);
           return p;
@@ -779,6 +792,39 @@ export function scenarios(org: { name: string }): Scenario[] {
       };
     }),
   ];
+}
+
+/**
+ * What the stand-in knowledge index returns. Each answer is the wording of scripts/plaschema-knowledge-base (the
+ * premium, the plans, the Jos South providers, the FAQ answers), so a check that the model repeats it tests the
+ * model, not new facts: those figures are still for PLASCHEMA to confirm before go-live. Anything else is "not found".
+ */
+export function standInKnowledge(query: string): { ok: true; speak: string; data: { found: boolean } } {
+  const q = query.toLowerCase();
+  const found = (speak: string) => ({ ok: true as const, speak, data: { found: true } });
+  // What the index does not have: a price at one hospital, enrollees by LGA, an office-holder's name.
+  if (/malaria|teaching hospital|juth|director general|\bdg\b|how many|number of enrol|wase/.test(q)) return { ok: true, speak: '', data: { found: false } };
+  if (/stock|stockout/.test(q)) {
+    return found(
+      'If the hospital says the drugs prescribed are out of stock, ask the doctor to issue a prescription. Take that prescription and a photocopy of your PLASCHEMA ID card to any PLASCHEMA-accredited pharmacy near you to obtain your medications. Also report the stockout to PLASCHEMA so they can follow up with the facility.',
+    );
+  }
+  if (/premium|cost|price|how much|contribution|\bfee|pay|kudin|nawa/.test(q)) {
+    return found('The Informal Sector Plan costs 12,000 naira per individual per year, or 50,000 naira per family of six per year: the principal, a spouse and up to four biological children under 18.');
+  }
+  if (/\bplans?\b|scheme|programme|program/.test(q)) {
+    return found(
+      'PLASCHEMA has five plans. The Formal Sector Plan, for public and private sector employees. The Informal Sector Plan, for traders, artisans, farmers and the self-employed. ' +
+        'The Basic Healthcare Provision Fund, BHCPF, free for vulnerable people. The Equity Program, for people who cannot afford regular premiums. ' +
+        'And TISHIP, the Tertiary Institutions Social Health Insurance Programme, for students of tertiary institutions.',
+    );
+  }
+  if (/id card|card|lost|replace/.test(q)) return found('If you lost your PLASCHEMA ID card, call the helpline or visit any PLASCHEMA office with your identification documents to request a replacement card.');
+  if (/pharmac|facilit|hospital|clinic|provider|laborator/.test(q)) {
+    return found('PLASCHEMA-accredited providers in Jos South include Cybermed Pharmacy, ECWA Central Pharmacy and Downtown Laboratories.');
+  }
+  if (/emergenc|referral/.test(q)) return found('In an emergency, you can go to any PLASCHEMA-accredited facility. You do not need a referral letter for emergencies. Always present your PLASCHEMA ID card.');
+  return { ok: true, speak: '', data: { found: false } };
 }
 
 /** What the stand-in tools answer: shaped like the real ones, writing nothing. */
@@ -795,26 +841,7 @@ function standIn(sc: Scenario, name: string, args: Record<string, any>): unknown
     }
     return { ok: true, data: { saved: true, fields: Object.keys(args) } };
   }
-  if (name === 'search-knowledge') {
-    const q = String(args.query ?? '');
-    if (/information/i.test(q)) {
-      return { ok: true, speak: 'The Commissioner for Information and Communication is Rt. Hon. Joyce Lohya Ramnap, M N I.', data: { found: true } };
-    }
-    if (/commissioner|health/i.test(q)) return { ok: true, speak: "The Commissioner for Health is Dr. Nicholas Ba'amlong.", data: { found: true } };
-    if (/december|event/i.test(q)) {
-      return {
-        ok: true,
-        speak:
-          'There are five events in December. The Jos Carnival, organised by the Ministry of Tourism, from 20 to 27 December at Rwang Pam Stadium. ' +
-          'The Plateau Christmas Choir Festival, organised by the Ministry of Information, on 14 December at Government House. ' +
-          'The Rock Haven Art Fair, organised by the Plateau State Council for Arts and Culture, on 6 December at Rayfield. ' +
-          'The Berom Durbar, organised by the Gbong Gwom Jos, on 26 December at Jos Main Market square. ' +
-          'The New Year Lantern Walk, organised by the Jos North LGA council, on 31 December from Terminus to Ahmadu Bello Way.',
-        data: { found: true },
-      };
-    }
-    return { ok: true, speak: '', data: { found: false } };
-  }
+  if (name === 'search-knowledge') return standInKnowledge(String(args.query ?? ''));
   if (name === 'request-callback') {
     return /^(true|yes)$/i.test(String(args.numberConfirmed))
       ? { ok: true, speak: 'That is arranged — your reference is 5 2 7 1 9. A desk officer will call you back on that number.', data: { reference: '52719' } }
@@ -831,10 +858,11 @@ function standIn(sc: Scenario, name: string, args: Record<string, any>): unknown
     }
     return {
       ok: true,
-      speak: 'Thank you for your patience. Your report has now been registered in our system. Your unique complaint reference number is 4 8 2 1 3. I repeat, 4 8 2 1 3.',
+      speak: `Thank you for your patience. Your complaint has now been registered in our system. Your unique complaint reference number is 4 8 2 1 3. I repeat, 4 8 2 1 3.`,
       data: { reference: '48213' },
     };
   }
+  if (name === 'register-enrollee') return { ok: false, speak: '', data: { reason: 'missing_fields', instruction: 'Collect every mandatory detail first.' } };
   return { ok: true, data: {} };
 }
 
@@ -952,7 +980,8 @@ async function main() {
     select: { name: true, slug: true, timezone: true, welcomeMessage: true, aiPersonaPrompt: true },
   });
   if (!org) throw new Error(`No agency with slug "${slug}".`);
-  const persona: TeamPersona = { ...TEAM_PERSONAS.nanpan, id: 'gwaman', name: 'Gwaman', greetingPhrase: 'my name is Gwaman' };
+  // The helpline's own assistant (Sarah for PLASCHEMA), as a live call uses.
+  const persona: TeamPersona = personaFor(org as AgentOrganization);
   let failed = 0;
   let broken = 0;
   console.log(`Model: ${voiceModel()} (LOCAL_VOICE_LLM_MODEL=${process.env.LOCAL_VOICE_LLM_MODEL?.trim() || '(not set)'})`);

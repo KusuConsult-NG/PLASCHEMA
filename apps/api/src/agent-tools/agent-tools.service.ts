@@ -907,8 +907,8 @@ export class AgentToolsService implements OnModuleInit, OnModuleDestroy {
       // desk officer who speaks it can call back, never to change this call.
       // Phase 3 of the Contact Centre script, word for word in substance.
       const speak = savedName
-        ? `Thank you for providing those details, ${savedName}. Now, how may the Plateau State Government assist you today? Please state the reason for your call.`
-        : 'Thank you for providing those details. Now, how may the Plateau State Government assist you today? Please state the reason for your call.';
+        ? `Thank you for providing those details, ${savedName}. Now, how may PLASCHEMA assist you today? Please tell me the reason for your call.`
+        : 'Thank you for providing those details. Now, how may PLASCHEMA assist you today? Please tell me the reason for your call.';
 
       // Phase 2 is not finished while part of the location is missing — the
       // caller is asked for the rest before the reason for the call, so the

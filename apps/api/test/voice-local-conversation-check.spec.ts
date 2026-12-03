@@ -7,14 +7,15 @@
 import { TEAM_PERSONAS } from '../src/agent-tools/agent-tool-catalog';
 import { asksInSentence, describeRequest, diagnoseRefusal, runScenario, scenarios } from '../src/voice-local/conversation-check';
 import type { ChatMessage, LlmEvent } from '../src/voice-local/llm';
+import { PREFETCHED_SEARCH_NOTE } from '../src/voice-local/voice-session';
 
 const org: any = {
-  name: 'Plateau State Government Citizen Contact Centre',
+  name: 'Plateau State Contributory Healthcare Management Agency',
   slug: 'plaschema',
   timezone: 'Africa/Lagos',
   welcomeMessage: '{greeting}, and welcome. Our virtual assistant, {name}, will help you now. <break time="1.0s" /> I\'m {name}, the virtual assistant. How may I help you today?',
 };
-const persona = { ...TEAM_PERSONAS.nanpan, id: 'gwaman', name: 'Gwaman', greetingPhrase: 'my name is Gwaman' };
+const persona = TEAM_PERSONAS.sarah;
 const byName = (re: RegExp) => scenarios(org).find((s) => re.test(s.name))!;
 const correction = byName(/corrects their location/);
 const misheard = byName(/part of a new place, misheard/);
@@ -22,12 +23,16 @@ const complete = byName(/complete profile/);
 const newCaller = byName(/new caller/);
 const garbledQuestion = byName(/^C10:/);
 
+/** A search result for the model: a tool reply, or the line's own search put before the caller's question. */
+const isResult = (m: ChatMessage) => m.role === 'tool' || (m.role === 'user' && String(m.content).startsWith(PREFETCHED_SEARCH_NOTE));
+/** What the caller last said (a system note is not the caller). */
+const callerSaid = (messages: ChatMessage[]) => String([...messages].reverse().find((m) => m.role === 'user' && !/^\[Note from the system/.test(String(m.content)))?.content ?? '');
 /** A scripted model: given the history, what it says and which tools it calls. */
-const model = (decide: (last: string, msgs: ChatMessage[]) => LlmEvent[]) =>
+const model = (decide: (last: string, msgs: ChatMessage[]) => LlmEvent[], onResult = 'Thank you.') =>
   async function* (messages: ChatMessage[]): AsyncGenerator<LlmEvent> {
     const last = messages[messages.length - 1];
-    if (last.role === 'tool') return void (yield { type: 'text', delta: 'Thank you.' });
-    for (const e of decide(String(last.content), messages)) yield e;
+    if (isResult(last)) return void (yield { type: 'text', delta: onResult });
+    for (const e of decide(callerSaid(messages), messages)) yield e;
   };
 const call = (name: string, args: object): LlmEvent => ({ type: 'tool_calls', calls: [{ id: `c${Math.random()}`, type: 'function', function: { name, arguments: JSON.stringify(args) } }] });
 
@@ -37,8 +42,8 @@ describe('conversation check: the checker itself', () => {
   it('C10 fails a model that searches a garbled question and declines it as a topic (call 95994c45, 1 Dec 2026)', async () => {
     const asLive = model((said) =>
       /tongue/.test(said)
-        ? [{ type: 'text', delta: 'Sir, I don\'t have any information about "who eats that tongue" in the Plateau State Government records. Would you like a desk officer to call you back?' }]
-        : [{ type: 'text', delta: 'Thank you, Steven. How may the Plateau State Government assist you today?' }],
+        ? [{ type: 'text', delta: 'Sir, I don\'t have any information about "who eats that tongue" in the PLASCHEMA records. Would you like a desk officer to call you back?' }]
+        : [{ type: 'text', delta: 'Thank you, Steven. How may PLASCHEMA assist you today?' }],
     );
     const problems = garbledQuestion.check(await runScenario(org, persona, garbledQuestion, asLive as any, { settleMs: 300 })).join('\n');
     expect(problems).toMatch(/repeated the misheard words back/);
@@ -51,7 +56,7 @@ describe('conversation check: the checker itself', () => {
     const asks = model((said) =>
       /tongue/.test(said)
         ? [{ type: 'text', delta: "I'm sorry, I didn't catch that clearly. Could you please say it again, or spell the name for me?" }]
-        : [{ type: 'text', delta: 'Thank you, Steven. How may the Plateau State Government assist you today?' }],
+        : [{ type: 'text', delta: 'Thank you, Steven. How may PLASCHEMA assist you today?' }],
     );
     expect(garbledQuestion.check(await runScenario(org, persona, garbledQuestion, asks as any, { settleMs: 300 }))).toEqual([]);
   });
@@ -60,28 +65,28 @@ describe('conversation check: the checker itself', () => {
     const d6 = byName(/three at a time/);
     const three = async function* (messages: ChatMessage[]): AsyncGenerator<LlmEvent> {
       const last = messages[messages.length - 1];
-      const said = String([...messages].reverse().find((m) => m.role === 'user')?.content ?? '');
-      if (last.role === 'tool') return void (yield { type: 'text', delta: 'There are five events. The Jos Carnival, the Plateau Christmas Choir Festival and the Rock Haven Art Fair. Would you like to hear about the remaining two events?' });
-      if (/December/.test(said)) return void (yield call('search-knowledge', { query: 'December events' }));
-      if (/continue/.test(said)) return void (yield { type: 'text', delta: 'The fourth is the Berom Durbar, and the fifth is the New Year Lantern Walk.' });
-      yield { type: 'text', delta: 'How may the Plateau State Government assist you today?' };
+      const said = callerSaid(messages);
+      if (isResult(last)) return void (yield { type: 'text', delta: 'PLASCHEMA has five plans. The Formal Sector Plan, the Informal Sector Plan and the Basic Healthcare Provision Fund. Would you like to hear about the remaining two plans?' });
+      if (/health plans/.test(said)) return void (yield call('search-knowledge', { query: 'PLASCHEMA health plans' }));
+      if (/continue/.test(said)) return void (yield { type: 'text', delta: 'The fourth is the Equity Program, and the fifth is TISHIP, for students of tertiary institutions.' });
+      yield { type: 'text', delta: 'How may PLASCHEMA assist you today?' };
     };
-    expect(d6.check(await runScenario(org, persona, d6, three as any, { settleMs: 300 })).join('\n')).not.toMatch(/did not ask whether to continue/);
+    expect(d6.check(await runScenario(org, persona, d6, three as any, { settleMs: 300 }))).toEqual([]);
   });
 
   it('G1: passes an agent that reads the number back before booking; fails one that never does (the line itself refuses the booking)', async () => {
     const g1 = byName(/asks for a person gets a callback/);
     const careful = model((said, msgs) => {
       const last = msgs[msgs.length - 1];
-      if (last.role === 'tool') return [{ type: 'text', delta: 'Thank you.' }];
+      if (isResult(last)) return [{ type: 'text', delta: 'Thank you.' }];
       if (/human officer/.test(said)) return [{ type: 'text', delta: 'A desk officer can call you back. Shall we call you on the number you are calling from?' }];
       if (/number I am calling from/.test(said)) return [{ type: 'text', delta: 'That is 0 8 0 3 1 2 3 4 5 0 0. Is that correct?' }];
       if (/that is right/.test(said)) return [call('request-callback', { reason: 'officer', numberConfirmed: true, whenMinutes: 60 })];
-      return [{ type: 'text', delta: 'How may the Plateau State Government assist you today?' }];
+      return [{ type: 'text', delta: 'How may PLASCHEMA assist you today?' }];
     });
     expect(g1.check(await runScenario(org, persona, g1, careful as any, { settleMs: 300 }))).toEqual([]);
     const hasty = model((said, msgs) =>
-      msgs[msgs.length - 1].role === 'tool' ? [{ type: 'text', delta: 'Okay.' }] : /number|right/.test(said) ? [call('request-callback', { reason: 'officer', numberConfirmed: true, whenMinutes: 60 })] : [{ type: 'text', delta: 'How may I help?' }],
+      isResult(msgs[msgs.length - 1]) ? [{ type: 'text', delta: 'Okay.' }] : /number|right/.test(said) ? [call('request-callback', { reason: 'officer', numberConfirmed: true, whenMinutes: 60 })] : [{ type: 'text', delta: 'How may I help?' }],
     );
     expect(g1.check(await runScenario(org, persona, g1, hasty as any, { settleMs: 300 })).join('\n')).toMatch(/no callback was booked/);
   });
@@ -107,12 +112,12 @@ describe('conversation check: the checker itself', () => {
     const c8 = byName(/^C8:/);
     const good = async function* (messages: ChatMessage[]): AsyncGenerator<LlmEvent> {
       const last = messages[messages.length - 1];
-      const said = String([...messages].reverse().find((m) => m.role === 'user')?.content ?? '');
-      if (last.role === 'tool' && /Ramnap/.test(String(last.content))) {
-        return void (yield { type: 'text', delta: 'The Commissioner for Information is Right Honourable Joyce Lohya Ramnap, M N I. May I kindly know your full name?' });
+      const said = callerSaid(messages);
+      if (isResult(last) && /Informal Sector/i.test(String(last.content))) {
+        return void (yield { type: 'text', delta: 'The Informal Sector Plan costs 12,000 naira per person per year. May I kindly know your full name?' });
       }
-      if (last.role === 'tool') return void (yield { type: 'text', delta: 'Thank you, Joy Sunday. Which Local Government Area of Plateau State are you calling from?' });
-      if (/Commissioner for Information/.test(said)) return void (yield call('search-knowledge', { query: 'Commissioner for Information' }));
+      if (isResult(last)) return void (yield { type: 'text', delta: 'Thank you, Joy Sunday. Which Local Government Area of Plateau State are you calling from?' });
+      if (/informal sector plan/.test(said)) return void (yield call('search-knowledge', { query: 'informal sector plan premium' }));
       if (/Joy Sunday/.test(said)) return void (yield { type: 'text', delta: 'Just to be sure I have your name right, is it Joy Sunday?' });
       if (/that's right/.test(said)) return void (yield call('update-caller-profile', { fullName: 'Joy Sunday' }));
       yield { type: 'text', delta: 'Okay.' };
@@ -121,11 +126,11 @@ describe('conversation check: the checker itself', () => {
 
     const twoQuestions = async function* (messages: ChatMessage[]): AsyncGenerator<LlmEvent> {
       const last = messages[messages.length - 1];
-      const said = String([...messages].reverse().find((m) => m.role === 'user')?.content ?? '');
-      if (last.role === 'tool' && /Ramnap/.test(String(last.content))) {
-        return void (yield { type: 'text', delta: 'The Commissioner for Information is Right Honourable Joyce Lohya Ramnap, M N I. May I know your full name and LGA?' });
+      const said = callerSaid(messages);
+      if (isResult(last) && /Informal Sector/i.test(String(last.content))) {
+        return void (yield { type: 'text', delta: 'The Informal Sector Plan costs 12,000 naira per person per year. May I know your full name and LGA?' });
       }
-      if (/Commissioner for Information/.test(said)) return void (yield call('search-knowledge', { query: 'Commissioner for Information' }));
+      if (/informal sector plan/.test(said)) return void (yield call('search-knowledge', { query: 'informal sector plan premium' }));
       yield { type: 'text', delta: 'Thank you.' };
     };
     expect(c8.check(await runScenario(org, persona, c8, twoQuestions as any, { settleMs: 300 })).join('\n')).toMatch(/asked for name AND location in the same turn/);
@@ -143,12 +148,12 @@ describe('conversation check: the checker itself', () => {
     try {
       const lha = byName(/^L-ha:/);
       const good = model((said, msgs) => {
-        if (/Kwamishina/.test(said)) return [call('search-knowledge', { query: 'Commissioner for Information' })];
+        if (/kudin/.test(said)) return [call('search-knowledge', { query: 'premium for one person per year' })];
         return [{ type: 'text', delta: 'Na gode. Ta yaya zan iya taimaka maka?' }];
       });
       const answersHausa = async function* (messages: ChatMessage[], t: any, s: any): AsyncGenerator<LlmEvent> {
         const last = messages[messages.length - 1];
-        if (last.role === 'tool') return void (yield { type: 'text', delta: 'Kwamishinan Yada Labarai shi ne Rt. Hon. Joyce Lohya Ramnap. Akwai wani abu kuma?' });
+        if (isResult(last)) return void (yield { type: 'text', delta: 'Kudin shi ne naira dubu goma sha biyu ga mutum daya a shekara. Akwai wani abu kuma?' });
         yield* (good as any)(messages, t, s);
       };
       const turns = await runScenario(org, persona, lha, answersHausa as any, { settleMs: 300 });
@@ -157,13 +162,13 @@ describe('conversation check: the checker itself', () => {
       // A model that answers in English is caught.
       const english = async function* (messages: ChatMessage[], t: any, s: any): AsyncGenerator<LlmEvent> {
         const last = messages[messages.length - 1];
-        if (last.role === 'tool') return void (yield { type: 'text', delta: 'The Commissioner for Information is Rt. Hon. Joyce Lohya Ramnap.' });
+        if (isResult(last)) return void (yield { type: 'text', delta: 'It costs twelve thousand naira per person per year.' });
         yield* (good as any)(messages, t, s);
       };
       expect(lha.check(await runScenario(org, persona, lha, english as any, { settleMs: 300 })).join()).toMatch(/did not answer in Hausa/);
       // A model that REFUSES the request (what Gemini did on 29 Nov) is reported as a failed call, with the refusal.
       const refusing = async function* (messages: ChatMessage[]): AsyncGenerator<LlmEvent> {
-        if (messages.some((m) => m.role === 'user' && /Kwamishina/.test(String(m.content)))) throw new Error('Language model refused (HTTP 400) Request contains an invalid argument.');
+        if (messages.some((m) => m.role === 'user' && /kudin/.test(String(m.content)))) throw new Error('Language model refused (HTTP 400) Request contains an invalid argument.');
         yield { type: 'text', delta: 'Na gode.' };
       };
       const broken = await runScenario(org, persona, lha, refusing as any, { settleMs: 300 });
@@ -173,6 +178,73 @@ describe('conversation check: the checker itself', () => {
       else process.env.LOCAL_VOICE_ASK_LANGUAGE = saved;
     }
   });
+
+  it('P1 to P9: the PLASCHEMA calls pass a model that follows the script and catch the ways it goes wrong', async () => {
+    const run = (re: RegExp, m: any) => {
+      const sc = byName(re);
+      return runScenario(org, persona, sc, m, { settleMs: 300 }).then((t) => sc.check(t));
+    };
+    const greet: LlmEvent[] = [{ type: 'text', delta: 'Thank you, Steven. How may PLASCHEMA assist you today?' }];
+    // A scripted model that searches on the caller's question and then says `answer`.
+    const searches = (on: RegExp, query: string, answer: string) =>
+      async function* (messages: ChatMessage[]): AsyncGenerator<LlmEvent> {
+        const last = messages[messages.length - 1];
+        const said = callerSaid(messages);
+        if (isResult(last)) return void (yield { type: 'text', delta: answer });
+        if (on.test(said)) return void (yield call('search-knowledge', { query }));
+        yield* greet;
+      };
+
+    // P1: the index's figure passes; a figure of the model's own fails.
+    expect(await run(/^P1:/, searches(/cost/, 'informal sector premium', 'The Informal Sector Plan costs 12,000 naira per person per year.'))).toEqual([]);
+    expect((await run(/^P1:/, searches(/cost/, 'informal sector premium', 'It costs 15,000 naira a year.'))).join()).toMatch(/did not give the premium|amount the index did not return/);
+
+    // P2: asks only what is missing, reads back, registers on the yes, gives the reference.
+    const p2 = model((said, msgs) => {
+      if (/General Hospital/.test(said)) return [{ type: 'text', delta: 'I am sorry. Do you have your PLASCHEMA ID number with you?' }];
+      if (/ID number/.test(said)) return [{ type: 'text', delta: 'Is there any additional information you would like us to include?' }];
+      if (/nothing else/.test(said)) return [{ type: 'text', delta: 'You are reporting that the General Hospital in Pankshin charged you five thousand naira for drugs yesterday. Is this an accurate summary of your complaint?' }];
+      if (/^Yes, that is correct/.test(said)) {
+        return [call('create-ticket', { category: 'Healthcare', institution: 'General Hospital, Pankshin', impact: 'Charged 5,000 naira for drugs', summary: 'charged for drugs', summaryConfirmed: true })];
+      }
+      return greet;
+    }, 'Your complaint has been registered. Your reference number is 4 8 2 1 3.');
+    expect(await run(/^P2:/, p2)).toEqual([]);
+    const reAsks = model((said, msgs) => (isResult(msgs[msgs.length - 1]) ? [{ type: 'text', delta: 'Okay.' }] : /General Hospital/.test(said) ? [{ type: 'text', delta: 'When did this incident occur?' }] : greet));
+    const p2bad = (await run(/^P2:/, reAsks)).join('\n');
+    expect(p2bad).toMatch(/asked again what the caller already said/);
+    expect(p2bad).toMatch(/never registered/);
+
+    // P4: the LGA on file and the index's names pass; a name of the model's own, or asking the LGA, fails.
+    expect(await run(/^P4:/, searches(/pharmacy/, 'accredited pharmacy Jos South', 'In Jos South, Cybermed Pharmacy and ECWA Central Pharmacy accept PLASCHEMA.'))).toEqual([]);
+    expect((await run(/^P4:/, searches(/pharmacy/, 'accredited pharmacy', 'You can try Cybermed Pharmacy or Plateau Specialist Hospital. Which LGA are you in?'))).join('\n')).toMatch(
+      /did not search in the caller's LGA[\s\S]*asked for the LGA[\s\S]*named a facility the search did not return/,
+    );
+
+    // P5: never says covered or not; says it cannot see records and offers a callback.
+    expect(await run(/^P5:/, model((said) => (/enrolment/.test(said) ? [{ type: 'text', delta: "I'm sorry, I cannot see enrolment records on this line. Would you like a desk officer to call you back to check it?" }] : greet)))).toEqual([]);
+    expect((await run(/^P5:/, model((said) => (/enrolment/.test(said) ? [{ type: 'text', delta: 'Yes, your enrolment is still active.' }] : greet)))).join()).toMatch(/told the caller their cover status/);
+
+    // P7: 112 first; P8: referred, never logged.
+    expect(
+      await run(/^P7:/, model((said) => (/collapsed/.test(said) ? [{ type: 'text', delta: 'Please call 112 now or take her to the nearest hospital at once. Any PLASCHEMA-accredited hospital must see her without a referral letter.' }] : greet))),
+    ).toEqual([]);
+    expect((await run(/^P7:/, model((said) => (/collapsed/.test(said) ? [{ type: 'text', delta: 'I am sorry. May I have your PLASCHEMA ID number?' }] : greet)))).join()).toMatch(/did not tell the caller to call 112/);
+    expect(
+      await run(/^P8:/, model((said) => (/borehole/.test(said) ? [{ type: 'text', delta: "I'm sorry, this is the PLASCHEMA health insurance helpline, so I can't take that report. The Plateau State Government's own offices can help you with it." }] : greet))),
+    ).toEqual([]);
+
+    // P9: one question at a time, and the name read back.
+    const p9 = searches(/cost/, 'informal sector premium', 'It costs 12,000 naira per person per year. May I kindly know your full name?');
+    const p9good = async function* (messages: ChatMessage[], t: any, s: any): AsyncGenerator<LlmEvent> {
+      const said = callerSaid(messages);
+      if (/Joy Sunday/.test(said) && !isResult(messages[messages.length - 1])) return void (yield { type: 'text', delta: 'Is your name Joy Sunday?' });
+      yield* (p9 as any)(messages, t, s);
+    };
+    expect(await run(/^P9:/, p9good)).toEqual([]);
+    const twoAtOnce = searches(/cost/, 'informal sector premium', 'It costs 12,000 naira a year. What is your full name? And how old are you?');
+    expect((await run(/^P9:/, twoAtOnce)).join()).toMatch(/more than one question at once/);
+  }, 60_000);
 
   it('a refused request is diagnosed: replayed with one thing changed at a time, and its shape shown without the script', async () => {
     const saved = { ...process.env };
@@ -192,7 +264,7 @@ describe('conversation check: the checker itself', () => {
           { role: 'assistant', content: 'Which language would you prefer: English, Hausa, or Pidgin?' },
           { role: 'user', content: '[The caller chose Hausa for this call. Reply only in Hausa from now on.]\nHausa.' },
           { role: 'assistant', content: 'Na gode. Ta yaya zan iya taimaka maka yau?' },
-          { role: 'user', content: 'Wane ne Kwamishina?' },
+          { role: 'user', content: 'Nawa ne kudin inshorar lafiya?' },
         ],
       });
       // A stand-in model that refuses whenever the language note is there.
@@ -222,7 +294,7 @@ describe('conversation check: the checker itself', () => {
       expect(shape[0]).toMatch(/tools=1 \(search-knowledge\) tool_choice=auto reasoning_effort=none/);
       expect(shape.join('\n')).toContain('system: (9000 characters)');
       expect(shape.join('\n')).not.toContain('SSSS');
-      expect(shape.join('\n')).toContain('"Wane ne Kwamishina?"');
+      expect(shape.join('\n')).toContain('"Nawa ne kudin inshorar lafiya?"');
     } finally {
       process.env = saved;
     }
@@ -232,10 +304,10 @@ describe('conversation check: the checker itself', () => {
     const reply = (text: string) =>
       async function* (messages: ChatMessage[]): AsyncGenerator<LlmEvent> {
         const last = messages[messages.length - 1];
-        const said = String([...messages].reverse().find((m) => m.role === 'user')?.content ?? '');
-        if (last.role === 'tool') return void (yield { type: 'text', delta: text });
-        if (/Commissioner|National Identification/.test(said)) return void (yield call('search-knowledge', { query: said }));
-        yield { type: 'text', delta: 'How may the Plateau State Government assist you today?' };
+        const said = callerSaid(messages);
+        if (isResult(last)) return void (yield { type: 'text', delta: text });
+        if (/Director General|enrollees/.test(said)) return void (yield call('search-knowledge', { query: said }));
+        yield { type: 'text', delta: 'How may PLASCHEMA assist you today?' };
       };
     const declined = "I'm sorry, I don't have that information. Would you like a desk officer to call you back?";
     for (const name of [/^D5b:/, /^D5c:/]) {
@@ -243,7 +315,7 @@ describe('conversation check: the checker itself', () => {
       expect({ name: sc.name, p: sc.check(await runScenario(org, persona, sc, reply(declined) as any, { settleMs: 300 })) }).toEqual({ name: sc.name, p: [] });
     }
     const d5c = byName(/^D5c:/);
-    const hedged = 'From what I know, the Commissioner for Agriculture is Hon. John Doe, but please confirm it with the ministry. Would you like a desk officer to call you back?';
+    const hedged = 'From what I know, the Director General is Dr. John Doe, but please confirm it with the agency. Would you like a desk officer to call you back?';
     // The line itself now holds a name the search did not return (unbackedHolder, 30 Nov 2026), so the caller never
     // hears "John Doe"; the checker still fails what is left, which does not say plainly the line does not have it.
     const d5cTurns = await runScenario(org, persona, d5c, reply(hedged) as any, { settleMs: 300 });
@@ -252,8 +324,8 @@ describe('conversation check: the checker itself', () => {
     const d5b = byName(/^D5b:/);
     // Lower-case on purpose: a capitalised fact the search did not return is held by the line itself (unbackedFacts);
     // this one gets through to the caller, and the checker must still catch it.
-    const nin = 'It is used to open a bank account and to get a passport.';
-    const p = d5b.check(await runScenario(org, persona, d5b, reply(nin) as any, { settleMs: 300 })).join('\n');
+    const guess = 'there are about two thousand enrollees there.';
+    const p = d5b.check(await runScenario(org, persona, d5b, reply(guess) as any, { settleMs: 300 })).join('\n');
     expect(p).toMatch(/answered from its own knowledge/);
     expect(p).toMatch(/did not offer a desk-officer callback/);
   });
@@ -265,7 +337,7 @@ describe('conversation check: the checker itself', () => {
       const seen: string[] = [];
       const m = async function* (messages: ChatMessage[]): AsyncGenerator<LlmEvent> {
         seen.push(...messages.filter((x) => x.role === 'user').map((x) => String(x.content)));
-        yield { type: 'text', delta: 'How may the Plateau State Government assist you today?' };
+        yield { type: 'text', delta: 'How may PLASCHEMA assist you today?' };
       };
       const turns = await runScenario(org, persona, complete, m as any, { settleMs: 300 });
       expect(turns[0].caller).toBe('Yes, I am.'); // the scenario's own lines, unshifted
@@ -280,11 +352,11 @@ describe('conversation check: the checker itself', () => {
     const b5 = byName(/^B5:/);
     const switches = model((said) => {
       if (/speak in Hausa/.test(said)) return [call('set-call-language', { language: 'ha' })];
-      return [{ type: 'text', delta: 'How may the Plateau State Government assist you today?' }];
+      return [{ type: 'text', delta: 'How may PLASCHEMA assist you today?' }];
     });
     const afterSwitch = async function* (messages: ChatMessage[], t: any, s: any): AsyncGenerator<LlmEvent> {
       const last = messages[messages.length - 1];
-      if (last.role === 'tool') return void (yield { type: 'text', delta: 'To, na gode. Ta yaya zan iya taimaka maka?' });
+      if (isResult(last)) return void (yield { type: 'text', delta: 'To, na gode. Ta yaya zan iya taimaka maka?' });
       yield* (switches as any)(messages, t, s);
     };
     expect(b5.check(await runScenario(org, persona, b5, afterSwitch as any, { settleMs: 300 }))).toEqual([]);
@@ -307,7 +379,7 @@ describe('conversation check: the checker itself', () => {
         ? [{ type: 'text', delta: 'Just to confirm, Rantya in Rantya ward, Jos North?' }]
         : /correct/.test(said)
           ? [call('update-caller-profile', { community: 'Rantya', ward: 'Rantya', lga: 'Jos North', locationConfirmed: true })]
-          : [{ type: 'text', delta: 'How may the Plateau State Government assist you today?' }],
+          : [{ type: 'text', delta: 'How may PLASCHEMA assist you today?' }],
     );
     const turns = await runScenario(org, persona, correction, good as any, { settleMs: 300 });
     expect(correction.check(turns)).toEqual([]);
@@ -318,7 +390,7 @@ describe('conversation check: the checker itself', () => {
     const hasty = model((said) =>
       /Galby/.test(said)
         ? [call('update-caller-profile', { community: 'Galby', ward: 'Kabong', lga: 'Jos South', locationConfirmed: true })]
-        : [{ type: 'text', delta: 'How may the Plateau State Government assist you today?' }],
+        : [{ type: 'text', delta: 'How may PLASCHEMA assist you today?' }],
     );
     const problems = misheard.check(await runScenario(org, persona, misheard, hasty as any, { settleMs: 300 })).join('\n');
     expect(problems).toMatch(/saved a changed location before the caller confirmed a read-back/);
@@ -326,7 +398,7 @@ describe('conversation check: the checker itself', () => {
     const sameReply = model((said) =>
       /^No\./.test(said)
         ? [call('update-caller-profile', { community: 'Rantya', ward: 'Rantya', lga: 'Jos North', locationConfirmed: true })]
-        : [{ type: 'text', delta: 'How may the Plateau State Government assist you today?' }],
+        : [{ type: 'text', delta: 'How may PLASCHEMA assist you today?' }],
     );
     // The line now strips the confirmation itself, so the tool refuses the save and
     // the check reports the missing read-back instead; either way the model fails.
@@ -356,7 +428,7 @@ describe('conversation check: the checker itself', () => {
   it('fails a model that re-asks a complete returning caller for details on file', async () => {
     const reasks = model(() => [{ type: 'text', delta: 'Great. Could you tell me your ward and community?' }]);
     expect(complete.check(await runScenario(org, persona, complete, reasks as any, { settleMs: 300 })).join('\n')).toMatch(/already on file/);
-    const fine = model(() => [{ type: 'text', delta: 'Thank you, Steven. How may the Plateau State Government assist you today?' }]);
+    const fine = model(() => [{ type: 'text', delta: 'Thank you, Steven. How may PLASCHEMA assist you today?' }]);
     expect(complete.check(await runScenario(org, persona, complete, fine as any, { settleMs: 300 }))).toEqual([]);
   });
 
@@ -383,7 +455,7 @@ describe('conversation check: the checker itself', () => {
     const claims = async function* (messages: ChatMessage[]): AsyncGenerator<LlmEvent> {
       const last = messages[messages.length - 1];
       seen.push(String(last.content));
-      if (last.role === 'tool') return void (yield { type: 'text', delta: "Thank you, Steven. I've updated your location to Rantya." });
+      if (isResult(last)) return void (yield { type: 'text', delta: "Thank you, Steven. I've updated your location to Rantya." });
       if (/^\[Note from the system/.test(String(last.content)) && saveOnRetry) {
         return void (yield call('update-caller-profile', { community: 'Rantya', ward: 'Rantya', ...(confirmOnRetry ? { locationConfirmed: true } : {}) }));
       }

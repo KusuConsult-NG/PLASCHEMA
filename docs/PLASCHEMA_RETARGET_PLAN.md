@@ -44,10 +44,21 @@ Done:
 Still to do before any live call:
 
 - **Real-model check.** `AGENTS.md` requires `conversation-check.js` and the call replay against the
-  real model before a script change goes live. CI uses a fake model. The scenarios in
-  `apps/api/src/voice-local/conversation-check.ts` and the cases in `data/voice-replay-cases.json` are
-  State calls and need PLASCHEMA ones (enrolment, facility search, illegal charge, drugs out of stock).
-- **Native-speaker review** of the Hausa and Pidgin lines in `helpline.ts`.
+  real model before a script change goes live. CI uses a fake model, which proves only the checker.
+  The scenarios in `apps/api/src/voice-local/conversation-check.ts` are now PLASCHEMA calls (3 Dec
+  2026): P1 a premium answered from the index, P2 an illegal charge read back and registered, P3 drugs
+  out of stock, P4 a facility search in the LGA on file, P5 an enrolment status check (callback, never
+  "you are covered"), P6 a lost ID card, P7 a medical emergency (112 first), P8 a matter that is not
+  PLASCHEMA's (referred, never logged), P9 joining by phone, plus the go-live checklist items and the
+  language choice. Their stand-in knowledge answers repeat `scripts/plaschema-knowledge-base`, so the
+  premiums and provider names in them are still for PLASCHEMA to confirm. Not yet run against the real
+  model. The cases in `data/voice-replay-cases.json` are still State calls.
+- **Native-speaker review** of the Hausa and Pidgin lines in `helpline.ts`, and of the Hausa and Pidgin
+  caller lines in the conversation check's language scenarios (L-ha, L-pcm).
+- **Fixed 3 Dec 2026:** three State lines a caller still heard or read: the PHASE 3 question after a
+  profile save ("how may the Plateau State Government assist you"), the WhatsApp closing message
+  (State website and social accounts, now PLASCHEMA's website, helpline and email), and the line's
+  note to the model about its own search ("the State's records").
 - **Removed in the clean-up:** the 100-name rotation (`PLATEAU_MALE_NAMES`, `PLATEAU_FEMALE_NAMES`,
   `plateau-name-rotation.ts`, the dashboard's rotation panel), the State-only prompt and tool cut
   (`isPlateauStateOrg`, `CONTACT_CENTRE_TOOLS`), and `scripts/update-state-info-center.js`. The tests
