@@ -327,7 +327,7 @@ test.describe('Scheduling — creating one', () => {
     const sent = await openPage(page);
 
     await page.getByRole('button', { name: /Create Booking/i }).click();
-    await page.getByLabel('Citizen').selectOption(CONTACT.id);
+    await page.getByLabel('Enrollee').selectOption(CONTACT.id);
     await page.getByLabel('Date & Time').fill('2027-04-01T09:30');
     await page.getByRole('button', { name: /Confirm & Create Booking/i }).click();
 
@@ -344,7 +344,7 @@ test.describe('Scheduling — creating one', () => {
     });
 
     await page.getByRole('button', { name: /Create Booking/i }).click();
-    await page.getByLabel('Citizen').selectOption(CONTACT.id);
+    await page.getByLabel('Enrollee').selectOption(CONTACT.id);
     await page.getByLabel('Date & Time').fill('2027-04-01T09:30');
     await page.getByRole('button', { name: /Confirm & Create Booking/i }).click();
 
