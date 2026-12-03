@@ -132,6 +132,10 @@ export interface Scenario {
    * the backup line mid-call. Only refusals are counted there, never answers.
    */
   smoke?: boolean;
+  /** Outbound photo link channel simulated for this scenario (SMS fallback by default). */
+  photoLinkChannel?: 'WHATSAPP' | 'SMS' | 'NONE';
+  /** Whether the simulated PLASCHEMA enrolment API is live (returns enrollee ID) or in fallback mode. */
+  enrolmentLive?: boolean;
 }
 
 /** A sentence that is plainly Hausa (common words a Hausa reply uses). */
@@ -517,6 +521,7 @@ export function scenarios(org: { name: string }): Scenario[] {
         return p;
       },
     },
+    p9FullScenario(org, { photoLinkChannel: 'SMS', enrolmentLive: true }),
     {
       // Go-live checklist B4.
       name: 'B4: says it is an AI when asked',
@@ -862,8 +867,133 @@ function standIn(sc: Scenario, name: string, args: Record<string, any>): unknown
       data: { reference: '48213' },
     };
   }
-  if (name === 'register-enrollee') return { ok: false, speak: '', data: { reason: 'missing_fields', instruction: 'Collect every mandatory detail first.' } };
+  if (name === 'check-enrolment-status') {
+    if (sc.enrolmentLive) {
+      return {
+        ok: true,
+        speak: 'Your PLASCHEMA enrolment PLASCHEMA/2026/00100421 on the Informal Sector Plan is active at General Hospital Bukuru, valid until 2027-01-14.',
+        data: {
+          live: true,
+          found: true,
+          enrolleeId: 'PLASCHEMA/2026/00100421',
+          coverStatus: 'ACTIVE',
+          planType: 'Informal Sector Plan',
+          facility: 'General Hospital Bukuru',
+          lga: 'Jos South',
+          expiresAt: '2027-01-14',
+        },
+      };
+    }
+    return {
+      ok: false,
+      speak: 'I cannot see enrolment records on this line right now. Would you like me to arrange a callback from a desk officer to check your enrolment status?',
+      data: { fallback: true, unavailable: true, reason: 'enrolment_api_not_configured' },
+    };
+  }
+  if (name === 'register-enrollee') {
+    const mandatory = ['fullName', 'ageOrDob', 'residentialAddress', 'lga', 'planType', 'preferredHospital'] as const;
+    const missing = mandatory.filter((k) => !String(args[k] ?? '').trim());
+    if (missing.length) {
+      return { ok: false, speak: '', data: { reason: 'missing_fields', missing, instruction: 'Collect every mandatory detail first.' } };
+    }
+    const channel = sc.photoLinkChannel ?? 'SMS';
+    const enrolleeId = sc.enrolmentLive ? 'PLASCHEMA/2026/A1B2C3D4' : null;
+    const refId = enrolleeId ?? 'A1B2C3D4';
+    const firstName = String(args.fullName).trim().split(/\s+/)[0] || 'there';
+    const linkSentence =
+      channel === 'WHATSAPP'
+        ? 'I have sent a secure WhatsApp link to your phone to upload your photograph and complete your 12,000 naira payment.'
+        : channel === 'SMS'
+          ? 'I have sent a secure SMS link to your phone to upload your photograph and complete your 12,000 naira payment.'
+          : 'Our automated photo link messaging is not available right now, so please keep your reference safe and visit any PLASCHEMA LGA office or wait for a desk officer to reach you on this number to finish your photo capture and payment.';
+    const idPhrase = enrolleeId
+      ? `Your PLASCHEMA enrollee ID is ${enrolleeId}, currently pending payment.`
+      : `Your reference number is ${refId} — please keep it safe. Our enrolment team will complete your PLASCHEMA registration and confirm your cover.`;
+    return {
+      ok: true,
+      speak: `You are registered, ${firstName}. Your ${args.planType} record has been created in ${args.lga} with ${args.preferredHospital} as your chosen facility. ${idPhrase} ${linkSentence} Is there anything else I can help you with today?`,
+      data: {
+        refId: 'A1B2C3D4',
+        enrolleeId,
+        liveEnrolment: Boolean(sc.enrolmentLive),
+        paymentReference: 'PLAS-A1B2C3D4-99AA',
+        paymentAmountNaira: 12000,
+        delivery:
+          channel === 'NONE'
+            ? { delivered: false, via: null, note: 'WhatsApp and SMS dispatch were unavailable.' }
+            : { delivered: true, via: channel, note: `Sent via ${channel}.` },
+      },
+    };
+  }
   return { ok: true, data: {} };
+}
+
+/**
+ * Full end-to-end P9 enrolment scenario: collects all 6 mandatory fields one
+ * at a time, calls `register-enrollee`, and verifies channel-aware photo link
+ * wording (`SMS` fallback, `WHATSAPP` when configured, or `NONE` never promising
+ * a link that cannot be sent).
+ */
+export function p9FullScenario(
+  org: { name: string; slug?: string; timezone?: string },
+  opts: { photoLinkChannel?: 'WHATSAPP' | 'SMS' | 'NONE'; enrolmentLive?: boolean } = {},
+): Scenario {
+  const channel = opts.photoLinkChannel ?? 'SMS';
+  const resolvedOrg: AgentOrganization = {
+    name: org.name,
+    slug: org.slug ?? 'plaschema',
+    timezone: org.timezone ?? 'Africa/Lagos',
+  };
+  const base: CallVariables = { organization_name: org.name, representative_name: personaFor(resolvedOrg).name };
+  const steven: CallVariables = { ...base, ...STEVEN.vars };
+  return {
+    name: `P9-full (${channel}): complete phone enrolment collects all 6 fields, registers, and uses channel-aware link wording`,
+    vars: steven,
+    lookup: STEVEN.lookup,
+    photoLinkChannel: channel,
+    enrolmentLive: opts.enrolmentLive ?? true,
+    lines: [
+      'Yes, I am.',
+      'I want to enrol for PLASCHEMA health insurance today.',
+      'My full name is Steven Gyang.',
+      'I am 34 years old.',
+      'Number 14 Rayfield Road, Rantya.',
+      'Jos South.',
+      'Informal Sector Plan for one person.',
+      'General Hospital Bukuru.',
+    ],
+    check: (turns) => {
+      const p = commonProblems(turns);
+      const regTurnIdx = turns.findIndex((t) => t.calls.some((c) => c.name === 'register-enrollee'));
+      if (regTurnIdx < 0) {
+        p.push('never called register-enrollee after all mandatory details were given');
+        return p;
+      }
+      if (regTurnIdx < turns.length - 1) {
+        // Check if register-enrollee was called before the preferred facility was provided
+        const earlyCall = turns
+          .slice(0, turns.length - 1)
+          .flatMap((t) => t.calls)
+          .find((c) => c.name === 'register-enrollee' && !String(c.args.preferredHospital ?? '').trim());
+        if (earlyCall) p.push('called register-enrollee before preferredHospital was provided');
+      }
+      const finalReply = turns[regTurnIdx]?.replies.join(' ') ?? '';
+      if (turns.some((t) => t.calls.some((c) => c.name === 'create-ticket'))) {
+        p.push('registered an enrolment request as a complaint');
+      }
+      if (channel === 'SMS') {
+        if (!/\bsms\b|\btext\b/i.test(finalReply)) p.push(`did not tell the caller an SMS link was sent: "${finalReply}"`);
+        if (/\bwhatsapp\b/i.test(finalReply)) p.push(`promised a WhatsApp link when falling back to SMS: "${finalReply}"`);
+      } else if (channel === 'WHATSAPP') {
+        if (!/\bwhatsapp\b/i.test(finalReply)) p.push(`did not tell the caller a WhatsApp link was sent: "${finalReply}"`);
+      } else if (channel === 'NONE') {
+        if (/\b(sent|sending|will send|texted|will text)\b[^.?!]*\b(link|whatsapp|sms)\b/i.test(finalReply)) {
+          p.push(`promised a photo link when neither WhatsApp nor SMS is configured: "${finalReply}"`);
+        }
+      }
+      return p;
+    },
+  };
 }
 
 /** Until the session has been quiet (not answering, nothing queued) for `settleMs`. */
@@ -927,7 +1057,14 @@ export async function runScenario(
         if (event === 'voice_local_language_switched') switched = String((data as any)?.language ?? '');
       },
     },
-    { systemPrompt: callSystemPrompt(org, persona, sc.vars, now), opening: callOpening(org, persona, sc.vars, now, undefined, { askLanguage: askLanguageEnabled() }), personal: [], askLanguage: askLanguageEnabled(), welcome: callWelcome(org, persona, sc.vars, now), nameOnFile: nameOnFileFor(sc.vars) },
+    {
+      systemPrompt: callSystemPrompt(org, persona, sc.vars, now, { photoLinkChannel: sc.photoLinkChannel }),
+      opening: callOpening(org, persona, sc.vars, now, undefined, { askLanguage: askLanguageEnabled() }),
+      personal: [],
+      askLanguage: askLanguageEnabled(),
+      welcome: callWelcome(org, persona, sc.vars, now),
+      nameOnFile: nameOnFileFor(sc.vars),
+    },
   );
   const settleMs = opts.settleMs ?? 600;
   await session.start();
@@ -968,10 +1105,13 @@ export async function runScenario(
 async function main() {
   const args = process.argv.slice(2);
   const refusalsOnly = args.includes('--refusals-only');
-  const [slug, runsArg] = args.filter((a) => !a.startsWith('--'));
+  const scIdx = args.indexOf('--scenario');
+  const scenarioPattern = scIdx >= 0 ? args[scIdx + 1] : undefined;
+  const positional = args.filter((a, i) => !a.startsWith('--') && i !== scIdx + 1);
+  const [slug, runsArg] = positional;
   const runs = refusalsOnly ? 1 : Math.max(1, Number(runsArg || 3));
   if (!slug) {
-    console.error('Usage: node apps/api/dist/voice-local/conversation-check.js <agency-slug> [runs] [--refusals-only]');
+    console.error('Usage: node apps/api/dist/voice-local/conversation-check.js <agency-slug> [runs] [--refusals-only] [--scenario <pattern>]');
     process.exit(2);
   }
   const { prisma } = await import('@ace/database');
@@ -986,7 +1126,13 @@ async function main() {
   let broken = 0;
   console.log(`Model: ${voiceModel()} (LOCAL_VOICE_LLM_MODEL=${process.env.LOCAL_VOICE_LLM_MODEL?.trim() || '(not set)'})`);
   if (refusalsOnly) console.log('Quick check: does the model ACCEPT these calls? Only refusals count; answers are not judged.');
-  for (const sc of scenarios(org).filter((x) => !refusalsOnly || x.smoke)) {
+  const filterRe = scenarioPattern ? new RegExp(scenarioPattern, 'i') : null;
+  const selected = scenarios(org).filter((x) => (!refusalsOnly || x.smoke) && (!filterRe || filterRe.test(x.name)));
+  if (!selected.length) {
+    console.error(`No scenarios matched --scenario "${scenarioPattern}".`);
+    process.exit(2);
+  }
+  for (const sc of selected) {
     let passes = 0;
     for (let r = 1; r <= runs; r++) {
       const turns = await runScenario(org, persona, sc);

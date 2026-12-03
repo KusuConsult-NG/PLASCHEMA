@@ -37,7 +37,8 @@
     "user:password": "node scripts/set-user-password.js",
     "catalogue:seed": "node scripts/seed-service-catalogue.js",
     "db:sync-enums": "node scripts/sync-enum-values.js",
-    "plaschema:setup": "node scripts/setup-plaschema.js"
+    "plaschema:setup": "node scripts/setup-plaschema.js",
+    "plaschema:live-call-check": "node scripts/test-live-call-p9.js"
   },
   "dependencies": {
     "turbo": "^2.4.0",

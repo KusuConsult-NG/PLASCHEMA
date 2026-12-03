@@ -65,6 +65,7 @@ describe('Agent tool catalogue', () => {
         'cancel-booking',
         'check-availability',
         'check-booking',
+        'check-enrolment-status',
         'create-ticket',
         'handoff',
         'lookup-customer',
@@ -100,6 +101,7 @@ describe('Agent tool catalogue', () => {
     for (const name of [
       'lookup-customer',
       'check-booking',
+      'check-enrolment-status',
       'book-appointment',
       'reschedule-booking',
       'cancel-booking',

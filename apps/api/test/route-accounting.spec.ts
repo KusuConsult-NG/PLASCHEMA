@@ -147,7 +147,14 @@ const MACHINE_FACING: Array<{ method: string; path: string; calledBy: string }> 
   { method: 'POST', path: '/api/agent-tools/check-availability', calledBy: 'ElevenLabs agent (webhook tool)' },
   { method: 'POST', path: '/api/agent-tools/search-knowledge', calledBy: 'ElevenLabs agent (webhook tool)' },
   { method: 'POST', path: '/api/agent-tools/register-enrollee', calledBy: 'ElevenLabs agent (webhook tool)' },
+  { method: 'POST', path: '/api/agent-tools/check-enrolment-status', calledBy: 'ElevenLabs agent (webhook tool)' },
   { method: 'POST', path: '/api/agent-tools/handoff', calledBy: 'ElevenLabs agent (webhook tool)' },
+
+  // ── Payments (Paystack webhook, operator payment management, public checkout callback) ──
+  { method: 'POST', path: '/api/webhooks/paystack', calledBy: 'Paystack webhook (HMAC-SHA512 x-paystack-signature)' },
+  { method: 'POST', path: '/api/payments/initiate', calledBy: 'Operator/API initiating an enrolment payment link' },
+  { method: 'GET', path: '/api/payments/status/:reference', calledBy: 'Operator/API verifying an enrolment payment status' },
+  { method: 'GET', path: '/api/public/payments/verify/:reference', calledBy: 'Enrollee browser redirected from Paystack checkout callback_url' },
 
   // ── Post-call ingestion ────────────────────────────────────────────────
   //

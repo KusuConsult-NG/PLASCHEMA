@@ -26,7 +26,7 @@
  */
 import { reportRegisteredReply, urgentReportReply, spokenReference } from './spoken-replies';
 import { speakableHonours } from './spoken-names';
-import { BadRequestException, HttpException, HttpStatus, Injectable, Logger, OnModuleDestroy, OnModuleInit } from '@nestjs/common';
+import { BadRequestException, HttpException, HttpStatus, Injectable, Logger, OnModuleDestroy, OnModuleInit, Optional } from '@nestjs/common';
 import { plainSpokenText } from './spoken-text';
 import { SPOKEN_FORM_INSTRUCTION } from './agent-tool-catalog';
 import { relevantPassage } from './relevant-passage';
@@ -59,7 +59,9 @@ import { ElevenLabsApi } from './elevenlabs-client';
 import { CrmService } from '../crm/crm.service';
 import { KnowledgeService } from '../knowledge/knowledge.service';
 import { ElevenLabsTakeoverService } from './elevenlabs-takeover.service';
-import { OnboardingService } from '../onboarding/onboarding.service';
+import { OnboardingService, type PhotoDeliveryChannel } from '../onboarding/onboarding.service';
+import { PlaschemaEnrolmentService } from '../enrolment/enrolment.service';
+import { PaymentsService } from '../payments/payments.service';
 import { HELPLINE_FAREWELL } from '../helpline';
 
 /**
@@ -237,8 +239,15 @@ export class AgentToolsService implements OnModuleInit, OnModuleDestroy {
     private onboarding: OnboardingService,
     // The ONE place a workspace key is chosen (the tenant's own, decrypted, or
     // the shared one only where the deployment allows it).
-    private elevenlabs: ElevenLabsApi
+    private elevenlabs: ElevenLabsApi,
+    @Optional() private enrolment?: PlaschemaEnrolmentService,
+    @Optional() private payments?: PaymentsService,
   ) {}
+
+  /** Returns which outbound photo-link delivery channel is currently active for this org. */
+  async photoDeliveryChannel(organizationId: string): Promise<PhotoDeliveryChannel> {
+    return this.onboarding.availablePhotoDeliveryChannel(organizationId);
+  }
 
   onModuleInit(): void {
     if (process.env.NODE_ENV === 'test') return;
@@ -2228,32 +2237,99 @@ export class AgentToolsService implements OnModuleInit, OnModuleDestroy {
       const normalizedPlan = enrolled.planType;
       const isEquity = enrolled.isEquity;
 
-      // Create the selfie request so the post-call webhook can find it and
-      // send the link via Twilio SMS right after this call ends.
-      // We do NOT attempt delivery during the call — WhatsApp and SMS delivery
-      // during an active voice call is unreliable. Instead, the ElevenLabs
-      // post-call webhook (elevenlabs-webhook.service.ts → sendPostCallSms)
-      // fires the SMS the moment ElevenLabs confirms the call is finished.
+      // 1. Payment collection (Paystack or configured PaymentProvider) for paid plans.
+      // Falls back gracefully to paymentStatus=PENDING if unconfigured or unavailable.
+      const paymentResult = !isEquity && this.payments
+        ? await this.payments
+            .initiateEnrolmentPayment(organizationId, contact.id, {
+              planType: normalizedPlan,
+              isEquity,
+              notes: input.notes,
+            })
+            .catch(() => ({ ok: false as const, fallback: true as const, reason: 'payment_init_error' }))
+        : { ok: false as const, fallback: true as const, reason: isEquity ? 'no_payment_required' : 'payments_service_absent' };
+
+      const paymentLink = paymentResult.ok
+        ? {
+            url: paymentResult.paymentUrl,
+            amountNaira: paymentResult.amountNaira,
+            reference: paymentResult.reference,
+          }
+        : undefined;
+
+      // 2. Live PLASCHEMA enrolment API creation (returns enrollee ID / cover status).
+      // Gracefully falls back to the local enrollment-pending queue when unconfigured or unavailable.
+      const liveEnrolment = this.enrolment
+        ? await this.enrolment
+            .createOrSyncEnrolment(organizationId, contact.id, {
+              phoneNumber: input.phoneNumber,
+              fullName: input.fullName,
+              lga: input.lga,
+              planType: normalizedPlan,
+              residentialAddress: input.residentialAddress,
+              ageOrDob: input.ageOrDob,
+              nin: input.nin,
+              preferredHospital: selectedFacility,
+              notes: input.notes,
+              isEquity,
+              paymentReference: paymentLink?.reference,
+              paymentStatus: isEquity ? 'WAIVED_SUBSIDIZED' : 'PENDING',
+            })
+            .catch(() => ({ live: false as const, fallback: true as const, reason: 'enrolment_sync_error' }))
+        : { live: false as const, fallback: true as const, reason: 'enrolment_service_absent' };
+
+      // 3. Signed, expiring web photo-upload link delivered via WhatsApp Cloud API
+      // when configured, with automatic SMS fallback when no WhatsApp number is set.
       const selfieResult = await this.onboarding.requestSelfie(organizationId, {
         contactId: contact.id,
         channel: 'VOICE',
-        purpose: isEquity ? 'Eligibility verification for a no-cost service' : 'Service registration',
+        purpose: isEquity ? 'Eligibility verification for a no-cost service' : 'PLASCHEMA enrolment',
         expiresInHours: 48,
+        paymentLink,
       });
 
-      const refId = enrolled.refId;
+      const refId = liveEnrolment.live ? liveEnrolment.enrolleeId : enrolled.refId;
       const firstName = input.fullName.split(' ')[0];
+      const delivery = selfieResult.delivery;
+
+      // Channel-aware photo & payment link sentence — NEVER promises a link that was not sent.
+      let linkSentence: string;
+      if (delivery.delivered && delivery.via === 'WHATSAPP') {
+        linkSentence = paymentLink
+          ? `I have sent a secure WhatsApp link to your phone to upload your photograph and complete your ${paymentLink.amountNaira.toLocaleString()} naira payment.`
+          : 'I have sent a secure WhatsApp link to your phone to upload your photograph.';
+      } else if (delivery.delivered && delivery.via === 'SMS') {
+        linkSentence = paymentLink
+          ? `I have sent a secure SMS link to your phone to upload your photograph and complete your ${paymentLink.amountNaira.toLocaleString()} naira payment.`
+          : 'I have sent a secure SMS link to your phone to upload your photograph.';
+      } else {
+        linkSentence =
+          'Our automated photo link messaging is not available right now, so please keep your reference safe and visit any PLASCHEMA LGA office or wait for a desk officer to reach you on this number to finish your photo capture' +
+          (paymentLink ? ' and payment.' : '.');
+      }
+
+      const idPhrase = liveEnrolment.live
+        ? liveEnrolment.coverStatus === 'ACTIVE'
+          ? `Your PLASCHEMA enrollee ID is ${liveEnrolment.enrolleeId} and your cover is now active.`
+          : `Your PLASCHEMA enrollee ID is ${liveEnrolment.enrolleeId}, currently ${liveEnrolment.coverStatus.toLowerCase().replace(/_/g, ' ')}.`
+        : `Your reference number is ${refId} — please keep it safe. Our enrolment team will complete your PLASCHEMA registration and confirm your cover.`;
+
+      const facilityPart = selectedFacility ? ` with ${selectedFacility} as your chosen facility` : '';
 
       if (isEquity) {
         return {
           ok: true,
-          speak: `You are registered, ${firstName}. I have recorded you in ${input.lga}, with ${selectedFacility} as your chosen location, and there is no payment required for this. Your reference number is ${refId} — please keep it safe. Right after this call we will text you a secure link to add your photograph. Our team will review your eligibility and contact you on this number. Is there anything else I can help you with?`,
+          speak: `You are registered, ${firstName}. I have recorded you in ${input.lga}${facilityPart}, and there is no payment required for this. ${idPhrase} ${linkSentence} Is there anything else I can help you with?`,
           data: {
             contactId: contact.id,
-            refId,
+            refId: enrolled.refId,
+            enrolleeId: liveEnrolment.live ? liveEnrolment.enrolleeId : null,
+            coverStatus: liveEnrolment.live ? liveEnrolment.coverStatus : 'PENDING_EQUITY_REVIEW',
+            liveEnrolment: liveEnrolment.live,
             selfieRequestId: selfieResult.id,
             uploadUrl: selfieResult.uploadUrl,
-            postCallSmsScheduled: true,
+            delivery,
+            postCallSmsScheduled: !delivery.delivered,
             isEquity: true,
           },
         };
@@ -2261,17 +2337,100 @@ export class AgentToolsService implements OnModuleInit, OnModuleDestroy {
 
       return {
         ok: true,
-        speak: `You are registered, ${firstName}. Your ${normalizedPlan} record has been created in ${input.lga}, with ${selectedFacility} as your chosen location. Your reference is ${refId} — please keep it safe. Right after this call we will text you a link to add your photograph. Our team will take it from there and contact you on this number. Is there anything else I can help you with today?`,
+        speak: `You are registered, ${firstName}. Your ${normalizedPlan} record has been created in ${input.lga}${facilityPart}. ${idPhrase} ${linkSentence} Is there anything else I can help you with today?`,
         data: {
           contactId: contact.id,
-          refId,
+          refId: enrolled.refId,
+          enrolleeId: liveEnrolment.live ? liveEnrolment.enrolleeId : null,
+          coverStatus: liveEnrolment.live ? liveEnrolment.coverStatus : 'PENDING_VERIFICATION',
+          liveEnrolment: liveEnrolment.live,
+          paymentReference: paymentLink?.reference ?? null,
+          paymentUrl: paymentLink?.url ?? null,
+          paymentAmountNaira: paymentLink?.amountNaira ?? null,
+          paymentStatus: 'PENDING',
           selfieRequestId: selfieResult.id,
           uploadUrl: selfieResult.uploadUrl,
-          postCallSmsScheduled: true,
+          delivery,
+          postCallSmsScheduled: !delivery.delivered,
         },
       };
     } catch (e) {
       return this.failed('register_enrollee', e);
+    }
+  }
+
+  // ── Live PLASCHEMA Enrolment Status Check ──────────────────────────────────
+  /**
+   * Queries PLASCHEMA's live enrolment system when configured (`PLASCHEMA_ENROLMENT_API_URL`
+   * + API key, or mock adapter). Gracefully falls back to the honest "cannot see
+   * enrolment records + desk-officer callback" response when unconfigured or unreachable.
+   */
+  async checkEnrolmentStatus(
+    organizationId: string,
+    input: { phoneNumber?: string; enrolleeId?: string; nin?: string },
+  ): Promise<ToolResult> {
+    try {
+      if (!this.enrolment) {
+        return {
+          ok: false,
+          speak:
+            'I cannot see enrolment records on this line right now. Would you like me to arrange a callback from a desk officer to check your enrolment status?',
+          data: { fallback: true, unavailable: true, reason: 'enrolment_service_absent' },
+        };
+      }
+
+      const outcome = await this.enrolment.checkEnrolmentStatus({
+        phoneNumber: input.phoneNumber,
+        enrolleeId: input.enrolleeId,
+        nin: input.nin,
+      });
+
+      if (!outcome.live) {
+        return {
+          ok: false,
+          speak:
+            'I cannot see enrolment records on this line right now. Would you like me to arrange a callback from a desk officer to check your enrolment status?',
+          data: {
+            fallback: true,
+            unavailable: true,
+            reason: outcome.reason,
+            organizationId,
+          },
+        };
+      }
+
+      if (!outcome.found) {
+        return {
+          ok: true,
+          speak:
+            'I checked PLASCHEMA\'s enrolment records and could not find an enrolment under those details. Would you like me to register you now, or arrange a callback from a desk officer to check further?',
+          data: { live: true, found: false },
+        };
+      }
+
+      const r = outcome.record;
+      const statusWords = r.coverStatus.toLowerCase().replace(/_/g, ' ');
+      const facilityPart = r.facility ? ` at ${r.facility}` : '';
+      const expiryPart = r.expiresAt ? `, valid until ${r.expiresAt}` : '';
+
+      return {
+        ok: true,
+        speak: `Your PLASCHEMA enrolment ${r.enrolleeId} on the ${r.planType} is ${statusWords}${facilityPart}${expiryPart}.`,
+        data: {
+          live: true,
+          found: true,
+          enrolleeId: r.enrolleeId,
+          coverStatus: r.coverStatus,
+          planType: r.planType,
+          facility: r.facility,
+          lga: r.lga,
+          effectiveFrom: r.effectiveFrom ?? null,
+          expiresAt: r.expiresAt ?? null,
+          paymentStatus: r.paymentStatus ?? null,
+        },
+      };
+    } catch (e) {
+      return this.failed('check_enrolment_status', e);
     }
   }
 }

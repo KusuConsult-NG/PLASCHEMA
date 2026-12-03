@@ -47,7 +47,58 @@ export const ENV_SPECS: EnvSpec[] = [
   { key: 'WHATSAPP_APP_SECRET', required: true, description: 'Meta App Secret for X-Hub-Signature-256 verification', rejectPlaceholder: true },
   { key: 'WHATSAPP_VERIFY_TOKEN', required: true, description: 'Webhook verify token set on Meta Developer Console', rejectPlaceholder: true },
 
-  // ─── Paystack (Optional until payments enabled) ────────────────────────────────
+  // ─── PLASCHEMA External Enrolment API (Optional — falls back to local queue) ──
+  {
+    key: 'PLASCHEMA_ENROLMENT_API_URL',
+    required: false,
+    description:
+      'Base URL of PLASCHEMA\'s live enrolment system. Without it (and PLASCHEMA_ENROLMENT_API_KEY), ' +
+      'registrations stay in the local enrollment-pending queue and status checks offer a desk-officer callback.',
+  },
+  {
+    key: 'PLASCHEMA_ENROLMENT_API_KEY',
+    required: false,
+    description: 'API key for authenticating against PLASCHEMA_ENROLMENT_API_URL.',
+  },
+  {
+    key: 'PLASCHEMA_ENROLMENT_ADAPTER',
+    required: false,
+    description: 'Optional enrolment adapter override ("mock" for local dev/testing; unset uses HTTP when URL+key are set).',
+  },
+  {
+    key: 'PLASCHEMA_ENROLMENT_TIMEOUT_MS',
+    required: false,
+    description: 'HTTP timeout in milliseconds for PLASCHEMA enrolment API calls (default 10000).',
+  },
+
+  // ─── Payment Collection (Paystack behind PaymentProvider interface) ──────────
+  {
+    key: 'PAYMENT_PROVIDER',
+    required: false,
+    description: 'Payment provider selector: paystack | mock (defaults to paystack when PAYSTACK_SECRET_KEY is set).',
+  },
+  {
+    key: 'PAYSTACK_SECRET_KEY',
+    required: false,
+    description:
+      'Paystack secret key for generating enrolment payment links and verifying transactions. ' +
+      'Without it, enrolments stay marked paymentStatus=PENDING for manual reconciliation.',
+  },
+  {
+    key: 'PAYSTACK_WEBHOOK_SECRET',
+    required: false,
+    description: 'Optional separate secret for verifying X-Paystack-Signature webhooks (defaults to PAYSTACK_SECRET_KEY).',
+  },
+  {
+    key: 'PAYSTACK_BASE_URL',
+    required: false,
+    description: 'Optional Paystack API base URL override (default https://api.paystack.co).',
+  },
+  {
+    key: 'SELFIE_REQUIRE_SIGNED_LINK',
+    required: false,
+    description: 'Set to 1 to reject unsigned legacy photo upload links and require HMAC exp+sig query parameters.',
+  },
 
   // ─── Vector Search & Caching (Optional — falls back gracefully) ────────────────
   { key: 'QDRANT_URL', required: false, description: 'Qdrant Vector Engine URL' },

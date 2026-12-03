@@ -76,7 +76,8 @@ export default function SelfieUploadPage() {
     if (!token) return;
     (async () => {
       try {
-        const res = await fetch(`${API_URL}/api/public/selfie/${token}`);
+        const qs = typeof window !== 'undefined' ? window.location.search : '';
+        const res = await fetch(`${API_URL}/api/public/selfie/${token}${qs}`);
         const body = await res.json().catch(() => ({}));
         if (!res.ok) {
           setError(body.message || 'This link is not valid.');
@@ -191,7 +192,8 @@ export default function SelfieUploadPage() {
     setStage('uploading');
     setError(null);
     try {
-      const res = await fetch(`${API_URL}/api/public/selfie/${token}`, {
+      const qs = typeof window !== 'undefined' ? window.location.search : '';
+      const res = await fetch(`${API_URL}/api/public/selfie/${token}${qs}`, {
         method: 'POST',
         headers: { 'Content-Type': 'application/json' },
         body: JSON.stringify({

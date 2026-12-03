@@ -1,4 +1,4 @@
-import { createHash, randomBytes } from 'crypto';
+import { createHash, createHmac, randomBytes, timingSafeEqual } from 'crypto';
 import { decryptSecret, encryptSecret } from './secret-box';
 import { prisma } from './index';
 
@@ -111,15 +111,66 @@ export function openUploadUrl(stored: string | null | undefined, label = 'Selfie
   return decryptSecret(stored, label);
 }
 
-/** Public base URL for the selfie upload link sent to patients. */
-export function selfieUploadUrl(token: string): string {
-  // The API's /selfie/:token redirects (302) to the web app's camera page.
-  // Using API_BASE_URL (ngrok) means a single public tunnel covers both the API
-  // and the patient-facing selfie UI — no second tunnel needed.
+function selfieSigningKey(): Buffer {
+  const raw =
+    process.env.STORAGE_LINK_SECRET?.trim() ||
+    process.env.ENCRYPTION_KEY?.trim() ||
+    process.env.JWT_SECRET?.trim() ||
+    'dev-selfie-link-signing-key';
+  return createHash('sha256').update(`selfie-link-v1:${raw}`).digest();
+}
+
+/**
+ * Mints a tamper-evident expiry timestamp and HMAC-SHA256 signature for a selfie
+ * upload token so links are both cryptographically signed and self-expiring.
+ */
+export function signSelfieLink(token: string, expiresAt: Date | number): { exp: number; sig: string } {
+  const exp = Math.floor((expiresAt instanceof Date ? expiresAt.getTime() : expiresAt) / 1000);
+  const sig = createHmac('sha256', selfieSigningKey())
+    .update(`selfie:${token}:${exp}`)
+    .digest('base64url');
+  return { exp, sig };
+}
+
+/**
+ * Verifies the `exp` and `sig` query parameters on a signed selfie upload link.
+ */
+export function verifySelfieLinkSignature(
+  token: string,
+  expRaw: string | number | undefined,
+  sigRaw: string | undefined,
+  nowMs = Date.now(),
+): { valid: boolean; reason?: 'missing' | 'invalid' | 'expired' } {
+  if (expRaw === undefined || expRaw === '' || !sigRaw) {
+    return { valid: false, reason: 'missing' };
+  }
+  const exp = typeof expRaw === 'number' ? expRaw : Number(expRaw);
+  if (!Number.isFinite(exp) || exp <= 0) {
+    return { valid: false, reason: 'invalid' };
+  }
+  const expected = createHmac('sha256', selfieSigningKey())
+    .update(`selfie:${token}:${Math.floor(exp)}`)
+    .digest('base64url');
+  const gotBuf = Buffer.from(String(sigRaw));
+  const expBuf = Buffer.from(expected);
+  if (gotBuf.length !== expBuf.length || !timingSafeEqual(gotBuf, expBuf)) {
+    return { valid: false, reason: 'invalid' };
+  }
+  if (Math.floor(nowMs / 1000) > Math.floor(exp)) {
+    return { valid: false, reason: 'expired' };
+  }
+  return { valid: true };
+}
+
+/** Public signed, expiring web URL for the photo upload page sent to enrollees. */
+export function selfieUploadUrl(token: string, expiresAt?: Date | number): string {
+  // The API's /selfie/:token proxies to the web app's camera page.
   const base = (
     process.env.API_BASE_URL ||
     process.env.WEB_BASE_URL ||
     'http://localhost:4000'
   ).replace(/\/+$/, '');
-  return `${base}/selfie/${token}`;
+  const targetExpiry = expiresAt ?? new Date(Date.now() + SELFIE_DEFAULT_EXPIRY_HOURS * 3600 * 1000);
+  const { exp, sig } = signSelfieLink(token, targetExpiry);
+  return `${base}/selfie/${token}?exp=${exp}&sig=${sig}`;
 }

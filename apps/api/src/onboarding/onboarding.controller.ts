@@ -102,8 +102,12 @@ export class PublicSelfieController {
 
   @Throttle({ default: { limit: 20, ttl: 60_000 } })
   @Get(':token')
-  async describe(@Param('token') token: string) {
-    return this.onboarding.describeUploadLink(token);
+  async describe(
+    @Param('token') token: string,
+    @Query('exp') exp?: string,
+    @Query('sig') sig?: string,
+  ) {
+    return this.onboarding.describeUploadLink(token, { exp, sig });
   }
 
   // Enough headroom for a customer retaking a photo several times on a bad
@@ -112,10 +116,12 @@ export class PublicSelfieController {
   @Post(':token')
   async submit(
     @Param('token') token: string,
-    @Body() body: { imageBase64?: string; dependents?: Array<{ fullName: string; relationship: string; dob?: string }> }
+    @Body() body: { imageBase64?: string; dependents?: Array<{ fullName: string; relationship: string; dob?: string }> },
+    @Query('exp') exp?: string,
+    @Query('sig') sig?: string,
   ) {
     if (!body?.imageBase64) throw new BadRequestException('No image was received. Please take the photo again.');
-    return this.onboarding.submitViaLink(token, body.imageBase64, body.dependents);
+    return this.onboarding.submitViaLink(token, body.imageBase64, body.dependents, { exp, sig });
   }
 }
 

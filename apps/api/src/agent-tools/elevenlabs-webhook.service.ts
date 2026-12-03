@@ -32,7 +32,8 @@
  * at once and both would pass the check.
  */
 import { Injectable } from '@nestjs/common';
-import { prisma, normalizePhoneNumber, phoneNumberVariants, openUploadUrl, ensureContactForPhone, isPlaceholderContactName } from '@ace/database';
+import { prisma, normalizePhoneNumber, phoneNumberVariants, openUploadUrl, ensureContactForPhone, isPlaceholderContactName, withWhatsAppCredentials } from '@ace/database';
+import { WhatsAppCloudClient } from '@ace/whatsapp-sdk';
 import { CALL_RECORDED_EVENT, callRecordedBody, callReferenceText } from '../common/call-case-link';
 import { elevenLabsRecordingRef, isErasedCall } from '../common/call-recording';
 import { ChannelType, MessageSender } from '@ace/database';
@@ -77,6 +78,22 @@ async function sendPostCallLink(
     return;
   }
 
+  // Skip if OnboardingService already delivered this selfie request during the call
+  const contact = await prisma.contact.findUnique({
+    where: { id: contactId },
+    select: { metadata: true },
+  }).catch(() => null);
+  const contactMeta = (contact?.metadata as Record<string, any>) || {};
+  if (contactMeta.lastSelfieDeliveredRequestId === selfieReq.id) {
+    log.info('post_call_link_already_delivered', {
+      correlationId,
+      contactId,
+      selfieRequestId: selfieReq.id,
+      via: contactMeta.lastSelfieDeliveredVia,
+    });
+    return;
+  }
+
   // Decrypt: the column holds ciphertext, and sending it verbatim would text
   // the enrollee a `v1.…` blob instead of a way to finish enrolling.
   let uploadUrl: string;
@@ -91,17 +108,45 @@ async function sendPostCallLink(
     return;
   }
 
-  // ── Option 1: ElevenLabs WhatsApp outbound message ───────────────────────
-  // Endpoint: POST /v1/convai/whatsapp/outbound-message
-  // Docs: https://elevenlabs.io/docs/eleven-agents/api-reference/whats-app/outbound-message
-  //
-  // Prerequisites:
-  //  • WhatsApp Business Account imported at elevenlabs.io/app/agents/whatsapp
-  //  • ELEVENLABS_WHATSAPP_PHONE_NUMBER_ID set in .env (from the ElevenLabs dashboard)
-  //  • a Meta-approved template in the agency's own WhatsApp Manager
-  //
-  // WhatsApp only allows template messages for the first contact with a user.
-  // Once the user replies, 24-hour free-form window opens.
+  const org = await prisma.organization.findUnique({
+    where: { id: organizationId },
+    select: { name: true, phone: true },
+  }).catch(() => null);
+  const agency = org?.name ?? 'our office';
+  const paymentSection =
+    contactMeta.paymentUrl && contactMeta.paymentReference && contactMeta.paymentStatus === 'PENDING'
+      ? `\n\nComplete your payment${contactMeta.paymentAmountNaira ? ` (NGN ${Number(contactMeta.paymentAmountNaira).toLocaleString()})` : ''} here (Ref: ${contactMeta.paymentReference}):\n${contactMeta.paymentUrl}`
+      : '';
+  const body =
+    `Hi ${firstName}, this is ${agency}.\n\n` +
+    `Please complete your registration by uploading your photo here:\n${uploadUrl}` +
+    paymentSection +
+    (org?.phone ? `\n\nHelpline: ${org.phone}` : '');
+
+  // ── Option 1: Meta WhatsApp Cloud API (when organization's WhatsApp number is configured) ──
+  const waConfig = withWhatsAppCredentials(
+    await prisma.whatsAppConfig.findFirst({ where: { organizationId, isActive: true } }).catch(() => null),
+  );
+  if (waConfig?.phoneNumberId && waConfig?.accessToken) {
+    try {
+      const client = new WhatsAppCloudClient({
+        phoneNumberId: waConfig.phoneNumberId,
+        accessToken: waConfig.accessToken,
+        verifyToken: waConfig.webhookVerifyToken ?? '',
+      });
+      await client.sendTextMessage(toPhone, body);
+      log.info('post_call_selfie_whatsapp_cloud_sent', { correlationId, contactId, to: toPhone });
+      return;
+    } catch (waErr: any) {
+      log.warn('post_call_whatsapp_cloud_failed_falling_back', {
+        correlationId,
+        contactId,
+        error: waErr?.message,
+      });
+    }
+  }
+
+  // ── Option 2: ElevenLabs WhatsApp outbound message (optional legacy path) ──
   const elApiKey = process.env.ELEVENLABS_API_KEY;
   const agentId = process.env.ELEVENLABS_AGENT_ID;
   const waPhoneNumberId = process.env.ELEVENLABS_WHATSAPP_PHONE_NUMBER_ID;
@@ -110,57 +155,26 @@ async function sendPostCallLink(
     const waDelivered = await sendViaElevenLabsWhatsApp(
       elApiKey, agentId, waPhoneNumberId, toPhone, firstName, uploadUrl, correlationId, contactId
     );
-    if (waDelivered) return; // WhatsApp succeeded — no need for SMS fallback
-    // WhatsApp failed — fall through to SMS only if it's NOT a template-pending issue.
-    // Template-pending errors are transient (Meta approves within hours), so we should
-    // NOT burn an SMS on it — the message will be retried when the template is approved.
-    // The waDelivered=false case logs a warning with error detail already.
-  } else {
-    log.info('post_call_whatsapp_skipped', {
-      correlationId, contactId,
-      reason: 'ELEVENLABS_WHATSAPP_PHONE_NUMBER_ID not set — import account at elevenlabs.io/app/agents/whatsapp',
-    });
+    if (waDelivered) return;
   }
 
-  // ── Option 2: Twilio SMS fallback ────────────────────────────────────────
-  // NOTE: Twilio trial accounts CANNOT send SMS to Nigerian (+234) numbers.
-  // They can only SMS to verified numbers on the trial account.
-  // To use SMS in production: upgrade to a paid Twilio account.
-  const sid = process.env.TWILIO_ACCOUNT_SID;
-  const token = process.env.TWILIO_AUTH_TOKEN;
-  const from = process.env.TWILIO_PHONE_NUMBER;
+  // ── Option 3: Automatic Twilio SMS fallback ──────────────────────────────
+  const sid = process.env.TWILIO_ACCOUNT_SID?.trim();
+  const token = process.env.TWILIO_AUTH_TOKEN?.trim();
+  const from = process.env.TWILIO_PHONE_NUMBER?.trim();
   if (!sid || !token || !from) {
     log.info('post_call_link_no_twilio', { correlationId, contactId });
     return;
   }
 
-  // Only attempt SMS for non-Nigerian numbers on trial accounts
-  // Nigerian numbers start with +234 — trial Twilio rejects them
   const isNigerian = toPhone.startsWith('+234') || toPhone.startsWith('234');
-  if (isNigerian) {
-    log.warn('post_call_sms_skipped_nigerian', {
-      correlationId, contactId, toPhone,
-      reason: 'Twilio trial cannot SMS Nigerian (+234) numbers. Upgrade Twilio account or wait for WhatsApp template approval.',
-    });
+  if (isNigerian && process.env.TWILIO_TRIAL_BLOCK_NIGERIA === '1') {
+    log.warn('post_call_sms_skipped_nigerian_trial', { correlationId, contactId, toPhone });
     return;
   }
 
-  // Named from the agency that took the call, never from a scheme compiled into
-  // the platform: this SMS used to confirm a health registration and quote a
-  // health helpline to every caller of every agency.
-  const org = await prisma.organization.findUnique({
-    where: { id: organizationId },
-    select: { name: true, phone: true },
-  }).catch(() => null);
-  const agency = org?.name ?? 'our office';
-
-  const smsBody =
-    `Hi ${firstName}, this is ${agency}. ✅\n\n` +
-    `Please complete your record by uploading your photo here:\n${uploadUrl}` +
-    (org?.phone ? `\n\nHelpline: ${org.phone}` : '');
-
   try {
-    const params = new URLSearchParams({ To: toPhone, From: from, Body: smsBody });
+    const params = new URLSearchParams({ To: toPhone, From: from, Body: body });
     const authHeader = 'Basic ' + Buffer.from(`${sid}:${token}`).toString('base64');
     const res = await fetch(
       `https://api.twilio.com/2010-04-01/Accounts/${sid}/Messages.json`,
@@ -172,7 +186,7 @@ async function sendPostCallLink(
     );
     const resp: any = await res.json().catch(() => ({}));
     if (res.ok) {
-      log.info('post_call_selfie_sms_sent', { correlationId, contactId, to: toPhone, sid: resp.sid, uploadUrl });
+      log.info('post_call_selfie_sms_sent', { correlationId, contactId, to: toPhone, sid: resp.sid });
     } else {
       log.warn('post_call_selfie_sms_failed', { correlationId, contactId, status: res.status, code: resp.code, message: resp.message });
     }

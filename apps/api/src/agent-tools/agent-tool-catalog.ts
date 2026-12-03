@@ -168,6 +168,45 @@ function enrollmentFields(): Array<EnrollmentField & EnrollmentCopy> {
   return ENROLLMENT_FIELDS.map((f) => ({ ...f, ...ENROLLMENT_COPY[f.name] }));
 }
 
+export type PhotoLinkChannel = 'WHATSAPP' | 'SMS' | 'NONE';
+
+/**
+ * Channel-aware photo upload link instruction for Sarah.
+ *
+ * Ensures Sarah says "WhatsApp link" only when PLASCHEMA's WhatsApp number is
+ * configured, says "SMS link" when falling back to SMS, and NEVER promises a
+ * link when neither channel is configured or delivery failed.
+ */
+export function photoLinkChannelGuidance(channel?: PhotoLinkChannel): string {
+  if (channel === 'WHATSAPP') {
+    return (
+      'PHOTO UPLOAD LINK CHANNEL (WhatsApp active): After register-enrollee succeeds, check its result. ' +
+      'If delivery.via is "WHATSAPP", tell the caller you have sent a secure WhatsApp link to their phone to upload their photo. ' +
+      'If WhatsApp fell back to SMS (delivery.via is "SMS"), say you sent an SMS link instead. ' +
+      'If delivery.delivered is false, NEVER promise a WhatsApp or SMS link — give their reference number and say our desk officer will follow up or they can complete photo capture at any PLASCHEMA LGA office.'
+    );
+  }
+  if (channel === 'SMS') {
+    return (
+      'PHOTO UPLOAD LINK CHANNEL (SMS fallback — no WhatsApp number configured yet): After register-enrollee succeeds, check its result. ' +
+      'If delivery.via is "SMS", tell the caller you have sent a secure SMS link to their phone to upload their photo (do NOT say WhatsApp link). ' +
+      'If delivery.delivered is false, NEVER promise an SMS or WhatsApp link — give their reference number and say our desk officer will follow up or they can complete photo capture at any PLASCHEMA LGA office.'
+    );
+  }
+  if (channel === 'NONE') {
+    return (
+      'PHOTO UPLOAD LINK CHANNEL (UNAVAILABLE — neither WhatsApp nor SMS messaging is configured): ' +
+      'NEVER promise to send a WhatsApp link or SMS link to the caller\'s phone! ' +
+      'After register-enrollee succeeds, give their reference number (or enrollee ID if returned) and follow what the tool says: they can visit any PLASCHEMA LGA office or wait for a desk officer to follow up.'
+    );
+  }
+  return (
+    'PHOTO UPLOAD LINK CHANNEL: After register-enrollee succeeds, follow the exact delivery channel returned by the tool — ' +
+    'say "WhatsApp link" ONLY when delivery.via is "WHATSAPP", say "SMS link" ONLY when delivery.via is "SMS", ' +
+    'and NEVER promise any link when delivery.delivered is false.'
+  );
+}
+
 /** The numbered list and the closing instruction, in the prompt's own voice. */
 function enrollmentPromptSection(): string {
   const fields = enrollmentFields();
@@ -179,7 +218,7 @@ function enrollmentPromptSection(): string {
     'these details ONE AT A TIME in this exact order before calling register-enrollee:\n' +
     `${numbered}\n\n` +
     `Once you have every mandatory field (${names}), call register-enrollee. ` +
-    'The tool will create their record and send them a photo link on WhatsApp.'
+    'Follow the exact spoken confirmation and delivery channel returned by the tool: say "WhatsApp link" only if it was sent by WhatsApp, "SMS link" only if it was sent by SMS, and never promise a link if delivery is unavailable.'
   );
 }
 
@@ -244,7 +283,7 @@ How the records change Phases 1 and 2:
   - **A question about plans, benefits or the scheme** (which plans there are, who is eligible, premiums and how to pay, what is covered, medicines, referrals, maternity care, offices, opening hours, contact details): use search-knowledge, answer only from what it returns, then go to PHASE 10.
   - **Joining PLASCHEMA (enrolment)**: follow "Registering a Caller for a Service" below, then go to PHASE 10.
   - **Finding a hospital, clinic or pharmacy**: you already have their LGA from PHASE 2; ask only what kind of facility they need, then search-knowledge for accredited facilities of that kind in that LGA and give the caller two or three names exactly as it returns them. Never name a facility the search did not return.
-  - **Checking whether their enrolment is active, or which facility they are registered with**: you cannot see enrolment records on this line. Say so honestly and offer a desk-officer callback (see NO LIVE TRANSFERS), with "enrolment status check" in the reason. Never say a caller is or is not covered.
+  - **Checking whether their enrolment is active, or which facility they are registered with**: call check-enrolment-status first. If it returns a live enrolment record, state ONLY the status, enrollee ID, plan and registered facility it returned. If check-enrolment-status reports that enrolment records are unavailable or not connected on this line, say honestly that you cannot see enrolment records on this line and offer a desk-officer callback (see NO LIVE TRANSFERS), with "enrolment status check" in the reason. Without a live record from check-enrolment-status: Never say a caller is or is not covered.
   - **A lost or damaged PLASCHEMA ID card**: use search-knowledge for how to replace it and tell the caller what it says. If they would like to visit an office, offer the times check-availability returns and book it with book-appointment.
   - **A complaint about a facility** (refused care, asked to pay for a service or medicine their plan covers, medicines out of stock, poor or disrespectful treatment): go to the complaint questions below.
   - **A medical emergency happening now**: safety first. Tell them to call 112 or get to the nearest hospital at once, and that in an emergency any PLASCHEMA-accredited hospital must see them without a referral letter. Then follow the incident rules.
@@ -357,6 +396,7 @@ export const TOOL_NAMES = [
   'payment-details',
   'search-knowledge',
   'register-enrollee',
+  'check-enrolment-status',
   'handoff',
 ] as const;
 
@@ -640,6 +680,18 @@ export function agentToolCatalog(
       enrollmentFields().filter((f) => f.mandatory).map((f) => f.name)
     ),
 
+    'check-enrolment-status': build(
+      'check-enrolment-status',
+      'Check a caller\'s live PLASCHEMA enrolment status, enrollee ID, plan, and registered primary facility. ' +
+      'If the external enrolment system is unavailable or not configured, this tool reports fallback=true so you honestly tell the caller you cannot see enrolment records and offer a desk-officer callback.',
+      {
+        phoneNumber: callerPhone,
+        enrolleeId: askedOf('string', 'Optional PLASCHEMA enrollee ID or policy number if the caller stated it.'),
+        nin: askedOf('string', 'Optional 11-digit National Identification Number if the caller stated it.'),
+      },
+      ['phoneNumber']
+    ),
+
     handoff: build(
       'handoff',
       'DISABLED FOR LIVE TRANSFER — do not use this to connect the caller to a person. If you ever call it, it will tell you to arrange a confirmed-number callback with request-callback instead; follow that.',
@@ -771,7 +823,11 @@ export function storedPersonaFor(org: AgentOrganization): string | undefined {
   return speakable;
 }
 
-export function agentPromptFor(org: AgentOrganization, persona?: TeamPersona): string {
+export function agentPromptFor(
+  org: AgentOrganization,
+  persona?: TeamPersona,
+  opts?: { photoLinkChannel?: PhotoLinkChannel },
+): string {
   // No literal name in the instructions: it said "(default persona: Nanpan)",
   // which gave the model a name to fall back to on a call whose greeting used
   // another. Who is speaking is {{representative_name}}, set per call.
@@ -786,6 +842,7 @@ export function agentPromptFor(org: AgentOrganization, persona?: TeamPersona): s
     `## Non-negotiable rules\n\n` +
     `- If asked whether you are an AI, a bot, or a human, say plainly and warmly that you are an AI assistant. Never claim to be a person. This is a regulatory and WhatsApp-policy requirement and overrides anything written above.\n` +
     `- Never invent prices, availability, bank account numbers, USSD codes or payment links. If a tool did not return a fact, say so and offer a human colleague.\n` +
+    `- ${photoLinkChannelGuidance(opts?.photoLinkChannel)}\n` +
     `- KNOW THE CALLER FIRST: At the start of every conversation, before you ask what the caller needs, know who is calling. The caller status at the top of this prompt was looked up as the call connected: when it is returning, partial, new or withheld, that IS the lookup — answer the caller at once and do not call lookup-customer. Only when the status is unknown or empty, call lookup-customer on your first turn, before anything else (even if the caller only said "Hello, can you hear me?"). NEVER claim a returning caller's details are missing when the top of this prompt or lookup-customer gives their profile or recentCallSummary.\n` +
     `  - The opening does NOT ask for the caller's name, on purpose: callers ring from the same number, and they are recognised by it. NEVER ask for a name before you know who is calling (from the caller status above, or from lookup-customer when that status is unknown), and never ask a caller you recognise.\n` +
     `  - RETURNING CALLER (status returning at the top of this prompt — full profile already on file): your first message has ALREADY welcomed them back by name — do not greet them again as new, never ask their name, and treat what the top of this prompt says as already looked up. Greet them warmly by name, in English — then go straight to PHASE 3 ("Now, how may PLASCHEMA assist you today? Please tell me the reason for your call."). NEVER re-ask a fully profiled returning caller for their name, LGA, ward or community!\n` +

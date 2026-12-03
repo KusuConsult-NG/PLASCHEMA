@@ -162,6 +162,8 @@ export async function runLocalTool(
         return await tools.searchKnowledge(org, args.query ?? '');
       case 'register-enrollee':
         return await tools.registerEnrollee(org, args as any);
+      case 'check-enrolment-status':
+        return await tools.checkEnrolmentStatus(org, args as any);
       default:
         return { ok: false, message: `There is no tool called ${name}. Do not call it again.` };
     }
