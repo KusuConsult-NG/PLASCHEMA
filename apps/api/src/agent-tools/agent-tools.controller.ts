@@ -226,6 +226,19 @@ export class AgentToolsController {
     return this.tools.registerEnrollee(this.org(req), body);
   }
 
+  @Post('check-enrolment-status')
+  checkEnrolmentStatus(
+    @Req() req: AgentRequest,
+    @Body()
+    body: {
+      phoneNumber?: string;
+      enrolleeId?: string;
+      nin?: string;
+    }
+  ): Promise<ToolResult> {
+    return this.tools.checkEnrolmentStatus(this.org(req), body ?? {});
+  }
+
   /**
    * Every field is optional and the tool is correct without any of them. The
    * conversation id is what lets the transfer actually be attempted; absent, a

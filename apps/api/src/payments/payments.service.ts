@@ -1,0 +1,489 @@
+import {
+  BadRequestException,
+  Injectable,
+  NotFoundException,
+  UnauthorizedException,
+} from '@nestjs/common';
+import { randomBytes } from 'crypto';
+import { prisma } from '@ace/database';
+import { AceLogger } from '../config/logger';
+import { PlaschemaEnrolmentService, type FinalizeOutcome } from '../enrolment/enrolment.service';
+import type { PaymentProvider, PaymentTransactionStatus } from './payment-provider.interface';
+import { PaystackPaymentProvider, UnconfiguredPaymentProvider } from './paystack.provider';
+import { MockPaymentProvider } from './mock-payment.provider';
+
+const log = new AceLogger('PaymentsService');
+
+/** Default PLASCHEMA informal-sector premiums in kobo (1 NGN = 100 kobo). */
+export const INFORMAL_INDIVIDUAL_KOBO = 12_000 * 100;
+export const INFORMAL_FAMILY_KOBO = 50_000 * 100;
+
+/**
+ * Computes the expected premium in kobo for a plan.
+ * Returns 0 for no-cost schemes (Equity, BHCPF) and payroll-deducted Formal Sector.
+ */
+export function resolvePlanAmountKobo(
+  planType: string,
+  opts?: { isEquity?: boolean; notes?: string; amountNaira?: number },
+): number {
+  if (opts?.amountNaira !== undefined && Number.isFinite(opts.amountNaira) && opts.amountNaira >= 0) {
+    return Math.round(opts.amountNaira * 100);
+  }
+  if (opts?.isEquity) return 0;
+
+  const text = `${planType} ${opts?.notes ?? ''}`.toLowerCase();
+  if (/equity|bhcpf|vulnerable|free/.test(text)) return 0;
+  // Formal Sector is deducted via payroll (1.75% employee + 3.25% employer), not paid via checkout link.
+  if (/\bformal\b/.test(text) && !/\binformal\b/.test(text)) return 0;
+  if (/family|household|spouse|children|dependents?/.test(text)) {
+    return INFORMAL_FAMILY_KOBO;
+  }
+  return INFORMAL_INDIVIDUAL_KOBO;
+}
+
+export type InitiatePaymentOutcome =
+  | {
+      ok: true;
+      provider: string;
+      reference: string;
+      paymentUrl: string;
+      amountNaira: number;
+      amountKobo: number;
+      currency: string;
+    }
+  | {
+      ok: false;
+      fallback: true;
+      reason: string;
+    };
+
+export interface PaymentVerificationOutcome {
+  ok: boolean;
+  reference: string;
+  status: PaymentTransactionStatus | 'UNKNOWN';
+  amountNaira?: number;
+  provider?: string;
+  contactId?: string;
+  alreadyPaid?: boolean;
+  enrolment?: FinalizeOutcome;
+  error?: string;
+}
+
+/**
+ * Payment collection & reconciliation service for PLASCHEMA enrolments.
+ *
+ * Wraps a pluggable `PaymentProvider` (Paystack by default, mock for tests,
+ * easy to swap for Remita or Flutterwave later). Generates payment links during
+ * enrolment, verifies payments via webhook and status-check APIs, idempotently
+ * transitions `Contact.metadata.paymentStatus` from `PENDING` → `PAID`, and
+ * automatically invokes `PlaschemaEnrolmentService.finalizeAfterPayment()`.
+ */
+@Injectable()
+export class PaymentsService {
+  private overrideProvider: PaymentProvider | null = null;
+  private sharedMockProvider: MockPaymentProvider | null = null;
+
+  constructor(private readonly enrolment: PlaschemaEnrolmentService) {}
+
+  /** Override the provider (used in tests or custom wiring). Pass null to restore env resolution. */
+  setProvider(provider: PaymentProvider | null): void {
+    this.overrideProvider = provider;
+  }
+
+  getProvider(): PaymentProvider {
+    if (this.overrideProvider) return this.overrideProvider;
+
+    const configured = (process.env.PAYMENT_PROVIDER ?? '').trim().toLowerCase();
+    if (configured === 'mock') {
+      if (!this.sharedMockProvider) {
+        this.sharedMockProvider = new MockPaymentProvider(
+          process.env.PAYSTACK_WEBHOOK_SECRET?.trim() || 'mock-paystack-webhook-secret',
+        );
+      }
+      return this.sharedMockProvider;
+    }
+
+    const paystackKey = process.env.PAYSTACK_SECRET_KEY?.trim();
+    if (paystackKey && (!configured || configured === 'paystack')) {
+      return new PaystackPaymentProvider({
+        secretKey: paystackKey,
+        webhookSecret: process.env.PAYSTACK_WEBHOOK_SECRET?.trim() || undefined,
+        baseUrl: process.env.PAYSTACK_BASE_URL?.trim() || undefined,
+      });
+    }
+
+    return new UnconfiguredPaymentProvider();
+  }
+
+  isConfigured(): boolean {
+    return this.getProvider().isConfigured();
+  }
+
+  /**
+   * Generates a payment reference + checkout link for a pending enrolment and
+   * persists it onto `Contact.metadata` while keeping `paymentStatus: 'PENDING'`.
+   */
+  async initiateEnrolmentPayment(
+    organizationId: string,
+    contactId: string,
+    opts: {
+      planType: string;
+      isEquity?: boolean;
+      notes?: string;
+      amountNaira?: number;
+      email?: string;
+      callbackUrl?: string;
+    },
+  ): Promise<InitiatePaymentOutcome> {
+    const amountKobo = resolvePlanAmountKobo(opts.planType, {
+      isEquity: opts.isEquity,
+      notes: opts.notes,
+      amountNaira: opts.amountNaira,
+    });
+    if (amountKobo <= 0) {
+      return { ok: false, fallback: true, reason: 'no_payment_required' };
+    }
+
+    const provider = this.getProvider();
+    if (!provider.isConfigured()) {
+      return { ok: false, fallback: true, reason: 'payment_provider_not_configured' };
+    }
+
+    const contact = await prisma.contact.findFirst({
+      where: { id: contactId, organizationId },
+    });
+    if (!contact) throw new NotFoundException('Contact not found');
+
+    const reference = `PLAS-${contact.id.slice(0, 8).toUpperCase()}-${randomBytes(4).toString('hex').toUpperCase()}`;
+    const fallbackEmail = `enrollee-${contact.id.slice(0, 8).toLowerCase()}@payments.plaschema.pl.gov.ng`;
+    const email = opts.email?.trim() || contact.email?.trim() || fallbackEmail;
+    const base = (process.env.API_BASE_URL || process.env.WEB_BASE_URL || 'http://localhost:4000').replace(/\/+$/, '');
+    const callbackUrl = opts.callbackUrl ?? `${base}/api/public/payments/verify/${encodeURIComponent(reference)}`;
+
+    const init = await provider.initializePayment({
+      reference,
+      amountKobo,
+      currency: 'NGN',
+      email,
+      phoneNumber: contact.phoneNumber,
+      fullName: contact.fullName,
+      callbackUrl,
+      metadata: {
+        organizationId,
+        contactId: contact.id,
+        planType: opts.planType,
+      },
+    });
+
+    if (!init.ok) {
+      log.warn('payment_initiate_fallback', {
+        organizationId,
+        contactId: contact.id,
+        provider: provider.name,
+        error: init.error,
+      });
+      return {
+        ok: false,
+        fallback: true,
+        reason: init.unavailable ? 'payment_provider_unavailable' : init.error,
+      };
+    }
+
+    const amountNaira = Math.round(init.amountKobo / 100);
+    const prevMeta = (contact.metadata as Record<string, any>) || {};
+    await prisma.contact.update({
+      where: { id: contact.id },
+      data: {
+        metadata: {
+          ...prevMeta,
+          paymentStatus: 'PENDING',
+          paymentReference: init.reference,
+          paymentProvider: init.provider,
+          paymentUrl: init.authorizationUrl,
+          paymentAmountNaira: amountNaira,
+          paymentAmountKobo: init.amountKobo,
+          paymentCurrency: init.currency,
+          paymentInitiatedAt: new Date().toISOString(),
+        },
+      },
+    });
+
+    await prisma.note
+      .create({
+        data: {
+          contactId: contact.id,
+          content: `Payment link generated (${init.provider}): ₦${amountNaira.toLocaleString()} | Ref: ${init.reference}`,
+        },
+      })
+      .catch(() => {});
+
+    return {
+      ok: true,
+      provider: init.provider,
+      reference: init.reference,
+      paymentUrl: init.authorizationUrl,
+      amountNaira,
+      amountKobo: init.amountKobo,
+      currency: init.currency,
+    };
+  }
+
+  /**
+   * Verifies a payment reference with the active provider and, if paid,
+   * idempotently transitions `PENDING` → `PAID` and finalizes enrolment.
+   */
+  async verifyAndProcessPayment(
+    reference: string,
+    opts?: { organizationId?: string },
+  ): Promise<PaymentVerificationOutcome> {
+    const cleanRef = reference?.trim();
+    if (!cleanRef) throw new BadRequestException('Payment reference is required.');
+
+    const contact = await this.findContactByReference(cleanRef, opts?.organizationId);
+    if (!contact) {
+      throw new NotFoundException(`No enrolment payment found for reference ${cleanRef}.`);
+    }
+
+    const meta = (contact.metadata as Record<string, any>) || {};
+    if (meta.paymentStatus === 'PAID') {
+      return {
+        ok: true,
+        reference: cleanRef,
+        status: 'PAID',
+        amountNaira: Number(meta.paymentAmountNaira ?? 0) || undefined,
+        provider: meta.paymentProvider || undefined,
+        contactId: contact.id,
+        alreadyPaid: true,
+        enrolment: {
+          contactId: contact.id,
+          paymentStatus: 'PAID',
+          liveSynced: Boolean(meta.enrolmentSyncedAt),
+          enrolleeId: meta.policyId || undefined,
+          coverStatus: meta.coverStatus || undefined,
+          enrollmentStatus: meta.enrollmentStatus || 'ENROLLED_ACTIVE',
+        },
+      };
+    }
+
+    const provider = this.getProvider();
+    if (!provider.isConfigured()) {
+      return {
+        ok: false,
+        reference: cleanRef,
+        status: 'PENDING',
+        contactId: contact.id,
+        error: 'Payment provider is not configured.',
+      };
+    }
+
+    const verified = await provider.verifyPayment(cleanRef);
+    if (!verified.ok) {
+      return {
+        ok: false,
+        reference: cleanRef,
+        status: 'PENDING',
+        provider: verified.provider,
+        contactId: contact.id,
+        error: verified.error,
+      };
+    }
+
+    if (verified.status === 'PAID') {
+      return this.transitionToPaid(contact, {
+        reference: verified.reference,
+        provider: verified.provider,
+        amountKobo: verified.amountKobo,
+        paidAt: verified.paidAt,
+        channel: verified.channel,
+      });
+    }
+
+    if (verified.status === 'FAILED' || verified.status === 'ABANDONED') {
+      await prisma.contact.update({
+        where: { id: contact.id },
+        data: {
+          metadata: {
+            ...meta,
+            paymentStatus: verified.status,
+            paymentVerifiedAt: new Date().toISOString(),
+          },
+        },
+      });
+    }
+
+    return {
+      ok: true,
+      reference: verified.reference,
+      status: verified.status,
+      amountNaira: Math.round(verified.amountKobo / 100),
+      provider: verified.provider,
+      contactId: contact.id,
+    };
+  }
+
+  /**
+   * Handles a signed provider webhook (e.g. Paystack `charge.success`).
+   * Strictly verifies the HMAC signature before trusting any field.
+   */
+  async handleWebhook(
+    rawBody: Buffer | string | undefined,
+    signature: string | undefined,
+    payload: unknown,
+  ): Promise<{ received: true; processed: boolean; outcome?: PaymentVerificationOutcome }> {
+    const provider = this.getProvider();
+    if (!provider.isConfigured()) {
+      throw new UnauthorizedException('Payment provider webhook is not configured.');
+    }
+    const raw = rawBody ?? JSON.stringify(payload ?? {});
+    if (!provider.verifyWebhookSignature(raw, signature)) {
+      log.warn('payment_webhook_invalid_signature', { provider: provider.name });
+      throw new UnauthorizedException('Invalid payment webhook signature.');
+    }
+
+    const event = provider.parseWebhookEvent(payload);
+    if (!event) {
+      return { received: true, processed: false };
+    }
+
+    const contact = await this.findContactByReference(event.reference);
+    if (!contact) {
+      log.warn('payment_webhook_unknown_reference', { provider: provider.name, reference: event.reference });
+      return { received: true, processed: false };
+    }
+
+    if (event.status === 'PAID') {
+      const outcome = await this.transitionToPaid(contact, {
+        reference: event.reference,
+        provider: provider.name,
+        amountKobo: event.amountKobo,
+        paidAt: event.paidAt,
+        channel: event.channel,
+      });
+      return { received: true, processed: true, outcome };
+    }
+
+    const meta = (contact.metadata as Record<string, any>) || {};
+    if (meta.paymentStatus !== 'PAID') {
+      await prisma.contact.update({
+        where: { id: contact.id },
+        data: {
+          metadata: {
+            ...meta,
+            paymentStatus: 'FAILED',
+            paymentVerifiedAt: new Date().toISOString(),
+          },
+        },
+      });
+    }
+
+    return {
+      received: true,
+      processed: true,
+      outcome: {
+        ok: true,
+        reference: event.reference,
+        status: 'FAILED',
+        amountNaira: Math.round(event.amountKobo / 100),
+        provider: provider.name,
+        contactId: contact.id,
+      },
+    };
+  }
+
+  private async transitionToPaid(
+    contact: { id: string; organizationId: string; metadata: any },
+    verified: {
+      reference: string;
+      provider: string;
+      amountKobo: number;
+      paidAt?: string;
+      channel?: string;
+    },
+  ): Promise<PaymentVerificationOutcome> {
+    const meta = (contact.metadata as Record<string, any>) || {};
+
+    // Idempotency: if already PAID, never re-trigger finalization.
+    if (meta.paymentStatus === 'PAID') {
+      return {
+        ok: true,
+        reference: verified.reference,
+        status: 'PAID',
+        amountNaira: Number(meta.paymentAmountNaira ?? Math.round(verified.amountKobo / 100)),
+        provider: meta.paymentProvider || verified.provider,
+        contactId: contact.id,
+        alreadyPaid: true,
+        enrolment: {
+          contactId: contact.id,
+          paymentStatus: 'PAID',
+          liveSynced: Boolean(meta.enrolmentSyncedAt),
+          enrolleeId: meta.policyId || undefined,
+          coverStatus: meta.coverStatus || undefined,
+          enrollmentStatus: meta.enrollmentStatus || 'ENROLLED_ACTIVE',
+        },
+      };
+    }
+
+    const expectedKobo = Number(meta.paymentAmountKobo ?? 0);
+    if (expectedKobo > 0 && verified.amountKobo > 0 && verified.amountKobo < expectedKobo) {
+      log.warn('payment_amount_mismatch', {
+        contactId: contact.id,
+        reference: verified.reference,
+        expectedKobo,
+        receivedKobo: verified.amountKobo,
+      });
+      return {
+        ok: false,
+        reference: verified.reference,
+        status: 'PENDING',
+        provider: verified.provider,
+        contactId: contact.id,
+        error: `Paid amount (${verified.amountKobo} kobo) is less than expected (${expectedKobo} kobo).`,
+      };
+    }
+
+    const amountNaira = Math.round((verified.amountKobo || expectedKobo) / 100);
+    const enrolment = await this.enrolment.finalizeAfterPayment(
+      contact.organizationId,
+      contact.id,
+      {
+        reference: verified.reference,
+        amountNaira,
+        paidAt: verified.paidAt,
+        provider: verified.provider,
+        channel: verified.channel,
+      },
+    );
+
+    log.info('payment_transitioned_to_paid', {
+      organizationId: contact.organizationId,
+      contactId: contact.id,
+      reference: verified.reference,
+      amountNaira,
+      liveSynced: enrolment.liveSynced,
+      enrolleeId: enrolment.enrolleeId,
+    });
+
+    return {
+      ok: true,
+      reference: verified.reference,
+      status: 'PAID',
+      amountNaira,
+      provider: verified.provider,
+      contactId: contact.id,
+      alreadyPaid: false,
+      enrolment,
+    };
+  }
+
+  private async findContactByReference(reference: string, organizationId?: string) {
+    return prisma.contact.findFirst({
+      where: {
+        ...(organizationId ? { organizationId } : {}),
+        metadata: {
+          path: ['paymentReference'],
+          equals: reference,
+        },
+      },
+    });
+  }
+}

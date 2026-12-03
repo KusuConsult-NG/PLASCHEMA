@@ -1,6 +1,6 @@
 import { BadRequestException, Injectable, NotFoundException, ServiceUnavailableException } from '@nestjs/common';
 import { randomUUID } from 'crypto';
-import { SELFIE_MAX_UPLOAD_ATTEMPTS, createSelfieRequest, hashSelfieToken, prisma, selfieUploadUrl, sealUploadUrl, withWhatsAppCredentials, phoneNumberVariants } from '@ace/database';
+import { SELFIE_MAX_UPLOAD_ATTEMPTS, createSelfieRequest, hashSelfieToken, prisma, selfieUploadUrl, sealUploadUrl, openUploadUrl, verifySelfieLinkSignature, withWhatsAppCredentials, phoneNumberVariants } from '@ace/database';
 import { WhatsAppCloudClient } from '@ace/whatsapp-sdk';
 import { MessageSender } from '@ace/shared-types';
 import { AceLogger } from '../config/logger';
@@ -10,6 +10,12 @@ import { MAX_IMAGE_BYTES, inspectImage } from '../common/image-validation';
 const log = new AceLogger('OnboardingService');
 
 export type SelfieChannel = 'WHATSAPP' | 'VOICE' | 'WEB';
+export type PhotoDeliveryChannel = 'WHATSAPP' | 'SMS' | 'NONE';
+
+export interface LinkSignatureParams {
+  exp?: string;
+  sig?: string;
+}
 
 /** The two priced plans. EQUITY is not here on purpose: it is an application, not a purchase. */
 
@@ -29,11 +35,29 @@ export class OnboardingService {
   // ── Requesting ────────────────────────────────────────────────────────────
 
   /**
-   * Creates a selfie request and delivers it to the customer.
-   *
-   * A VOICE request cannot be fulfilled on the call — a phone call carries no image —
-   * so the link is always sent over WhatsApp instead, and the response says so rather
-   * than implying the caller can upload mid-conversation.
+   * Determines which outbound channel is currently configured for sending photo
+   * upload links to enrollees of this organization:
+   *   - 'WHATSAPP': active Meta WhatsApp Cloud API config with phoneNumberId + accessToken
+   *   - 'SMS': Twilio SMS credentials are configured (automatic fallback when no WhatsApp number exists)
+   *   - 'NONE': neither channel is configured — Sarah must NEVER promise a link
+   */
+  async availablePhotoDeliveryChannel(organizationId: string): Promise<PhotoDeliveryChannel> {
+    const waConfig = withWhatsAppCredentials(
+      await prisma.whatsAppConfig.findFirst({ where: { organizationId, isActive: true } }).catch(() => null),
+    );
+    if (waConfig?.phoneNumberId && waConfig?.accessToken) {
+      return 'WHATSAPP';
+    }
+    if (process.env.TWILIO_ACCOUNT_SID?.trim() && process.env.TWILIO_AUTH_TOKEN?.trim() && process.env.TWILIO_PHONE_NUMBER?.trim()) {
+      return 'SMS';
+    }
+    return 'NONE';
+  }
+
+  /**
+   * Creates a signed, expiring photo-upload request and delivers it via
+   * WhatsApp Cloud API when configured, automatically falling back to SMS when
+   * no WhatsApp number is set.
    */
   async requestSelfie(
     organizationId: string,
@@ -45,6 +69,7 @@ export class OnboardingService {
       conversationId?: string;
       callSid?: string;
       requestedByUserId?: string;
+      paymentLink?: { url: string; amountNaira: number; reference: string };
     }
   ) {
     const contact = await prisma.contact.findFirst({
@@ -54,10 +79,6 @@ export class OnboardingService {
 
     const channel: SelfieChannel = input.channel ?? 'WHATSAPP';
 
-    // Generate the upload URL before creation so we can store it on the row.
-    // The token is produced inside createSelfieRequest, so we pass a placeholder
-    // and update it immediately after — or we compute the token here first.
-    // Simplest: call create then update the uploadUrl in one extra write.
     const request = await createSelfieRequest({
       organizationId,
       contactId: contact.id,
@@ -69,20 +90,43 @@ export class OnboardingService {
       requestedByUserId: input.requestedByUserId,
     });
 
-    const uploadUrl = selfieUploadUrl(request.token);
+    // Signed, expiring web photo-upload URL (HMAC-SHA256 over token + expiry).
+    const uploadUrl = selfieUploadUrl(request.token, request.expiresAt);
 
-    // Persist the upload URL so the post-call webhook can send the link after
-    // the call ends, by which point the raw token is gone.
-    //
-    // ENCRYPTED, because this URL ends in that token: stored plainly it made
-    // the tokenHash beside it decorative — hashing the token out of the stored
-    // URL reproduced the stored hash exactly.
+    // Persist the encrypted upload URL so post-call retry can deliver it if
+    // delivery during the call was unavailable, without exposing the raw token
+    // at rest.
     await prisma.selfieRequest.update({
       where: { id: request.id },
       data: { uploadUrl: sealUploadUrl(uploadUrl) },
     }).catch(() => {}); // non-fatal: the link is still in memory for this request
 
-    const delivery = await this.deliverRequest(organizationId, contact, request.id, channel, input.purpose, uploadUrl);
+    const delivery = await this.deliverRequest(
+      organizationId,
+      contact,
+      request.id,
+      channel,
+      input.purpose,
+      uploadUrl,
+      input.paymentLink,
+    );
+
+    if (delivery.delivered && delivery.via) {
+      const prevMeta = (contact.metadata as Record<string, any>) || {};
+      await prisma.contact
+        .update({
+          where: { id: contact.id },
+          data: {
+            metadata: {
+              ...prevMeta,
+              lastSelfieDeliveredRequestId: request.id,
+              lastSelfieDeliveredVia: delivery.via,
+              lastSelfieDeliveredAt: new Date().toISOString(),
+            },
+          },
+        })
+        .catch(() => {});
+    }
 
     log.info('selfie_requested', {
       organizationId,
@@ -90,6 +134,7 @@ export class OnboardingService {
       contactId: contact.id,
       channel,
       delivered: delivery.delivered,
+      via: delivery.via,
     });
 
     return {
@@ -104,7 +149,89 @@ export class OnboardingService {
   }
 
   /**
-   * Sends the customer their prompt.
+   * Retries delivery for a contact's latest pending selfie request (used by
+   * post-call hooks when delivery was not already completed during the call).
+   */
+  async deliverPendingSelfieLink(
+    organizationId: string,
+    contactId: string,
+  ): Promise<{ delivered: boolean; via: 'WHATSAPP' | 'SMS' | null; alreadyDelivered?: boolean; note: string }> {
+    const contact = await prisma.contact.findFirst({
+      where: { id: contactId, organizationId },
+    });
+    if (!contact) {
+      return { delivered: false, via: null, note: 'Contact not found.' };
+    }
+
+    const selfieReq = await prisma.selfieRequest.findFirst({
+      where: { organizationId, contactId, status: 'PENDING', expiresAt: { gt: new Date() } },
+      orderBy: { createdAt: 'desc' },
+    });
+    if (!selfieReq?.uploadUrl) {
+      return { delivered: false, via: null, note: 'No pending photo request.' };
+    }
+
+    const meta = (contact.metadata as Record<string, any>) || {};
+    if (meta.lastSelfieDeliveredRequestId === selfieReq.id) {
+      return {
+        delivered: true,
+        via: (meta.lastSelfieDeliveredVia as 'WHATSAPP' | 'SMS' | null) ?? null,
+        alreadyDelivered: true,
+        note: 'Photo link was already delivered.',
+      };
+    }
+
+    let uploadUrl: string | null = null;
+    try {
+      uploadUrl = openUploadUrl(selfieReq.uploadUrl);
+    } catch {
+      return { delivered: false, via: null, note: 'Stored upload URL could not be decrypted.' };
+    }
+    if (!uploadUrl) {
+      return { delivered: false, via: null, note: 'Missing upload URL.' };
+    }
+
+    const paymentLink =
+      meta.paymentUrl && meta.paymentReference && meta.paymentStatus === 'PENDING'
+        ? {
+            url: String(meta.paymentUrl),
+            amountNaira: Number(meta.paymentAmountNaira ?? 0),
+            reference: String(meta.paymentReference),
+          }
+        : undefined;
+
+    const delivery = await this.deliverRequest(
+      organizationId,
+      contact,
+      selfieReq.id,
+      selfieReq.channel as SelfieChannel,
+      selfieReq.purpose ?? undefined,
+      uploadUrl,
+      paymentLink,
+    );
+
+    if (delivery.delivered && delivery.via) {
+      await prisma.contact
+        .update({
+          where: { id: contact.id },
+          data: {
+            metadata: {
+              ...meta,
+              lastSelfieDeliveredRequestId: selfieReq.id,
+              lastSelfieDeliveredVia: delivery.via,
+              lastSelfieDeliveredAt: new Date().toISOString(),
+            },
+          },
+        })
+        .catch(() => {});
+    }
+
+    return delivery;
+  }
+
+  /**
+   * Sends the customer their prompt via WhatsApp Cloud API when configured,
+   * automatically falling back to SMS when no WhatsApp number is set.
    *
    * Delivery failure does not fail the request: the row and the link still exist, and
    * an agent can copy the link out of the UI. What it must not do is claim the message
@@ -116,32 +243,31 @@ export class OnboardingService {
     requestId: string,
     channel: SelfieChannel,
     purpose: string | undefined,
-    uploadUrl: string
-  ): Promise<{ delivered: boolean; via: 'WHATSAPP' | null; note: string }> {
+    uploadUrl: string,
+    paymentLink?: { url: string; amountNaira: number; reference: string },
+  ): Promise<{ delivered: boolean; via: 'WHATSAPP' | 'SMS' | null; note: string }> {
     const firstName = contact.fullName.split(' ')[0] || 'there';
     const reason = purpose ? ` for ${purpose}` : '';
 
     // Everything a citizen reads here names the AGENCY that asked for the photo,
-    // never a scheme baked into the platform. This message used to hardcode one
-    // health scheme's name, its two premium amounts and its helpline, so every
-    // other agency's citizens were told to pay a premium that did not apply to
-    // them and to ring a number that could not help them. An agency with no
-    // published helpline gets no helpline line at all, rather than someone
-    // else's.
+    // never a scheme baked into the platform.
     const org = await prisma.organization.findUnique({
       where: { id: organizationId },
       select: { name: true, phone: true },
     });
     const agency = org?.name ?? 'our office';
     const helpline = org?.phone ? `\n\nHelpline: ${org.phone} (${agency})` : '';
+    const paymentSection = paymentLink?.url
+      ? `\n\nComplete your payment${paymentLink.amountNaira > 0 ? ` (NGN ${paymentLink.amountNaira.toLocaleString()})` : ''} here (Ref: ${paymentLink.reference}):\n${paymentLink.url}`
+      : '';
 
     const body =
       channel === 'WHATSAPP'
         ? `Hi ${firstName}, this is ${agency}. To complete your registration${reason}, please upload your photograph:\n\n` +
-          `📷 Take your photo here:\n${uploadUrl}${helpline}`
-        : `Hi ${firstName}, this is ${agency}. To complete your registration${reason}, please upload your photograph:\n${uploadUrl}${helpline}`;
+          `📷 Take your photo here:\n${uploadUrl}${paymentSection}${helpline}`
+        : `Hi ${firstName}, this is ${agency}. To complete your registration${reason}, please upload your photograph:\n${uploadUrl}${paymentSection}${helpline}`;
 
-    // 1. Try WhatsApp first
+    // 1. Try WhatsApp Cloud API first (when PLASCHEMA's WhatsApp number is configured)
     const config = withWhatsAppCredentials(
       await prisma.whatsAppConfig.findFirst({ where: { organizationId, isActive: true } })
     );
@@ -182,10 +308,10 @@ export class OnboardingService {
       }
     }
 
-    // 2. Fallback to SMS via Twilio if WhatsApp failed or is not configured
-    const twilioSid = process.env.TWILIO_ACCOUNT_SID;
-    const twilioToken = process.env.TWILIO_AUTH_TOKEN;
-    const twilioFrom = process.env.TWILIO_PHONE_NUMBER;
+    // 2. Automatic SMS fallback when no WhatsApp number is set or WhatsApp fails
+    const twilioSid = process.env.TWILIO_ACCOUNT_SID?.trim();
+    const twilioToken = process.env.TWILIO_AUTH_TOKEN?.trim();
+    const twilioFrom = process.env.TWILIO_PHONE_NUMBER?.trim();
 
     if (twilioSid && twilioToken && twilioFrom) {
       try {
@@ -210,7 +336,7 @@ export class OnboardingService {
 
         if (smsRes.ok) {
           log.info('selfie_link_sent_via_sms', { organizationId, contactId: contact.id, to: contact.phoneNumber });
-          return { delivered: true, via: 'SMS' as any, note: 'Sent via SMS.' };
+          return { delivered: true, via: 'SMS', note: 'Sent via SMS.' };
         } else {
           const errDetail = await smsRes.text().catch(() => '');
           log.warn('twilio_sms_delivery_failed', { status: smsRes.status, detail: errDetail });
@@ -256,9 +382,21 @@ export class OnboardingService {
     return { accepted: true, requestId: request.id };
   }
 
-  /** Resolves a raw upload token to its request, enforcing expiry and attempt caps. */
-  private async resolveToken(token: string) {
+  /** Resolves a raw upload token to its request, enforcing signature, expiry and attempt caps. */
+  private async resolveToken(token: string, signature?: LinkSignatureParams) {
     if (!token || token.length < 20) throw new NotFoundException('This upload link is not valid.');
+
+    const hasSigParam = Boolean(signature?.exp || signature?.sig);
+    const requireSig = process.env.SELFIE_REQUIRE_SIGNED_LINK === '1';
+    if (hasSigParam || requireSig) {
+      const check = verifySelfieLinkSignature(token, signature?.exp, signature?.sig);
+      if (!check.valid) {
+        if (check.reason === 'expired') {
+          throw new BadRequestException('This link has expired. Ask us for a new one.');
+        }
+        throw new NotFoundException('This upload link is not valid.');
+      }
+    }
 
     const request = await prisma.selfieRequest.findUnique({
       where: { tokenHash: hashSelfieToken(token) },
@@ -310,8 +448,8 @@ export class OnboardingService {
    * their contact details, their identifiers or what they are enrolled in, it
    * does not belong in this object.
    */
-  async describeUploadLink(token: string) {
-    const request = await this.resolveToken(token);
+  async describeUploadLink(token: string, signature?: LinkSignatureParams) {
+    const request = await this.resolveToken(token, signature);
     const meta = (request.contact.metadata as Record<string, any>) || {};
     const plan = (meta.planType || '').toLowerCase();
     return {
@@ -332,9 +470,10 @@ export class OnboardingService {
   async submitViaLink(
     token: string,
     imageBase64: string,
-    dependents?: Array<{ fullName: string; relationship: string; dob?: string }>
+    dependents?: Array<{ fullName: string; relationship: string; dob?: string }>,
+    signature?: LinkSignatureParams,
   ) {
-    const request = await this.resolveToken(token);
+    const request = await this.resolveToken(token, signature);
 
     // Count the attempt before validating, so a loop of malformed uploads still
     // exhausts the cap rather than being free.

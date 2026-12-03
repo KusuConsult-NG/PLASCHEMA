@@ -133,9 +133,11 @@ export function callSystemPrompt(
   persona: TeamPersona,
   vars: CallVariables,
   now: Date,
-  opts: { initialLanguage?: SavedCallLanguage | null } = {},
+  opts: { initialLanguage?: SavedCallLanguage | null; photoLinkChannel?: 'WHATSAPP' | 'SMS' | 'NONE' } = {},
 ): string {
-  const template = multilingualScript(scriptForCaller(agentPromptFor(org, persona), vars.sip_callerstatus));
+  const template = multilingualScript(
+    scriptForCaller(agentPromptFor(org, persona, { photoLinkChannel: opts.photoLinkChannel }), vars.sip_callerstatus),
+  );
   const used = [...new Set([...template.matchAll(/\{\{\s*([a-z_]+)\s*\}\}/g)].map((m) => m[1]))];
   const savedNote =
     opts.initialLanguage === 'ha'

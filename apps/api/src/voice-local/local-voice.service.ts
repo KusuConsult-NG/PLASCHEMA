@@ -410,7 +410,8 @@ export class LocalVoiceService implements OnModuleInit, OnModuleDestroy {
     // How the caller was addressed last time (their voice, or their own words); this call's voice may correct it.
     const callerGender = genderFrom((savedContact?.metadata as Record<string, unknown> | null)?.gender) ?? undefined;
     const askLanguage = askLanguageEnabled();
-    const systemPrompt = callSystemPrompt(agentOrg, persona, vars, now);
+    const photoLinkChannel = await this.tools.photoDeliveryChannel(reg.organizationId).catch(() => 'NONE' as const);
+    const systemPrompt = callSystemPrompt(agentOrg, persona, vars, now, { photoLinkChannel });
     const opening = callOpening(agentOrg, persona, vars, now, start.conversation_config_override?.agent.first_message, { askLanguage });
 
     const speechEngine = this.assistantEngine(persona.gender);
