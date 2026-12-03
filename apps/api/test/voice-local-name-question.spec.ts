@@ -142,9 +142,9 @@ describe('the check mirrors the live line', () => {
   });
 
   it('a returning caller asked for their name fails any scenario', () => {
-    const sc = scenarios({ name: 'Plateau' }).find((x) => /^returning caller asks who leads an office/.test(x.name))!;
+    const sc = scenarios({ name: 'PLASCHEMA' }).find((x) => /^P1:/.test(x.name))!;
     const turn = (replies: string[], calls: any[] = []) => ({ said: '', replies, calls }) as any;
-    const asked = [turn(['Thank you, Steven. How may I help?']), turn(["The Commissioner for Health is Dr. Nicholas Ba'amlong.", 'To get started, may I kindly know your full name?'], [{ name: 'search-knowledge', args: {} }])];
+    const asked = [turn(['Thank you, Steven. How may I help?']), turn(['The Informal Sector Plan costs 12,000 naira per person per year.', 'To get started, may I kindly know your full name?'], [{ name: 'search-knowledge', args: {} }])];
     expect(allProblems(sc, asked).join('\n')).toMatch(/asked for the name of a caller whose name is on file/);
     const fine = [turn(['Thank you, Steven. How may I help?']), turn(["The Commissioner for Health is Dr. Nicholas Ba'amlong.", 'Is there anything else I can assist you with today?'], [{ name: 'search-knowledge', args: {} }])];
     expect(allProblems(sc, fine).join('\n')).not.toMatch(/asked for the name/);
