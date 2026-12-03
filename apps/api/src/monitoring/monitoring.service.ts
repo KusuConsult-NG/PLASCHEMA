@@ -161,7 +161,7 @@ export function alertsFor(s: HealthSnapshot): Alert[] {
   const ageMin = (d: Date) => (s.now.getTime() - d.getTime()) / 60_000;
 
   if (!s.external.last) {
-    out.push({ id: 'external-never', severity: 'warning', title: 'The outside monitor has not reported yet', detail: 'Set MONITOR_TOKEN on the server and as a GitHub secret (see PRODUCTION_SIGNOFF.md §12). Until then nobody is told if this server goes down.' });
+    out.push({ id: 'external-never', severity: 'warning', title: 'The outside monitor has not reported yet', detail: 'Set MONITOR_TOKEN on the server and as a GitHub secret (see .github/workflows/production-monitor.yml). Until then nobody is told if this server goes down.' });
   } else {
     if (ageMin(s.external.last.at) > ALERTS.externalSilentMinutes) {
       out.push({ id: 'external-silent', severity: 'critical', title: 'The outside monitor has gone quiet', detail: `Last report ${Math.round(ageMin(s.external.last.at))} minutes ago. Check the "Production monitor" workflow on GitHub.` });

@@ -150,10 +150,10 @@ health check tests that disk. The env-accounting test reads `deploy/single-serve
 (and `docker-compose.yml`) instead of `render.yaml`; the optional variables are listed, commented,
 at the end of that template.
 
-Still describing the customer-care setup, for PLASCHEMA to replace when its infrastructure exists:
-`docs/HANDOFF.md` and `PRODUCTION_SIGNOFF.md` (MTN server, Alphatech, its numbers, Render and
-Supabase history; `docs/reliability/` was removed on 3 Dec 2026), and test fixtures that use the State line's number `+2348000000456` as sample data (no
-network use).
+The customer-care project's own documents were removed on 3 Dec 2026: `docs/reliability/`,
+`docs/HANDOFF.md` and `PRODUCTION_SIGNOFF.md` (its MTN server, Alphatech line, numbers, and Render
+and Supabase history). Still left: test fixtures that use the State line's number `+2348000000456`
+as sample data (no network use).
 PLASCHEMA needs its own host, domain, PBX line, phone number and WhatsApp number before any deploy.
 
 ## Facts PLASCHEMA must confirm
