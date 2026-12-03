@@ -71,7 +71,7 @@ describe('adopting the deployment line', () => {
     // missing TTS key — correctly — and the assertion about the line proves
     // nothing about the line.
     setEnv('API_BASE_URL', 'https://api.adopt.example');
-    setEnv('ELEVENLABS_API_KEY', 'el_adopt_key');
+    setEnv('SPITCH_API_KEY', 'sp_adopt_key');
     setEnv('DEEPGRAM_API_KEY', 'dg_adopt_key');
     setEnv('OPENAI_API_KEY', 'sk_adopt_key');
   });
