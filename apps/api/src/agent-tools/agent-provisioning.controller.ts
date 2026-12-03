@@ -15,6 +15,7 @@ import {
   Body,
   Controller,
   Get,
+  Optional,
   Param,
   Post,
   Req,
@@ -32,6 +33,7 @@ import {
 } from './elevenlabs-numbers.service';
 import { ElevenLabsLiveService, LiveConversation } from './elevenlabs-live.service';
 import { ElevenLabsTakeoverService, TakeoverOutcome } from './elevenlabs-takeover.service';
+import { LocalVoiceService } from '../voice-local/local-voice.service';
 
 // RolesGuard must follow JwtAuthGuard — it reads request.user.
 @Controller('api/agent-provisioning')
@@ -41,7 +43,8 @@ export class AgentProvisioningController {
     private readonly agents: ElevenLabsAgentService,
     private readonly numbers: ElevenLabsNumbersService,
     private readonly liveConversations: ElevenLabsLiveService,
-    private readonly takeover: ElevenLabsTakeoverService
+    private readonly takeover: ElevenLabsTakeoverService,
+    @Optional() private readonly localVoice?: LocalVoiceService
   ) {}
 
   /**
@@ -182,8 +185,14 @@ export class AgentProvisioningController {
   @Post('live/:conversationId/takeover')
   takeOver(
     @Req() req: { user: AuthUser },
-    @Param('conversationId') conversationId: string
+    @Param('conversationId') conversationId: string,
+    @Body() body?: { target?: string }
   ): Promise<TakeoverOutcome> {
+    if (conversationId.startsWith('local-') && this.localVoice) {
+      return this.localVoice.takeOverCall(req.user.organizationId, conversationId, {
+        target: body?.target,
+      });
+    }
     return this.takeover.takeOverConversation(req.user.organizationId, conversationId);
   }
 

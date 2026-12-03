@@ -32,7 +32,7 @@ import { HAUSA_WELCOME_CLIPS, HELPLINE_FAREWELL } from '../helpline';
  * unbroken one and far better than dead air.
  */
 
-export type Outcome = 'completed' | 'fallback' | 'caller_hung_up';
+export type Outcome = 'completed' | 'fallback' | 'caller_hung_up' | 'transfer';
 
 export interface TranscriptTurn {
   role: 'user' | 'agent';
@@ -558,6 +558,7 @@ export class VoiceSession {
   /** Buffered 20 ms caller PCM frames for the current Hausa turn (sent to Spitch on end-of-turn). */
   private turnAudio: Buffer[] = [];
   private transcribing = false;
+  private transferring = false;
   private sttAbort: AbortController | null = null;
   private finishing: Promise<void> | null = null;
   private resolveDone!: () => void;
@@ -746,7 +747,7 @@ export class VoiceSession {
 
   /** One AudioSocket audio frame from the caller. */
   onCallerAudio(frame: Buffer): void {
-    if (this.outcome) return;
+    if (this.outcome || this.transferring) return;
     this.callerIndex = Math.max(this.callerIndex + 1, this.clockIndex());
     this.recorder.add('caller', this.callerIndex, frame);
     const level = rms(frame);
@@ -2030,6 +2031,61 @@ export class VoiceSession {
   }
 
   // ── Ending ────────────────────────────────────────────────────────────────
+
+  /**
+   * Hand a live call over to a human officer: stops any in-flight AI reply,
+   * speaks a brief language-aware handoff announcement in Spitch, drains
+   * playback, and closes the AudioSocket leg with outcome `'transfer'` so
+   * Asterisk bridges the still-connected caller straight to the human officer.
+   */
+  async requestTransfer(announcement?: string): Promise<boolean> {
+    if (this.outcome || this.transferring) return false;
+    this.transferring = true;
+    this.turnAbort?.abort();
+    this.sttAbort?.abort();
+    this.turnAudio = [];
+    this.clearPrebuffer();
+    if (this.ackTimer) clearTimeout(this.ackTimer);
+    if (this.holdTimer) clearTimeout(this.holdTimer);
+    if (this.continuationTimer) clearTimeout(this.continuationTimer);
+    if (this.patienceTimer) clearTimeout(this.patienceTimer);
+    this.playQueue = [];
+
+    const defaultLine =
+      this.activeLanguage === 'ha'
+        ? "Don Allah ka dan jira, ina hada ka da jami'in PLASCHEMA yanzu."
+        : this.activeLanguage === 'pcm'
+          ? 'Abeg hold on small, I dey connect you to PLASCHEMA officer now.'
+          : 'One moment please, I am connecting you to a PLASCHEMA officer now.';
+    const line = announcement?.trim() || defaultLine;
+
+    this.transcript.push({
+      role: 'agent',
+      message: line,
+      atSecs: Math.max(0, Math.round((this.now() - this.startedAt) / 1000)),
+    });
+    this.deps.log('voice_local_transfer_requested', { language: this.activeLanguage });
+
+    try {
+      const voice = this.activeLanguage === 'ha' && this.deps.hausaVoice ? this.deps.hausaVoice : this.deps.assistantVoice;
+      const { audio } = await voice.speak(line, { personal: [] });
+      if (!this.outcome && audio.length) {
+        this.enqueue(forPlayback(audio));
+        if (this.pump) {
+          const until = this.now() + 6_000;
+          while (this.playQueue.length && this.now() < until && !this.outcome) {
+            await new Promise((r) => setTimeout(r, FRAME_MS));
+          }
+        }
+      }
+    } catch (err: any) {
+      // Never block a live human takeover if TTS fails; bridge the caller anyway.
+      this.deps.log('voice_local_transfer_announce_failed', { error: err?.message ?? String(err) });
+    }
+
+    await this.finish('transfer');
+    return true;
+  }
 
   private fail(reason: string): void {
     if (this.outcome) return;
