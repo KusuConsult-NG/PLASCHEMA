@@ -10,7 +10,7 @@
  * Usage:
  *
  *   ACE_EMAIL=you@agency.gov.ng ACE_PASSWORD=… \
- *     node scripts/check-deployment.js https://ace-api-xxxx.onrender.com
+ *     node scripts/check-deployment.js https://helpline.example.gov.ng
  *
  * To also test that a provider key can be STORED (the check that fails when
  * ENCRYPTION_KEY is unset), add:

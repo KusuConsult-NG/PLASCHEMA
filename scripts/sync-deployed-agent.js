@@ -3,7 +3,7 @@
  * Re-sync a DEPLOYED instance's hosted agent, over HTTP.
  *
  *   ACE_EMAIL=you@agency.gov.ng ACE_PASSWORD=… \
- *     node scripts/sync-deployed-agent.js https://ace-api-xxxx.onrender.com
+ *     node scripts/sync-deployed-agent.js https://helpline.example.gov.ng
  *
  * ── Why this and not scripts/sync-elevenlabs.js ─────────────────────────────
  *

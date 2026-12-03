@@ -62,7 +62,7 @@ describe('the language question', () => {
     // An opening ending in the name question: the call's {{sip_welcome}}, a returning caller's welcome back included.
     const named = { ...org, welcomeMessage: '{greeting}. I\'m {name}. May I have your name, please?' };
     expect(callWelcome(named, persona, { sip_welcome: 'Welcome back, Amina. How may I help you today?' }, NOW)).toBe('Welcome back, Amina. How may I help you today?');
-    expect(callOpening(named, persona, { sip_welcome: 'x' }, NOW, undefined, { askLanguage: true }).endsWith(`I'm Nanpan. ${LANGUAGE_QUESTION}`)).toBe(true);
+    expect(callOpening(named, persona, { sip_welcome: 'x' }, NOW, undefined, { askLanguage: true }).endsWith(`I'm Sarah. ${LANGUAGE_QUESTION}`)).toBe(true);
   });
 
   it('is on unless LOCAL_VOICE_ASK_LANGUAGE=0', () => {

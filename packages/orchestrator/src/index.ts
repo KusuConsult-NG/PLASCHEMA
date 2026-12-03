@@ -209,8 +209,7 @@ const MAX_HISTORY_TURNS = 12;
 /**
  * West Africa Time is UTC+1 year-round (no daylight saving), so the offset is a
  * constant. This matters because the previous code used `Date#setHours`, which
- * applies the *server's* local timezone — on a UTC host (every container in
- * render.yaml) "10:00 AM Lagos time" was actually written as 10:00 UTC, i.e. 11:00
+ * applies the *server's* local timezone — on a UTC host (every container) "10:00 AM Lagos time" was actually written as 10:00 UTC, i.e. 11:00
  * in Lagos, and then re-rendered with `toLocaleString('en-NG', { timeZone })` so the
  * customer was quoted an hour later than the slot that was reserved.
  */

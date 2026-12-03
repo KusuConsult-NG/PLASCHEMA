@@ -15,11 +15,11 @@ import { createHmac, timingSafeEqual, createPublicKey, verify as cryptoVerify } 
 const log = new AceLogger('TelephonyService');
 
 /**
- * Public base URL of this API, e.g. https://ace-api.onrender.com
+ * Public base URL of this API, e.g. https://helpline.example.gov.ng
  *
  * This is the single source of truth for the callback and media-stream URLs handed
  * to carriers. It reads API_BASE_URL — the name that is actually provisioned in
- * .env / .env.example / render.yaml.
+ * .env / .env.example / deploy/single-server/server.env.example.
  *
  * Previously this file read `process.env.API_URL`, which is defined nowhere, so:
  *   - Twilio signature verification hashed the literal "https://your-api-domain.com",

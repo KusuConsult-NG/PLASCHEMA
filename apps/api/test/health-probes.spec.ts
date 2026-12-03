@@ -3,7 +3,7 @@
  *
  * `/api/health` returned `{status:'ok'}` without touching anything, and
  * kubernetes/deployment.yaml used it for the readinessProbe AND the
- * livenessProbe, with render.yaml as its healthCheckPath.
+ * livenessProbe, and the deploy's health check.
  *
  * That made readiness a lie. With PostgreSQL unreachable a pod still reported
  * ready, the Service kept routing to it and every request failed — rather than
@@ -66,22 +66,21 @@ describe('health probes', () => {
       // as long as a build takes, so "is my fix live?" has to be answerable
       // from outside. Without this the only way to tell was to read behaviour
       // and guess.
-      const realCommit = process.env.RENDER_GIT_COMMIT;
+      const realCommit = process.env.GIT_COMMIT_SHA;
       try {
-        process.env.RENDER_GIT_COMMIT = 'abc1234def5678';
+        process.env.GIT_COMMIT_SHA = 'abc1234def5678';
         const withCommit = await request(app.getHttpServer()).get('/api/health').expect(200);
         expect(withCommit.body.commit).toBe('abc1234def5678');
 
         // Unset must read 'unknown' rather than claim a version this process
         // cannot know — the same rule as every other readiness surface here.
-        delete process.env.RENDER_GIT_COMMIT;
         delete process.env.GIT_COMMIT_SHA;
         delete process.env.SOURCE_VERSION;
         const without = await request(app.getHttpServer()).get('/api/health').expect(200);
         expect(without.body.commit).toBe('unknown');
       } finally {
-        if (realCommit === undefined) delete process.env.RENDER_GIT_COMMIT;
-        else process.env.RENDER_GIT_COMMIT = realCommit;
+        if (realCommit === undefined) delete process.env.GIT_COMMIT_SHA;
+        else process.env.GIT_COMMIT_SHA = realCommit;
       }
     });
   });

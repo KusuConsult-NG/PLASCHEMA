@@ -183,29 +183,23 @@ async function probeRedis() {
 }
 
 async function probeStorage() {
-  const url = process.env.SUPABASE_URL;
-  const key = process.env.SUPABASE_SERVICE_ROLE_KEY;
-  if (!url || !key) {
-    return record('File uploads (Supabase Storage)', 'DEGRADED', 'SUPABASE_URL / SUPABASE_SERVICE_ROLE_KEY not set',
+  // Files live on this server's disk (STORAGE_DIR): the only storage driver.
+  const dir = process.env.STORAGE_DIR && process.env.STORAGE_DIR.trim();
+  if (!dir) {
+    return record('File uploads (this server)', 'DEGRADED', 'STORAGE_DIR not set',
       'Document uploads and selfie capture return an honest 503. Every other feature is unaffected.');
   }
-  const buckets = ['knowledge-documents', 'onboarding-selfies'];
-  const missing = [];
-  for (const bucket of buckets) {
-    try {
-      const res = await timed(() => fetch(`${url.replace(/\/+$/, '')}/storage/v1/bucket/${bucket}`, {
-        headers: { Authorization: `Bearer ${key}`, apikey: key },
-      }));
-      if (!res.ok) missing.push(`${bucket} (HTTP ${res.status})`);
-    } catch (err) {
-      missing.push(`${bucket} (${err.message.slice(0, 40)})`);
-    }
+  const fs = require('fs');
+  const path = require('path');
+  const probe = path.join(dir, `.readiness-${process.pid}`);
+  try {
+    fs.mkdirSync(dir, { recursive: true });
+    fs.writeFileSync(probe, 'ok');
+    fs.unlinkSync(probe);
+    record('File uploads (this server)', 'OK', `${dir} is writable`, 'Knowledge-base uploads and onboarding selfie capture work end to end.');
+  } catch (err) {
+    record('File uploads (this server)', 'DEGRADED', err.message.slice(0, 100), 'Make STORAGE_DIR a writable, backed-up directory, or those two features return an honest 503.');
   }
-  record('File uploads (Supabase Storage)', missing.length === 0 ? 'OK' : 'DEGRADED',
-    missing.length === 0 ? 'both private buckets reachable' : `unreachable: ${missing.join(', ')}`,
-    missing.length === 0
-      ? 'Knowledge-base uploads and onboarding selfie capture work end to end.'
-      : 'Create the missing PRIVATE bucket(s) in Supabase, or those two features return an honest 503.');
 }
 
 async function probeVoice() {

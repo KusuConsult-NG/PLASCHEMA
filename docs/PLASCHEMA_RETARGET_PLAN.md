@@ -142,10 +142,18 @@ Removed from the code and config the same day:
 - the keep-warm workflow's schedule (it pinged whatever `API_BASE_URL` named every 30 minutes); like
   the production monitor, it now runs only by hand until PLASCHEMA's address is set.
 
+Render and Supabase removed (3 Dec 2026): `render.yaml`, the Supabase migration and storage
+scripts (`migrate-from-supabase.sh` in both kits, `migrate.env.example`, `copy-supabase-storage.js`,
+`ensure-storage-buckets.js` and `npm run storage:buckets`, the three `supabase-*.sql` files), and
+the API's Supabase storage driver. Files now live only on the server's disk (`STORAGE_DIR`), and the
+health check tests that disk. The env-accounting test reads `deploy/single-server/server.env.example`
+(and `docker-compose.yml`) instead of `render.yaml`; the optional variables are listed, commented,
+at the end of that template.
+
 Still describing the customer-care setup, for PLASCHEMA to replace when its infrastructure exists:
-`docs/reliability/*`, `docs/HANDOFF.md` and the deploy READMEs' runbooks (MTN server, Alphatech,
-its numbers), `render.yaml` and the Supabase migration scripts (both retired providers), and test
-fixtures that use the State line's number `+2348000000456` as sample data (no network use).
+`docs/reliability/*` and `docs/HANDOFF.md` (MTN server, Alphatech, its numbers, Render and Supabase
+history), and test fixtures that use the State line's number `+2348000000456` as sample data (no
+network use).
 PLASCHEMA needs its own host, domain, PBX line, phone number and WhatsApp number before any deploy.
 
 ## Facts PLASCHEMA must confirm

@@ -32,18 +32,17 @@ keep_secret() {
 }
 
 # Keys deploy.env holds for the kit itself; everything else is passed to the app.
-KIT_ONLY_KEYS='DOMAIN|ACME_EMAIL|PG_VERSION|QDRANT_VERSION|BACKUP_KEEP_DAYS|SSH_PORT|SOURCE_DATABASE_URL|SOURCE_SUPABASE_URL|SOURCE_SUPABASE_SERVICE_ROLE_KEY|BACKUP_RSYNC_TARGET'
+KIT_ONLY_KEYS='DOMAIN|ACME_EMAIL|PG_VERSION|QDRANT_VERSION|BACKUP_KEEP_DAYS|SSH_PORT|BACKUP_RSYNC_TARGET'
 
 ACE_HOME=/srv/ace
 ACE_ENV=/etc/ace/ace.env
 
 # Restore a custom-format dump of the PUBLIC schema into database `ace`,
-# replacing what is there. Used by migrate-from-supabase.sh and restore.sh, so
-# a backup comes back exactly the way production's data first arrived.
+# replacing what is there. Used by restore.sh.
 #
 # In sections, because a public-schema dump (a) creates the schema itself, so
-# it must not exist beforehand, and (b) does not carry btree_gist — it lived IN
-# public on Supabase — which the booking constraint needs. --role=ace: all of it
+# it must not exist beforehand, and (b) may not carry btree_gist, which the
+# booking constraint needs. --role=ace: all of it
 # owned by the app's role. --exit-on-error: a half-done restore stops loudly.
 # The file is opened by root and passed on stdin, so dumps can stay root-only.
 restore_public_dump() {

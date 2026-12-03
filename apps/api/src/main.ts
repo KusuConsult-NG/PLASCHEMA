@@ -47,7 +47,7 @@ async function bootstrap() {
   // breaks only the statement that writes it, so the deployment looks healthy
   // while one path silently fails — which is how a citizen's WhatsApp call got
   // recorded nowhere and answered with nothing. The preDeployCommand in
-  // render.yaml adds these before boot; this is the backstop for deploy paths
+  // the deploy adds these before boot; this is the backstop for deploy paths
   // that hook does not cover.
   await assertDeclaredEnumsPresent();
 

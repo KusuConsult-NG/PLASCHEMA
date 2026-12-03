@@ -10,7 +10,7 @@ import { prisma } from '@ace/database';
  *
  * A single `/api/health` returning `{status:'ok'}` unconditionally — it
  * touched nothing. `kubernetes/deployment.yaml` used it for the readinessProbe
- * AND the livenessProbe, and `render.yaml` as its healthCheckPath.
+ * AND the livenessProbe, and the deploy's health check.
  *
  * So readiness lied. With PostgreSQL unreachable the pod still reported ready,
  * the Service kept routing to it, and every request failed — instead of the
@@ -46,14 +46,13 @@ export class AppController {
       // an idle question here: `autoDeploy: true` means a merge and a running
       // service drift apart for as long as a build takes, and more than one
       // afternoon has gone on reading behaviour to guess whether a deploy had
-      // landed. Render sets RENDER_GIT_COMMIT; the fallbacks cover other hosts.
+      // landed. The deploy sets GIT_COMMIT_SHA (SOURCE_VERSION on some hosts).
       //
       // Safe to expose: it identifies a commit of the code, not anything about
       // the data, the tenants or the credentials, and the repository is the
       // user's own. Nothing is invented — unset reads 'unknown' rather than
       // claiming a version this process cannot know.
       commit:
-        process.env.RENDER_GIT_COMMIT ||
         process.env.GIT_COMMIT_SHA ||
         process.env.SOURCE_VERSION ||
         'unknown',

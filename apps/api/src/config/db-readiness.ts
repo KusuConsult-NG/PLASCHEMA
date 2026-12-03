@@ -124,10 +124,9 @@ export async function assertDatabaseGuarantees(): Promise<void> {
  * including the reply telling the citizen why their call went unanswered. The
  * commit had been written to stop citizens getting silence, and produced it.
  *
- * `render.yaml` now runs `scripts/sync-enum-values.js --apply` as the api
- * service's preDeployCommand, so the values are added before this process
- * starts. This check is the backstop for the deploy paths that hook does not
- * cover — a Docker deploy, a plan without pre-deploy commands, a manual
+ * A deploy should run `scripts/sync-enum-values.js --apply` before this process
+ * starts. This check is the backstop for the deploy paths that do not —
+ * a Docker deploy, a plan without pre-deploy commands, a manual
  * start — because the whole point is that the failure is otherwise invisible.
  *
  * The declared list comes from the GENERATED CLIENT rather than by reading

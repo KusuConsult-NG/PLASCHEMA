@@ -22,7 +22,7 @@
  * not answered. A citizen who phoned got silence, which is the exact failure
  * the commit was written to remove.
  *
- * `render.yaml` has `autoDeploy: true` and no migration step: the build runs
+ * The old hosted deploy had `autoDeploy: true` and no migration step: the build ran
  * `prisma generate` against a dummy URL and never touches the real database.
  * So the enum value and the code that writes it could not arrive together, and
  * nothing in the pipeline said so.

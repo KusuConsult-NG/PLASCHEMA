@@ -17,7 +17,7 @@ const BUCKETS = new Set([KNOWLEDGE_BUCKET, SELFIE_BUCKET, CALL_RECORDING_BUCKET]
  *
  * ── What was wrong ──────────────────────────────────────────────────────────
  *
- * A failed Supabase upload fell back, with a warning, to a folder inside the
+ * A failed upload to hosted storage fell back, with a warning, to a folder inside the
  * container. Every upload then LOOKED stored: the row was written, the
  * officer saw it in the list. But a container's disk is wiped on every
  * redeploy, so the file was gone at the next release, and nothing anywhere
@@ -28,8 +28,6 @@ const BUCKETS = new Set([KNOWLEDGE_BUCKET, SELFIE_BUCKET, CALL_RECORDING_BUCKET]
  *
  * ── What it is now ──────────────────────────────────────────────────────────
  *
- *  - `supabase` when SUPABASE_URL and SUPABASE_SERVICE_ROLE_KEY are set. A
- *    refused upload is an error the caller sees, never a quiet local copy.
  *  - `local` when STORAGE_DIR is set: files on a disk that persists (on the
  *    single server, a Docker volume that is backed up nightly). They are read
  *    through `GET /api/files/…` with a link that expires and is signed, so a
@@ -38,10 +36,9 @@ const BUCKETS = new Set([KNOWLEDGE_BUCKET, SELFIE_BUCKET, CALL_RECORDING_BUCKET]
  *  - In PRODUCTION with neither, uploads are REFUSED with the reason. Writing
  *    to a disk that does not survive a redeploy is how files were being lost.
  */
-export type StorageDriver = 'supabase' | 'local' | 'none';
+export type StorageDriver = 'local' | 'none';
 
 export function storageDriver(): StorageDriver {
-  if (process.env.SUPABASE_URL && process.env.SUPABASE_SERVICE_ROLE_KEY) return 'supabase';
   if (process.env.STORAGE_DIR?.trim()) return 'local';
   return process.env.NODE_ENV === 'production' ? 'none' : 'local';
 }
@@ -53,16 +50,7 @@ export function storageRoot(): string {
 
 const NOT_CONFIGURED =
   'File storage is not configured on this server, so the file was not saved. ' +
-  'Set STORAGE_DIR (a persistent directory) or SUPABASE_URL and SUPABASE_SERVICE_ROLE_KEY.';
-
-function supabase(): { url: string; key: string } {
-  return { url: process.env.SUPABASE_URL!.replace(/\/+$/, ''), key: process.env.SUPABASE_SERVICE_ROLE_KEY! };
-}
-
-/** Supabase Storage needs BOTH headers; with only the bearer every request fails 400/403. */
-function supabaseHeaders(key: string): Record<string, string> {
-  return { Authorization: `Bearer ${key}`, apikey: key };
-}
+  'Set STORAGE_DIR (a persistent, backed-up directory).';
 
 /**
  * The file a bucket path names, refusing anything that would leave the bucket
@@ -111,27 +99,6 @@ export async function uploadObject(
 
   if (driver === 'none') throw new ServiceUnavailableException(NOT_CONFIGURED);
 
-  if (driver === 'supabase') {
-    const { url, key } = supabase();
-    let response: Response;
-    try {
-      response = await fetch(`${url}/storage/v1/object/${bucket}/${storagePath}`, {
-        method: 'POST',
-        headers: { ...supabaseHeaders(key), 'Content-Type': mimeType, 'x-upsert': 'false' },
-        body: new Uint8Array(bytes),
-      });
-    } catch (e: any) {
-      log.error('supabase_upload_unreachable', e instanceof Error ? e : new Error(String(e)));
-      throw new ServiceUnavailableException('The file could not be stored: file storage could not be reached.');
-    }
-    if (!response.ok) {
-      const detail = await response.text().catch(() => '');
-      log.warn('supabase_upload_refused', { status: response.status, error: detail.slice(0, 300) });
-      throw new ServiceUnavailableException(`The file could not be stored: file storage refused it (HTTP ${response.status}).`);
-    }
-    return storagePath;
-  }
-
   try {
     writeLocalObject(bucket, storagePath, bytes, mimeType, safeName);
   } catch (e: any) {
@@ -144,9 +111,7 @@ export async function uploadObject(
 
 /**
  * Writes one object in the local layout: `<STORAGE_DIR>/<bucket>/<path>` plus
- * a `.meta.json` beside it with its type and name. Exported for the migration
- * script (scripts/copy-supabase-storage.js), so files copied from Supabase are
- * laid out exactly as the API lays out its own — one definition, not two.
+ * a `.meta.json` beside it with its type and name.
  */
 export function writeLocalObject(
   bucket: string,
@@ -165,31 +130,10 @@ export function writeLocalObject(
   return file;
 }
 
-/** Whether a local object exists, and its size — for idempotent copies. */
-export function localObjectSize(bucket: string, storagePath: string): number | null {
-  const file = localFile(bucket, storagePath);
-  return fs.existsSync(file) ? fs.statSync(file).size : null;
-}
-
 /** The stored bytes, wherever they are. Used by the document worker. */
 export async function downloadObject(bucket: string, storagePath: string): Promise<Buffer> {
   const driver = storageDriver();
   if (driver === 'none') throw new Error(NOT_CONFIGURED);
-
-  if (driver === 'supabase') {
-    const { url, key } = supabase();
-    const res = await fetch(`${url}/storage/v1/object/${bucket}/${storagePath}`, {
-      headers: supabaseHeaders(key),
-      signal: AbortSignal.timeout(60_000),
-    });
-    if (!res.ok) {
-      throw new Error(
-        `Failed to download "${storagePath}" from Supabase Storage (HTTP ${res.status}). ` +
-          `Confirm the "${bucket}" bucket exists and the service-role key is valid.`
-      );
-    }
-    return Buffer.from(await res.arrayBuffer());
-  }
 
   const file = localFile(bucket, storagePath);
   if (!fs.existsSync(file)) throw new Error(`Stored file "${storagePath}" is missing from ${bucket} on this server.`);
@@ -231,25 +175,6 @@ function publicBase(): string {
 export async function signedUrl(bucket: string, storagePath: string, expiresInSeconds = 300): Promise<string> {
   const driver = storageDriver();
   if (driver === 'none') throw new ServiceUnavailableException(NOT_CONFIGURED);
-
-  if (driver === 'supabase') {
-    const { url, key } = supabase();
-    const response = await fetch(`${url}/storage/v1/object/sign/${bucket}/${storagePath}`, {
-      method: 'POST',
-      headers: { ...supabaseHeaders(key), 'Content-Type': 'application/json' },
-      body: JSON.stringify({ expiresIn: expiresInSeconds }),
-    }).catch((e: any) => {
-      log.warn('supabase_signed_url_unreachable', { error: e?.message });
-      return null;
-    });
-    if (!response?.ok) {
-      throw new ServiceUnavailableException(
-        response ? `File storage refused the download link (HTTP ${response.status}).` : 'File storage could not be reached.'
-      );
-    }
-    const data: any = await response.json();
-    return `${url}/storage/v1${data.signedURL}`;
-  }
 
   const file = localFile(bucket, storagePath);
   if (!fs.existsSync(file)) throw new NotFoundException('That file is no longer stored on this server.');
@@ -293,16 +218,6 @@ export function openSignedFile(
 export async function deleteObject(bucket: string, storagePath: string): Promise<void> {
   const driver = storageDriver();
   if (driver === 'none') return;
-
-  if (driver === 'supabase') {
-    const { url, key } = supabase();
-    try {
-      await fetch(`${url}/storage/v1/object/${bucket}/${storagePath}`, { method: 'DELETE', headers: supabaseHeaders(key) });
-    } catch (err: any) {
-      log.warn('storage_delete_failed', { bucket, storagePath, error: err?.message });
-    }
-    return;
-  }
 
   const file = localFile(bucket, storagePath);
   for (const f of [file, metaPath(file)]) {

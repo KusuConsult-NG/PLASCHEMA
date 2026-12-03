@@ -152,8 +152,9 @@ describe('provider health', () => {
     setEnv('SENDGRID_API_KEY', undefined);
     setEnv('POSTMARK_SERVER_TOKEN', undefined);
     setEnv('MAILGUN_API_KEY', undefined);
-    setEnv('SUPABASE_URL', 'https://proj.supabase.co');
-    setEnv('SUPABASE_SERVICE_ROLE_KEY', SUPABASE);
+    setEnv('SUPABASE_URL', undefined);
+    setEnv('SUPABASE_SERVICE_ROLE_KEY', undefined);
+    setEnv('STORAGE_DIR', require('path').join(require('os').tmpdir(), `provider-health-${process.pid}`));
     setEnv('QDRANT_URL', 'https://qdrant.example');
     setEnv('QDRANT_API_KEY', undefined);
     setEnv('WHATSAPP_ACCESS_TOKEN', undefined);
@@ -187,13 +188,12 @@ describe('provider health', () => {
     expect(seen.some((u) => u.includes('api.elevenlabs.io'))).toBe(true);
     expect(seen.some((u) => u.includes('api.openai.com'))).toBe(true);
     expect(seen.some((u) => u.includes('qdrant.example'))).toBe(true);
-    expect(seen.some((u) => u.includes('supabase.co'))).toBe(true);
     expect(seen.some((u) => u.includes('api.resend.com'))).toBe(true);
   });
 
   it('reports ok when every provider accepts its credential', async () => {
     const { body } = await get();
-    for (const id of ['deepgram', 'elevenlabs', 'openai', 'qdrant', 'supabase-storage', 'email']) {
+    for (const id of ['deepgram', 'elevenlabs', 'openai', 'qdrant', 'file-storage', 'email']) {
       expect(find(body, id).state).toBe('ok');
     }
     // WhatsApp is genuinely not configured here, and that is not a fault.
@@ -248,29 +248,10 @@ describe('provider health', () => {
     expect(seen.some((u) => u.includes('api.resend.com'))).toBe(false);
   });
 
-  it('calls a PUBLIC selfie bucket a failure', async () => {
-    providersRespond({
-      buckets: [
-        { name: 'knowledge-documents', public: false },
-        { name: 'onboarding-selfies', public: true },
-      ],
-    });
+  it('checks file storage on this server\'s disk, the only storage there is', async () => {
     const { body } = await get();
-    const storage = find(body, 'supabase-storage');
-    // Citizens' faces on an open URL. Reported, and deliberately not changed:
-    // objects are already in it.
-    expect(storage.state).toBe('failed');
-    expect(storage.detail).toMatch(/PUBLIC bucket/);
-    expect(storage.consequence).toMatch(/world-readable/);
-  });
-
-  it('names a bucket that does not exist', async () => {
-    providersRespond({ buckets: [{ name: 'knowledge-documents', public: false }] });
-    const { body } = await get();
-    const storage = find(body, 'supabase-storage');
-    expect(storage.state).toBe('failed');
-    expect(storage.detail).toMatch(/onboarding-selfies/);
-    expect(storage.detail).toMatch(/storage:buckets/);
+    expect(find(body, 'file-storage').state).toBe('ok');
+    expect(find(body, 'supabase-storage')).toBeUndefined();
   });
 
   /**
@@ -404,7 +385,7 @@ describe('provider health', () => {
    * A deployment-level Meta token makes NO agency reachable.
    *
    * `WHATSAPP_ACCESS_TOKEN`, `WHATSAPP_PHONE_NUMBER_ID` and
-   * `WHATSAPP_BUSINESS_ID` are declared in render.yaml and read nowhere:
+   * `WHATSAPP_BUSINESS_ID` are read nowhere:
    * sending uses the agency's own stored row, and inbound is resolved by
    * Meta's `phoneNumberId` against that same table. So all three can be set,
    * visibly, while every message a citizen sends logs "no config found" — and

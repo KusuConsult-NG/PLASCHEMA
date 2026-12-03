@@ -155,7 +155,7 @@ DB_URL="postgresql://ace:${POSTGRES_PASSWORD}@127.0.0.1:5432/ace?connection_limi
     | grep -vE '^(NODE_ENV|PORT|DATABASE_URL|DIRECT_URL|REDIS_URL|QDRANT_URL|QDRANT_API_KEY|API_BASE_URL|WEB_BASE_URL|CORS_ORIGIN|STORAGE_DIR|STORAGE_LINK_SECRET|VOICE_CACHE_DIR|LOCAL_VOICE_SECRET)='
 } > "$ACE_ENV.new"
 chown root:ace "$ACE_ENV.new" && chmod 640 "$ACE_ENV.new" && mv "$ACE_ENV.new" "$ACE_ENV"
-grep -q '^SUPABASE_URL=' "$ACE_ENV" && die "deploy.env sets SUPABASE_URL: files would go to Supabase, not this server. Remove it (the migration script reads SOURCE_SUPABASE_URL)."
+grep -q '^SUPABASE_URL=' "$ACE_ENV" && die "deploy.env sets SUPABASE_URL. Supabase is not used: files stay on this server (STORAGE_DIR). Remove it."
 
 systemctl daemon-reload
 systemctl enable --now redis-server qdrant >/dev/null 2>&1
@@ -210,9 +210,8 @@ say "Checking"
 cat <<NEXT
 
 Next:
-  1. Data:   sudo ./migrate-from-supabase.sh          (reports first; --apply copies)
-  2. Phone:  cd ../../infra/sip-bridge && set LOCAL_VOICE_SECRET in bridge.env to
+  1. Phone:  cd ../../infra/sip-bridge && set LOCAL_VOICE_SECRET in bridge.env to
              the value from: sudo grep LOCAL_VOICE_SECRET /etc/ace/generated.env
              then sudo ./setup.sh
-  3. Cutover steps: README.md, "Moving production".
+  2. Go-live steps: README.md.
 NEXT

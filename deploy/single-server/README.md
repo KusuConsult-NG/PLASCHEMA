@@ -2,7 +2,7 @@
 
 Everything runs on one Ubuntu server: the database, Redis, Qdrant, the API,
 the staff dashboard, HTTPS, the call bridge, uploaded files and the nightly
-backups. Nothing depends on Render or Supabase once the move is done.
+backups. Nothing depends on a hosted platform (Render and Supabase are not used).
 
 ```
 Internet ──443/80──▶ Caddy (HTTPS, automatic certificate)
@@ -59,10 +59,9 @@ dashboard or a large upload cannot make a call stutter.
    cp server.env.example server.env && chmod 600 server.env && nano server.env
    ```
 
-   Copy every value from Render (your dashboard → `ace-api` → Environment)
-   **unchanged**. `ENCRYPTION_KEY` matters most: every stored WhatsApp and
-   phone-line credential is encrypted with it, and a different key leaves
-   every line unable to authenticate.
+   Fill in PLASCHEMA's own values. `ENCRYPTION_KEY` matters most: every
+   stored WhatsApp and phone-line credential is encrypted with it, so keep it
+   safe; changing it later leaves every stored credential unreadable.
 
 4. **Call bridge settings** (only if this server will also carry the
    toll-free line):
@@ -155,89 +154,6 @@ above the API's own 50 MB.
 
 Tunnel logs: `docker compose --env-file server.env logs --tail 50 tunnel`.
 
-## Moving from Supabase and Render
-
-Do a **rehearsal first** on the new server while the old system keeps
-serving. The move only ever READS from Supabase, so a rehearsal is safe and
-can be repeated.
-
-### Rehearsal
-
-1. Give the new server a temporary name (for example
-   `new.care.example.gov.ng`) in DNS and as `DOMAIN` in `server.env`, and
-   run `./deploy.sh`.
-2. Fill in `migrate.env`:
-
-   ```bash
-   cp migrate.env.example migrate.env && chmod 600 migrate.env && nano migrate.env
-   ```
-
-   Use Supabase's **Session pooler** connection string (Supabase → Project
-   Settings → Database → Connection string → Session pooler, port 5432).
-3. See what would move, changing nothing:
-
-   ```bash
-   ./migrate-from-supabase.sh
-   ```
-
-   It prints the row counts, any difference between the live database and the
-   schema this code expects, and how many files are in each storage bucket.
-4. Move it:
-
-   ```bash
-   ./migrate-from-supabase.sh --apply
-   ```
-
-   This replaces the new server's database with a copy of Supabase's: it
-   creates the schema from the code, copies every table's rows, **compares the
-   row count of every table** and stops if any differs, copies every uploaded
-   file, lists any database row whose file was missing even in Supabase, then
-   runs `./deploy.sh`.
-5. Sign in at the temporary address and check: contacts, cases, call history,
-   a knowledge document's download, a selfie.
-6. In the dashboard, open **Knowledge & FAQs** and press **Rebuild search
-   index**, once for each agency.
-   Qdrant starts empty on a new server; until it is reindexed, knowledge
-   search still answers, by keyword matching only.
-
-### Cut-over (pick a quiet hour; about 30 minutes)
-
-1. **Stop the old system writing.** In Render, suspend `ace-api` (your Render
-   dashboard → `ace-api` → Settings → Suspend). Calls and WhatsApp messages
-   that arrive between here and step 4 are not answered, so keep this short.
-2. **Final copy:** `./migrate-from-supabase.sh --apply` again, so the new
-   server has everything up to the moment Render stopped.
-3. **Final name.** Point the real domain's DNS at the new server, set it as
-   `DOMAIN` in `server.env`, and run `./deploy.sh` (the dashboard is rebuilt
-   for its address).
-4. **Point the outside services at the new address:**
-   - **Meta (WhatsApp):** developers.facebook.com → your app → WhatsApp →
-     Configuration → Webhook → callback URL
-     `https://YOUR-DOMAIN/api/whatsapp/webhook`, same verify token.
-   - **ElevenLabs agent tools:** in the dashboard, the Agent Provisioning
-     page → **Sync configuration**. The tools are rewritten to call the new
-     address.
-   - **ElevenLabs post-call webhook:** in the dashboard, Settings → Hosted
-     Agent shows the "Post-call webhook URL"; paste it into your ElevenLabs
-     workspace's webhook settings in place of the old one.
-   - **ElevenLabs phone number:** add this server's public IP to the toll-free
-     number's inbound allowed addresses.
-   - **Call bridge:** on the OLD bridge server, run
-     `sudo systemctl disable --now asterisk` **before** starting the new one.
-     Two bridges registered as extension 1000 split the calls between them
-     unpredictably. Then on this server: `./deploy.sh` (it starts the bridge
-     because `bridge.env` exists).
-   - **Twilio (only if used):** the dashboard's Telephone Service page →
-     **Point the number at this platform**.
-5. **Test:** call the toll-free number; send a WhatsApp message; sign in;
-   download a knowledge document.
-6. **Keep the old system for two weeks**, suspended, not deleted. To roll
-   back: resume `ace-api` on Render and point the services in step 4 back.
-   Anything recorded on the new server after the switch is not in Supabase,
-   so roll back only if the new server cannot be fixed.
-7. Afterwards, delete `migrate.env`, then rotate or revoke the Supabase
-   database password and service-role key.
-
 ## Day to day
 
 | Task | Command (in `deploy/single-server`) |
@@ -283,13 +199,8 @@ downloading a document through a signed link, a tampered link refused, the
 document worker reading the file from disk, backup → deliberate deletion →
 restore, a failed off-server copy reported as a failure, and the call bridge
 taking a simulated inbound call (answered, greeting played, ElevenLabs dialled,
-the fallback message played when that failed). The move from Supabase was
-rehearsed against a stand-in: PostgreSQL 15 with Supabase's roles, a policy, a
-leftover column and table, and a stand-in storage API. Every table's rows and
-every file arrived; checksums of message, case, contact, call and password
-data matched; the migrated user signed in.
+the fallback message played when that failed).
 
 Not yet proven, and only provable on the real server: a real call through the
 containerised bridge to ElevenLabs, a real Let's Encrypt certificate (the
-trial used Caddy's own), `install.sh` on a fresh server, and the move against
-the real Supabase project (run the report first).
+trial used Caddy's own), and `install.sh` on a fresh server.
