@@ -200,7 +200,7 @@ export function alertsFor(s: HealthSnapshot): Alert[] {
       id: 'model-credit',
       severity: 'critical',
       title: `The language model's credit ran out (${noCredit.count} call${noCredit.count === 1 ? '' : 's'} sent to the backup line in 24 h)`,
-      detail: 'Top up the model account (or raise its spending limit) now: every call fails over until it has credit. Then set a billing alert at the provider (USER_ACTIONS_REQUIRED.md, Action 8).',
+      detail: 'Top up the model account (or raise its spending limit) now: every call fails over until it has credit. Then set a billing alert at the provider.',
     });
   }
   if (s.phone.failoversLastHour >= ALERTS.failoversPerHour) {

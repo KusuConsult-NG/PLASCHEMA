@@ -50,7 +50,7 @@ Treat this codebase as **health-sector production infrastructure**. Every change
    - `isCacheable()` in `apps/api/src/voice-local/tts.ts` MUST prevent caching any utterance containing enrollee names, NINs, enrollee IDs, phone numbers, reference numbers, medical details or personalised text in the shared `tts-cache` directory. Only static generic prompts (greetings, NDPA disclosure, busy/fallback clips) may be cached on disk.
 4. **NDPA Disclosure & Data Sovereignty Honesty:**
    - Every inbound call must play the NDPA recording/privacy disclosure before conversational capture.
-   - Never claim that all AI inference occurs inside Nigeria when live audio/text traverses Deepgram, OpenAI, Meta, or ElevenLabs backup. Document cross-border data flows honestly in `docs/reliability/SECURITY_AND_PRIVACY_AUDIT.md`.
+   - Never claim that all AI inference occurs inside Nigeria when live audio/text traverses Deepgram, OpenAI, Meta, or ElevenLabs backup. Document cross-border data flows honestly in PLASCHEMA's data protection documentation.
 
 ---
 
@@ -71,7 +71,7 @@ Treat this codebase as **health-sector production infrastructure**. Every change
 3. **Production Deployment Safety:**
    - Do **not** restart production containers (`ace-api-1`, `ace-bridge-1`, `ace-postgres-1`) indiscriminately during active call hours.
    - Check active calls (`asterisk -rx "core show channels count"`) before restarting `bridge` or `api`.
-   - Always follow `docs/reliability/DEPLOYMENT_AND_ROLLBACK_RUNBOOK.md`.
+   - Always follow the deploy and rollback steps in `deploy/single-server/README.md` (`release.sh`, `rollback.sh`).
 4. **Secrets & Logs:**
    - Never commit `server.env`, `bridge.env`, API keys, passwords, JWT secrets, or enrollee PII to Git, documentation, or build contexts (`.dockerignore` must exclude `deploy/single-server/server.env` and `deploy/single-server/backups`).
    - Never fabricate test results, uptime metrics, or vendor capacity claims. State clearly what was directly verified vs. what requires external vendor/account confirmation.

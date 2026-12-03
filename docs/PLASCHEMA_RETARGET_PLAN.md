@@ -71,7 +71,7 @@ Still to do before any live call:
   voice, which clears it from a live agent). The whole opening is in the assistant's voice. Leftover
   `<governor>` tags in stored text are not spoken. With no override from the conversation-start
   webhook, the local line renders the agency's welcome at the call's clock ("Good morning").
-  `deploy/*/PHASE3.md` and `docs/reliability/` still describe the State line's Governor greeting;
+  `deploy/*/PHASE3.md` still describes the State line's Governor greeting;
   they are records of that deployment and are covered by section 4.
 - The `create-ticket` back end still classifies and routes by State sector and MDA
   (`routedToMda`, `caseClassFor`). PLASCHEMA complaints arrive as `Healthcare`; routing them to
@@ -151,8 +151,8 @@ health check tests that disk. The env-accounting test reads `deploy/single-serve
 at the end of that template.
 
 Still describing the customer-care setup, for PLASCHEMA to replace when its infrastructure exists:
-`docs/reliability/*` and `docs/HANDOFF.md` (MTN server, Alphatech, its numbers, Render and Supabase
-history), and test fixtures that use the State line's number `+2348000000456` as sample data (no
+`docs/HANDOFF.md` and `PRODUCTION_SIGNOFF.md` (MTN server, Alphatech, its numbers, Render and
+Supabase history; `docs/reliability/` was removed on 3 Dec 2026), and test fixtures that use the State line's number `+2348000000456` as sample data (no
 network use).
 PLASCHEMA needs its own host, domain, PBX line, phone number and WhatsApp number before any deploy.
 
