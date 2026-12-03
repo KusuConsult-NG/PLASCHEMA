@@ -12,7 +12,7 @@ Treat this codebase as **health-sector production infrastructure**. Every change
 
 1. **Approved Production Stack (inherited — confirm PLASCHEMA's hosting, number and trunk with the owner):**
    - **Host:** MTN Cloud Nigeria VPS (Docker Compose: Caddy, Next.js `web`, NestJS `api`, Asterisk 20 `bridge`, PostgreSQL 17, Redis 7.4 + BullMQ, Qdrant).
-   - **Telephony:** AlphaTech PBX & SIP trunk (the State contact centre's `+2348000000456`; PLASCHEMA's own line to be confirmed) → Asterisk 20 → local AudioSocket (`127.0.0.1:9092`).
+   - **Telephony:** PLASCHEMA's own PBX line and SIP trunk (to be set up; never the customer-care project's) → Asterisk 20 → local AudioSocket (`127.0.0.1:9092`).
    - **Primary Voice AI Pipeline (`LOCAL_VOICE_PIPELINE=1`):** Deepgram Nova-3 (STT) → OpenAI `gpt-4.1` (the voice line's model; `LOCAL_VOICE_LLM_MODEL` on the server decides, and a change is compared on the server with `conversation-check.js` first) → Spitch (primary Nigerian TTS, `jude` / `lucy`). There is no Governor's greeting on the PLASCHEMA line.
    - **Warm Voice Backup:** ElevenLabs Conversational AI (automatic failover when local registration returns `fallback <reason>` or an AudioSocket leg fails).
    - **Messaging:** Meta WhatsApp Cloud API.

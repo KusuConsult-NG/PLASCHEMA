@@ -153,8 +153,10 @@ at the end of that template.
 The customer-care project's own documents were removed on 3 Dec 2026: `docs/reliability/`,
 `docs/HANDOFF.md` and `PRODUCTION_SIGNOFF.md` (its MTN server, Alphatech line, numbers, and Render
 and Supabase history). The test fixtures that used the State line's number `+2348000000456` now use
-`+2340000000001`, which cannot be a real Nigerian number. Still left: `AGENTS.md` (telephony line) and
-`infra/sip-bridge/README.md` still describe the State line's number and Alphatech set-up.
+`+2340000000001`, which cannot be a real Nigerian number. `AGENTS.md` and `infra/sip-bridge/README.md`
+no longer name the State line, its toll-free number or its ElevenLabs agent; the bridge README now
+describes PLASCHEMA's own (not yet set up) line. The bridge config still uses the inherited
+`ALPHATECH_*` / `alphatech-reg` names, which work for any PBX.
 PLASCHEMA needs its own host, domain, PBX line, phone number and WhatsApp number before any deploy.
 
 ## Facts PLASCHEMA must confirm
