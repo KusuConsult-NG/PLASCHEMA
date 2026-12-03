@@ -137,7 +137,7 @@ const until = async (cond: () => boolean, ms = 8_000) => {
   }
 };
 
-async function register(from: string, to = '+2348000000456', secret = SECRET) {
+async function register(from: string, to = '+2340000000001', secret = SECRET) {
   const res = await request(app.getHttpServer())
     .post('/api/voice-local/register')
     .type('form')
@@ -964,7 +964,7 @@ describe('voice-local: a whole call over AudioSocket', () => {
 
 describe('voice-local: registration never costs a call', () => {
   it('refuses a wrong secret (the dialplan reads anything but ok as fallback)', async () => {
-    const res = await register('+2348031110009', '+2348000000456', 'wrong');
+    const res = await register('+2348031110009', '+2340000000001', 'wrong');
     expect(res.status).toBe(403);
     expect(res.text.startsWith('ok')).toBe(false);
   });
@@ -1009,14 +1009,14 @@ describe('voice-local: the waiting room (every line busy)', () => {
 
   it('a caller who waited too long gets ONE callback request for the number they called from, marked for the officer', async () => {
     const from = '+2348031119001';
-    const first = await post('queue-callback', { secret: SECRET, from, to: '+2348000000456' }).expect(200);
+    const first = await post('queue-callback', { secret: SECRET, from, to: '+2340000000001' }).expect(200);
     expect(first.text).toMatch(/^ok \S+$/);
     const rows = await prisma.callbackRequest.findMany({ where: { organizationId: tenant.orgId, phoneNumber: from } });
     expect(rows).toHaveLength(1);
     expect(rows[0].reason).toBe(QUEUE_CALLBACK_REASON);
     expect(rows[0].status).toBe('PENDING');
     // Calling again while the first is still open: still one promise.
-    expect((await post('queue-callback', { secret: SECRET, from, to: '+2348000000456' })).text).toMatch(/^ok /);
+    expect((await post('queue-callback', { secret: SECRET, from, to: '+2340000000001' })).text).toMatch(/^ok /);
     expect(await prisma.callbackRequest.count({ where: { organizationId: tenant.orgId, phoneNumber: from } })).toBe(1);
     const cbs = async () => (await queueEvents()).filter((e) => e.status === 'callback');
     for (let i = 0; i < 100 && (await cbs()).length < 2; i++) await new Promise((r) => setTimeout(r, 30));
@@ -1028,7 +1028,7 @@ describe('voice-local: the waiting room (every line busy)', () => {
 
   it('never promises a callback it cannot make: withheld or nonsense number, unknown dialled number, wrong secret', async () => {
     for (const from of ['', 'anonymous', 'Restricted', '123']) {
-      expect((await post('queue-callback', { secret: SECRET, from, to: '+2348000000456' })).text).toBe('none withheld');
+      expect((await post('queue-callback', { secret: SECRET, from, to: '+2340000000001' })).text).toBe('none withheld');
     }
     const slug = process.env.LOCAL_VOICE_ORGANIZATION_SLUG;
     delete process.env.LOCAL_VOICE_ORGANIZATION_SLUG;
@@ -1037,7 +1037,7 @@ describe('voice-local: the waiting room (every line busy)', () => {
     } finally {
       process.env.LOCAL_VOICE_ORGANIZATION_SLUG = slug;
     }
-    const bad = await post('queue-callback', { secret: 'wrong', from: '+2348031119003', to: '+2348000000456' });
+    const bad = await post('queue-callback', { secret: 'wrong', from: '+2348031119003', to: '+2340000000001' });
     expect(bad.status).toBe(403);
     expect(bad.text.startsWith('ok')).toBe(false);
     expect(await prisma.callbackRequest.count({ where: { organizationId: tenant.orgId, phoneNumber: { in: ['+2348031119002', '+2348031119003'] } } })).toBe(0);

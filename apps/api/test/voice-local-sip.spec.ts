@@ -93,8 +93,8 @@ run('voice-local: a real SIP caller through the real dialplan', () => {
     const sdp = ['v=0', 'o=- 1 1 IN IP4 127.0.0.1', 's=-', 'c=IN IP4 127.0.0.1', 't=0 0', 'm=audio 40000 RTP/AVP 0', 'a=rtpmap:0 PCMU/8000', 'a=sendrecv', ''].join('\r\n');
     let toTag = '';
     const req = (method: string, cseq: number, body = '') =>
-      `${method} sip:+2348000000456@127.0.0.1:5060 SIP/2.0\r\nVia: SIP/2.0/UDP 127.0.0.1:5070;branch=z9hG4bK${method}${cseq}x${Date.now()};rport\r\n` +
-      `Max-Forwards: 70\r\nFrom: <sip:08031234567@127.0.0.1>;tag=caller\r\nTo: <sip:+2348000000456@127.0.0.1>${toTag ? `;tag=${toTag}` : ''}\r\n` +
+      `${method} sip:+2340000000001@127.0.0.1:5060 SIP/2.0\r\nVia: SIP/2.0/UDP 127.0.0.1:5070;branch=z9hG4bK${method}${cseq}x${Date.now()};rport\r\n` +
+      `Max-Forwards: 70\r\nFrom: <sip:08031234567@127.0.0.1>;tag=caller\r\nTo: <sip:+2340000000001@127.0.0.1>${toTag ? `;tag=${toTag}` : ''}\r\n` +
       `Call-ID: ${callId}\r\nCSeq: ${cseq} ${method}\r\nContact: <sip:08031234567@127.0.0.1:5070>\r\n` +
       `${body ? 'Content-Type: application/sdp\r\n' : ''}Content-Length: ${Buffer.byteLength(body)}\r\n\r\n${body}`;
     let media: { port: number; address: string } | null = null;
