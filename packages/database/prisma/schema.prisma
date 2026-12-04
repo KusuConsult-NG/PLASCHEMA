@@ -1,8 +1,7 @@
 datasource db {
   provider  = "postgresql"
-  // DATABASE_URL  → Supabase connection POOLER (Supavisor) — used at runtime
-  // DIRECT_URL    → Supabase direct DB connection — used by `prisma migrate` only
-  // Get both from: Supabase Dashboard → Settings → Database → Connection string
+  // DATABASE_URL → PostgreSQL 17 runtime connection string (Docker Compose / VPS)
+  // DIRECT_URL   → Direct PostgreSQL connection string used by Prisma CLI migrations
   url       = env("DATABASE_URL")
   directUrl = env("DIRECT_URL")
 }

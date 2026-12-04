@@ -20,7 +20,7 @@
  */
 
 import React, { useCallback, useEffect, useState } from 'react';
-import { PhoneCall, Clock, CheckCircle2, XCircle, AlertTriangle, RefreshCw, Phone } from 'lucide-react';
+import { PhoneCall, Clock, CheckCircle2, XCircle, AlertTriangle, RefreshCw, Phone, Plus, X } from 'lucide-react';
 import { API_URL, apiFetch } from '@/lib/api';
 import { useToast } from '@/components/ui/Toast';
 import EmptyState from '@/components/ui/EmptyState';
@@ -43,6 +43,12 @@ type Callback = {
   assignedUser?: { id: string; fullName: string } | null;
   attemptLog?: Array<{ id: string; outcome: string; via: string; note: string | null; createdAt: string }>;
   contact?: { id: string; fullName: string; phoneNumber: string } | null;
+};
+
+type ContactOption = {
+  id: string;
+  fullName: string | null;
+  phoneNumber: string | null;
 };
 
 const ATTEMPT_OUTCOMES: Array<[string, string]> = [
@@ -87,6 +93,19 @@ export default function CallbacksPage() {
   const [error, setError] = useState<string | null>(null);
   const [busy, setBusy] = useState<string | null>(null);
 
+  // Manual callback booking modal state
+  const [bookOpen, setBookOpen] = useState(false);
+  const [contacts, setContacts] = useState<ContactOption[]>([]);
+  const [contactSearch, setContactSearch] = useState('');
+  const [bookingBusy, setBookingBusy] = useState(false);
+  const [bookForm, setBookForm] = useState({
+    contactId: '',
+    phoneNumber: '',
+    reason: '',
+    preferredTime: '',
+    dueAt: '',
+  });
+
   const load = useCallback(async () => {
     setLoading(true);
     try {
@@ -106,6 +125,63 @@ export default function CallbacksPage() {
 
   useEffect(() => { load(); }, [load]);
 
+  const openBookModal = async () => {
+    setBookOpen(true);
+    if (contacts.length > 0) return;
+    try {
+      const res = await apiFetch(`${API_URL}/api/crm/contacts?limit=100`);
+      if (!res.ok) return;
+      const body = await res.json();
+      const list = Array.isArray(body) ? body : Array.isArray(body?.data) ? body.data : [];
+      setContacts(list);
+    } catch {
+      /* contact list stays empty; officer can retry */
+    }
+  };
+
+  const submitBookCallback = async (e: React.FormEvent) => {
+    e.preventDefault();
+    if (!bookForm.contactId) {
+      toast.error('Please select an enrollee.');
+      return;
+    }
+    if (!bookForm.reason.trim()) {
+      toast.error('Please enter what the callback is about.');
+      return;
+    }
+    setBookingBusy(true);
+    try {
+      const payload: Record<string, unknown> = {
+        contactId: bookForm.contactId,
+        reason: bookForm.reason.trim(),
+      };
+      if (bookForm.phoneNumber.trim()) payload.phoneNumber = bookForm.phoneNumber.trim();
+      if (bookForm.preferredTime.trim()) payload.preferredTime = bookForm.preferredTime.trim();
+      if (bookForm.dueAt.trim()) {
+        const parsed = new Date(bookForm.dueAt);
+        if (!Number.isNaN(parsed.getTime())) payload.dueAt = parsed.toISOString();
+      }
+      const res = await apiFetch(`${API_URL}/api/callbacks`, {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify(payload),
+      });
+      const out = await res.json().catch(() => ({}));
+      if (!res.ok) {
+        toast.error(out?.message || `Could not book callback (${res.status})`);
+        return;
+      }
+      toast.success(`Callback booked — ref ${out.reference}`);
+      setBookForm({ contactId: '', phoneNumber: '', reason: '', preferredTime: '', dueAt: '' });
+      setContactSearch('');
+      setBookOpen(false);
+      await load();
+    } catch (err: any) {
+      toast.error(err?.message || 'Could not book callback');
+    } finally {
+      setBookingBusy(false);
+    }
+  };
 
   // The action segment is written out at each call site rather than passed in
   // as a variable. `apps/api/test/route-accounting.spec.ts` matches a caller
@@ -176,12 +252,18 @@ export default function CallbacksPage() {
   };
 
   const reschedule = (r: Callback) => {
-    const when = window.prompt('New time agreed with the enrollee (e.g. 2026-11-12 16:00)');
-    if (!when) return;
-    const parsed = new Date(when.replace(' ', 'T'));
-    if (Number.isNaN(parsed.getTime())) { toast.error('That is not a date and time.'); return; }
-    const preferredTime = window.prompt('What did they say suits them? (optional, e.g. "after 4pm")') ?? '';
-    patchJson(r, 'reschedule', { dueAt: parsed.toISOString(), ...(preferredTime ? { preferredTime } : {}) }, 'Rescheduled');
+    const when = window.prompt(
+      'New convenient time agreed with the enrollee (e.g. "tomorrow at 10am", "Friday at 2pm", or "2026-12-10 10:00")'
+    );
+    if (!when?.trim()) return;
+    const trimmed = when.trim();
+    const parsed = /^\d{4}-\d{2}-\d{2}/.test(trimmed) ? new Date(trimmed.replace(' ', 'T')) : null;
+    if (parsed && !Number.isNaN(parsed.getTime())) {
+      const preferredTime = window.prompt('What did they say suits them? (optional, e.g. "after 4pm")') ?? '';
+      patchJson(r, 'reschedule', { dueAt: parsed.toISOString(), ...(preferredTime.trim() ? { preferredTime: preferredTime.trim() } : {}) }, 'Rescheduled');
+      return;
+    }
+    patchJson(r, 'reschedule', { preferredTime: trimmed }, 'Rescheduled');
   };
 
   const act = async (id: string, url: string, method: 'POST' | 'PATCH', label: string, path: string) => {
@@ -190,7 +272,7 @@ export default function CallbacksPage() {
     let payload: { update: string } | undefined;
     if (path === 'call-now') {
       const update = window.prompt(
-        'What has changed? The assistant tells the enrollee this first — e.g. "Your complaint has been resolved" or "The Water Board will repair the pipe on Friday".'
+        'What has changed? The assistant tells the enrollee this first — e.g. "Your complaint has been resolved" or "Your PLASCHEMA enrolment is now active".'
       );
       if (update === null) return;
       if (update.trim().length < 10) {
@@ -232,6 +314,11 @@ export default function CallbacksPage() {
 
   const open = rows.filter((r) => ['PENDING', 'DUE', 'IN_PROGRESS'].includes(r.status));
   const late = open.filter((r) => r.overdue);
+  const filteredContacts = contacts.filter((c) => {
+    const q = contactSearch.trim().toLowerCase();
+    if (!q) return true;
+    return (c.fullName || '').toLowerCase().includes(q) || (c.phoneNumber || '').toLowerCase().includes(q);
+  });
 
   return (
     <div className="space-y-6">
@@ -242,16 +329,153 @@ export default function CallbacksPage() {
             <PhoneCall className="w-6 h-6 text-brand-700 dark:text-brand-300" /> Callback Queue
           </h2>
           <p className="text-slate-600 dark:text-slate-400 text-sm mt-1">
-            Enrollees the assistant promised a call back, and whether that promise was kept.
+            Enrollees owed a call back — including scheduled convenient times and automatic resolution callbacks.
           </p>
         </div>
-        <button
-          onClick={load}
-          className="flex items-center gap-2 px-4 py-2.5 rounded-xl bg-brand-600 hover:bg-brand-700 text-white font-semibold text-sm transition-all shadow-sm"
-        >
-          <RefreshCw className="w-4 h-4" /> Refresh
-        </button>
+        <div className="flex items-center gap-2">
+          <button
+            onClick={openBookModal}
+            className="flex items-center gap-2 px-4 py-2.5 rounded-xl border border-brand-600 text-brand-700 dark:text-brand-300 hover:bg-brand-50 dark:hover:bg-brand-950/40 font-semibold text-sm transition-all"
+          >
+            <Plus className="w-4 h-4" /> Book callback
+          </button>
+          <button
+            onClick={load}
+            className="flex items-center gap-2 px-4 py-2.5 rounded-xl bg-brand-600 hover:bg-brand-700 text-white font-semibold text-sm transition-all shadow-sm"
+          >
+            <RefreshCw className="w-4 h-4" /> Refresh
+          </button>
+        </div>
       </div>
+
+      {bookOpen && (
+        <div className="rounded-2xl border border-slate-200 dark:border-slate-800 bg-white dark:bg-slate-900 p-5 shadow-sm">
+          <div className="flex items-center justify-between mb-4">
+            <div>
+              <h3 className="text-base font-bold text-slate-900 dark:text-white">Book a callback at the enrollee&apos;s convenient time</h3>
+              <p className="text-xs text-slate-500 dark:text-slate-400 mt-0.5">
+                Enter a natural phrase like &ldquo;tomorrow at 10am&rdquo; or &ldquo;Friday after 2pm&rdquo;, or pick an exact date and time.
+              </p>
+            </div>
+            <button
+              type="button"
+              onClick={() => setBookOpen(false)}
+              aria-label="Close book callback form"
+              className="p-1.5 rounded-lg text-slate-500 hover:bg-slate-100 dark:hover:bg-slate-800"
+            >
+              <X className="w-4 h-4" />
+            </button>
+          </div>
+          <form onSubmit={submitBookCallback} className="grid grid-cols-1 md:grid-cols-2 gap-4">
+            <div className="space-y-1.5">
+              <label className="block text-xs font-semibold text-slate-600 dark:text-slate-300" htmlFor="cb-contact">
+                Enrollee
+              </label>
+              <input
+                type="text"
+                value={contactSearch}
+                onChange={(e) => setContactSearch(e.target.value)}
+                placeholder="Filter enrollees by name or phone…"
+                className="w-full rounded-xl border border-slate-200 dark:border-slate-700 bg-white dark:bg-slate-950 px-3 py-2 text-xs text-slate-900 dark:text-slate-100"
+              />
+              <select
+                id="cb-contact"
+                required
+                value={bookForm.contactId}
+                onChange={(e) => {
+                  const chosen = contacts.find((c) => c.id === e.target.value);
+                  setBookForm((prev) => ({
+                    ...prev,
+                    contactId: e.target.value,
+                    phoneNumber: chosen?.phoneNumber || prev.phoneNumber,
+                  }));
+                }}
+                className="w-full rounded-xl border border-slate-200 dark:border-slate-700 bg-white dark:bg-slate-950 px-3 py-2 text-sm text-slate-900 dark:text-slate-100"
+              >
+                <option value="">Select an enrollee…</option>
+                {filteredContacts.map((c) => (
+                  <option key={c.id} value={c.id}>
+                    {c.fullName || 'Unnamed enrollee'} {c.phoneNumber ? `(${c.phoneNumber})` : ''}
+                  </option>
+                ))}
+              </select>
+            </div>
+
+            <div className="space-y-1.5">
+              <label className="block text-xs font-semibold text-slate-600 dark:text-slate-300" htmlFor="cb-phone">
+                Callback phone number (optional override)
+              </label>
+              <input
+                id="cb-phone"
+                type="tel"
+                value={bookForm.phoneNumber}
+                onChange={(e) => setBookForm((prev) => ({ ...prev, phoneNumber: e.target.value }))}
+                placeholder="+234803…"
+                className="w-full rounded-xl border border-slate-200 dark:border-slate-700 bg-white dark:bg-slate-950 px-3 py-2 text-sm text-slate-900 dark:text-slate-100"
+              />
+            </div>
+
+            <div className="space-y-1.5">
+              <label className="block text-xs font-semibold text-slate-600 dark:text-slate-300" htmlFor="cb-pref">
+                Convenient time (in enrollee&apos;s words)
+              </label>
+              <input
+                id="cb-pref"
+                type="text"
+                value={bookForm.preferredTime}
+                onChange={(e) => setBookForm((prev) => ({ ...prev, preferredTime: e.target.value }))}
+                placeholder="e.g. tomorrow at 10am, today after 4pm, Friday morning"
+                className="w-full rounded-xl border border-slate-200 dark:border-slate-700 bg-white dark:bg-slate-950 px-3 py-2 text-sm text-slate-900 dark:text-slate-100"
+              />
+            </div>
+
+            <div className="space-y-1.5">
+              <label className="block text-xs font-semibold text-slate-600 dark:text-slate-300" htmlFor="cb-due">
+                Exact date &amp; time (optional)
+              </label>
+              <input
+                id="cb-due"
+                type="datetime-local"
+                value={bookForm.dueAt}
+                onChange={(e) => setBookForm((prev) => ({ ...prev, dueAt: e.target.value }))}
+                className="w-full rounded-xl border border-slate-200 dark:border-slate-700 bg-white dark:bg-slate-950 px-3 py-2 text-sm text-slate-900 dark:text-slate-100"
+              />
+            </div>
+
+            <div className="md:col-span-2 space-y-1.5">
+              <label className="block text-xs font-semibold text-slate-600 dark:text-slate-300" htmlFor="cb-reason">
+                What the callback is about
+              </label>
+              <input
+                id="cb-reason"
+                type="text"
+                required
+                value={bookForm.reason}
+                onChange={(e) => setBookForm((prev) => ({ ...prev, reason: e.target.value }))}
+                placeholder="e.g. Follow up on enrolment activation or facility complaint resolution"
+                className="w-full rounded-xl border border-slate-200 dark:border-slate-700 bg-white dark:bg-slate-950 px-3 py-2 text-sm text-slate-900 dark:text-slate-100"
+              />
+            </div>
+
+            <div className="md:col-span-2 flex justify-end gap-2">
+              <button
+                type="button"
+                onClick={() => setBookOpen(false)}
+                className="px-4 py-2 rounded-xl border border-slate-200 dark:border-slate-700 text-xs font-semibold text-slate-700 dark:text-slate-300"
+              >
+                Cancel
+              </button>
+              <button
+                type="submit"
+                disabled={bookingBusy}
+                className="px-4 py-2 rounded-xl bg-brand-600 hover:bg-brand-700 text-white text-xs font-bold disabled:opacity-50"
+              >
+                {bookingBusy ? 'Booking…' : 'Confirm callback'}
+              </button>
+            </div>
+          </form>
+        </div>
+      )}
 
       <div className="grid grid-cols-1 sm:grid-cols-3 gap-4">
         <Stat label="Open promises" value={open.length} icon={<Clock className="w-4 h-4" />} />
