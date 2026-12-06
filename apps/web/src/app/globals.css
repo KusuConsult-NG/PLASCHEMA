@@ -57,7 +57,7 @@ html, body {
 
 /* Card Utilities — warm paper in light mode, deep clinical teal in dark mode */
 .card-base {
-  @apply bg-white dark:bg-surface-card border border-paper-300 dark:border-surface-border rounded-[20px] shadow-sm transition-all;
+  @apply bg-white dark:bg-surface-card border border-paper-300/90 dark:border-surface-border rounded-[20px] shadow-[0_1px_2px_rgba(14,42,45,0.04),0_10px_28px_-14px_rgba(14,42,45,0.09)] dark:shadow-none transition-all;
 }
 
 .text-title {
@@ -72,16 +72,16 @@ html, body {
   @apply text-[11px] font-semibold uppercase tracking-[0.14em] text-[#556b6d] dark:text-[#8fb5b0];
 }
 
-/* Badge system — solid bg in light mode so it's visible, translucent in dark mode */
-.badge-blue   { @apply bg-blue-50   dark:bg-blue-500/15   text-blue-700   dark:text-blue-300   border border-blue-200   dark:border-blue-500/20   rounded-full px-2.5 py-0.5 text-xs font-semibold; }
-.badge-indigo { @apply bg-indigo-50 dark:bg-indigo-500/15 text-indigo-700 dark:text-indigo-300 border border-indigo-200 dark:border-indigo-500/20 rounded-full px-2.5 py-0.5 text-xs font-semibold; }
-.badge-green  { @apply bg-emerald-50 dark:bg-emerald-500/15 text-emerald-700 dark:text-emerald-300 border border-emerald-200 dark:border-emerald-500/20 rounded-full px-2.5 py-0.5 text-xs font-semibold; }
-.badge-amber  { @apply bg-amber-50  dark:bg-amber-500/15  text-amber-700  dark:text-amber-300  border border-amber-200  dark:border-amber-500/20  rounded-full px-2.5 py-0.5 text-xs font-semibold; }
-.badge-red    { @apply bg-red-50    dark:bg-red-500/15    text-red-700    dark:text-red-300    border border-red-200    dark:border-red-500/20    rounded-full px-2.5 py-0.5 text-xs font-semibold; }
-.badge-coral  { @apply bg-coral-100 dark:bg-coral-500/20  text-coral-700  dark:text-coral-200  border border-coral-200  dark:border-coral-500/30  rounded-full px-2.5 py-0.5 text-xs font-semibold; }
-.badge-teal   { @apply bg-brand-100 dark:bg-brand-500/20  text-brand-800  dark:text-brand-200  border border-brand-200  dark:border-brand-500/30  rounded-full px-2.5 py-0.5 text-xs font-semibold; }
-.badge-purple { @apply bg-purple-50 dark:bg-purple-500/15 text-purple-700 dark:text-purple-300 border border-purple-200 dark:border-purple-500/20 rounded-full px-2.5 py-0.5 text-xs font-semibold; }
-.badge-gray   { @apply bg-paper-200 dark:bg-surface-raised text-[#3e5759] dark:text-[#94b3b0] border border-paper-300 dark:border-surface-border rounded-full px-2.5 py-0.5 text-xs font-semibold; }
+/* Badge system — inline-flex + whitespace-nowrap so icons and labels never wrap or split pills */
+.badge-blue   { @apply inline-flex items-center gap-1 whitespace-nowrap bg-blue-50   dark:bg-blue-500/15   text-blue-700   dark:text-blue-300   border border-blue-200   dark:border-blue-500/20   rounded-full px-2.5 py-0.5 text-xs font-semibold; }
+.badge-indigo { @apply inline-flex items-center gap-1 whitespace-nowrap bg-indigo-50 dark:bg-indigo-500/15 text-indigo-700 dark:text-indigo-300 border border-indigo-200 dark:border-indigo-500/20 rounded-full px-2.5 py-0.5 text-xs font-semibold; }
+.badge-green  { @apply inline-flex items-center gap-1 whitespace-nowrap bg-emerald-50 dark:bg-emerald-500/15 text-emerald-700 dark:text-emerald-300 border border-emerald-200 dark:border-emerald-500/20 rounded-full px-2.5 py-0.5 text-xs font-semibold; }
+.badge-amber  { @apply inline-flex items-center gap-1 whitespace-nowrap bg-amber-50  dark:bg-amber-500/15  text-amber-700  dark:text-amber-300  border border-amber-200  dark:border-amber-500/20  rounded-full px-2.5 py-0.5 text-xs font-semibold; }
+.badge-red    { @apply inline-flex items-center gap-1 whitespace-nowrap bg-red-50    dark:bg-red-500/15    text-red-700    dark:text-red-300    border border-red-200    dark:border-red-500/20    rounded-full px-2.5 py-0.5 text-xs font-semibold; }
+.badge-coral  { @apply inline-flex items-center gap-1 whitespace-nowrap bg-coral-100 dark:bg-coral-500/20  text-coral-700  dark:text-coral-200  border border-coral-200  dark:border-coral-500/30  rounded-full px-2.5 py-0.5 text-xs font-semibold; }
+.badge-teal   { @apply inline-flex items-center gap-1 whitespace-nowrap bg-brand-100 dark:bg-brand-500/20  text-brand-800  dark:text-brand-200  border border-brand-200  dark:border-brand-500/30  rounded-full px-2.5 py-0.5 text-xs font-semibold; }
+.badge-purple { @apply inline-flex items-center gap-1 whitespace-nowrap bg-purple-50 dark:bg-purple-500/15 text-purple-700 dark:text-purple-300 border border-purple-200 dark:border-purple-500/20 rounded-full px-2.5 py-0.5 text-xs font-semibold; }
+.badge-gray   { @apply inline-flex items-center gap-1 whitespace-nowrap bg-paper-200 dark:bg-surface-raised text-[#3e5759] dark:text-[#94b3b0] border border-paper-300 dark:border-surface-border rounded-full px-2.5 py-0.5 text-xs font-semibold; }
 
 /* Form input — always readable */
 .input-base {

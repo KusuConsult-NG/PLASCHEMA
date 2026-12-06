@@ -561,10 +561,11 @@ export default function KnowledgePage() {
     <div className="space-y-6 max-w-7xl pb-12">
       <RoleNotice path="/knowledge" />
       {/* Header */}
-      <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-4">
+      <div className="flex flex-col sm:flex-row sm:items-end justify-between gap-4">
         <div>
-          <h1 className="text-2xl font-bold text-slate-900 dark:text-white flex items-center gap-2">
-            <Brain className="w-6 h-6 text-brand-700 dark:text-brand-300" /> Knowledge Base &amp; FAQs
+          <p className="eyebrow">Assistant · Grounded Knowledge</p>
+          <h1 className="font-editorial text-[32px] leading-tight text-[#0e2a2d] dark:text-white mt-1">
+            Knowledge Base &amp; FAQs
           </h1>
           <p className="text-sm text-slate-600 dark:text-slate-400 mt-1">Official guidance, service information and FAQ answers the AI assistant draws on. Voice Agent.</p>
         </div>

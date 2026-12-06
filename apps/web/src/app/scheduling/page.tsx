@@ -459,10 +459,11 @@ export default function SchedulingPage() {
       )}
 
       {/* Header */}
-      <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-4">
+      <div className="flex flex-col sm:flex-row sm:items-end justify-between gap-4">
         <div>
-          <h1 className="text-2xl font-bold text-slate-900 dark:text-white flex items-center gap-2">
-            <CalendarIcon className="w-6 h-6 text-brand-700 dark:text-brand-300" /> Appointments &amp; Reservations
+          <p className="eyebrow">Enrollees · Biometric &amp; Verification</p>
+          <h1 className="font-editorial text-[32px] leading-tight text-[#0e2a2d] dark:text-white mt-1">
+            Appointments &amp; Reservations
           </h1>
           <p className="text-slate-600 dark:text-slate-400 text-sm mt-1">Schedule enrollee appointments and reservations, and inspect the AI booking audit trail.</p>
         </div>

@@ -285,10 +285,11 @@ export default function CrmPage() {
     <div className="space-y-6 max-w-7xl pb-12">
       <RoleNotice path="/crm" />
       {/* Header */}
-      <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-4">
+      <div className="flex flex-col sm:flex-row sm:items-end justify-between gap-4">
         <div>
-          <h1 className="text-2xl font-extrabold text-slate-900 dark:text-white flex items-center gap-2">
-            <Users className="w-6 h-6 text-brand-700 dark:text-brand-300" /> Enrollees &amp; Contacts
+          <p className="eyebrow">Enrollees · Directory</p>
+          <h1 className="font-editorial text-[32px] leading-tight text-[#0e2a2d] dark:text-white mt-1">
+            Enrollees &amp; Contacts
           </h1>
           <p className="text-sm text-slate-600 dark:text-slate-400 mt-1">Manage enrollee profiles, enrolment enquiries and complaints.</p>
         </div>

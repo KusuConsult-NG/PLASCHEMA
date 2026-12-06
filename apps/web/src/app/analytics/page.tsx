@@ -172,8 +172,9 @@ export default function AnalyticsPage() {
       <ServiceStandards card={card} heading={heading} sub={sub} />
       <div className="flex flex-wrap items-end justify-between gap-4">
         <div>
-          <h1 className={`text-2xl font-bold flex items-center gap-2 ${heading}`}>
-            <BarChart3 className="w-6 h-6 text-blue-500" /> Analytics
+          <p className="eyebrow">Assistant · Executive Intelligence</p>
+          <h1 className={`font-editorial text-[32px] leading-tight mt-1 ${heading}`}>
+            Analytics
           </h1>
           <p className={`text-sm mt-1 ${sub}`}>What customers ask for, why threads reach your team, and when the demand arrives.</p>
         </div>

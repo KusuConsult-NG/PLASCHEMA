@@ -383,10 +383,11 @@ export default function TelephonyPage() {
     <div className="space-y-6 max-w-7xl pb-12">
       <RoleNotice path="/telephony" />
       {/* Header */}
-      <div className="flex items-center justify-between">
+      <div className="flex flex-wrap items-end justify-between gap-4">
         <div>
-          <h1 className="text-2xl font-extrabold text-slate-900 dark:text-white flex items-center gap-2">
-            <PhoneCall className="w-6 h-6 text-brand-700 dark:text-brand-300" /> Telephone Service &amp; Voice AI
+          <p className="eyebrow">Administration · Voice Pipeline</p>
+          <h1 className="font-editorial text-[32px] leading-tight text-[#0e2a2d] dark:text-white mt-1">
+            Telephone Service &amp; Voice AI
           </h1>
           <p className="text-sm text-slate-600 dark:text-slate-400 mt-1">Manage telephony carriers, place test calls, and inspect call logs and transcripts.</p>
         </div>

@@ -476,33 +476,33 @@ export default function ProviderVerificationPage() {
               <tbody className="divide-y divide-paper-200 dark:divide-surface-border">
                 {log.map((row) => (
                   <tr key={row.verificationCode + row.verifiedAt} className="hover:bg-paper-50 dark:hover:bg-surface-raised/40">
-                    <td className="px-5 py-3 font-mono text-xs font-semibold text-brand-700 dark:text-brand-300">
+                    <td className="px-5 py-3.5 font-mono text-xs font-semibold text-brand-700 dark:text-brand-300 whitespace-nowrap">
                       {row.verificationCode}
                     </td>
-                    <td className="px-5 py-3">
+                    <td className="px-5 py-3.5 whitespace-nowrap">
                       <p className="font-semibold text-[#0e2a2d] dark:text-white">{row.enrolleeName}</p>
                       <p className="font-mono text-[11px] text-[#556b6d] dark:text-[#94b3b0]">{row.enrolleeId}</p>
                     </td>
-                    <td className="px-5 py-3 text-xs text-[#3e5759] dark:text-[#b9d3cf]">{row.facilityName}</td>
-                    <td className="px-5 py-3 text-xs capitalize text-[#3e5759] dark:text-[#b9d3cf]">
-                      <span className="inline-flex items-center gap-1">
+                    <td className="px-5 py-3.5 text-xs text-[#3e5759] dark:text-[#b9d3cf] whitespace-nowrap">{row.facilityName}</td>
+                    <td className="px-5 py-3.5 text-xs capitalize text-[#3e5759] dark:text-[#b9d3cf] whitespace-nowrap">
+                      <span className="inline-flex items-center gap-1.5">
                         {row.serviceType === 'pharmacy' ? (
-                          <Pill className="w-3.5 h-3.5 text-brand-700 dark:text-brand-300" />
+                          <Pill className="w-3.5 h-3.5 text-brand-700 dark:text-brand-300 shrink-0" />
                         ) : (
-                          <Stethoscope className="w-3.5 h-3.5 text-brand-700 dark:text-brand-300" />
+                          <Stethoscope className="w-3.5 h-3.5 text-brand-700 dark:text-brand-300 shrink-0" />
                         )}
                         {row.serviceType}
                       </span>
                     </td>
-                    <td className="px-5 py-3">
+                    <td className="px-5 py-3.5 whitespace-nowrap">
                       <span className={eligibilityBadge(row.eligibility)}>
-                        {row.eligibility === 'ELIGIBLE' && <CheckCircle2 className="w-3 h-3 inline mr-1" />}
-                        {row.eligibility === 'EXPIRED' && <XCircle className="w-3 h-3 inline mr-1" />}
-                        {row.eligibility === 'PENDING_PAYMENT' && <Clock className="w-3 h-3 inline mr-1" />}
-                        {row.eligibility}
+                        {row.eligibility === 'ELIGIBLE' && <CheckCircle2 className="w-3 h-3 shrink-0" />}
+                        {row.eligibility === 'EXPIRED' && <XCircle className="w-3 h-3 shrink-0" />}
+                        {row.eligibility === 'PENDING_PAYMENT' && <Clock className="w-3 h-3 shrink-0" />}
+                        <span>{row.eligibility}</span>
                       </span>
                     </td>
-                    <td className="px-5 py-3 text-right text-xs text-[#556b6d] dark:text-[#94b3b0] tabular-nums whitespace-nowrap">
+                    <td className="px-5 py-3.5 text-right text-xs text-[#556b6d] dark:text-[#94b3b0] tabular-nums whitespace-nowrap">
                       {new Date(row.verifiedAt).toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' })}
                     </td>
                   </tr>

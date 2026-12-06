@@ -368,12 +368,12 @@ export default function PaymentsPage() {
                     <td className="px-5 py-3.5 text-right font-semibold tabular-nums text-[#0e2a2d] dark:text-white">
                       ₦{r.amountNaira.toLocaleString()}
                     </td>
-                    <td className="px-5 py-3.5">
+                    <td className="px-5 py-3.5 whitespace-nowrap">
                       <span className={statusBadge(r.status)}>
-                        {r.status === 'PAID' && <CheckCircle2 className="w-3 h-3 inline mr-1" />}
-                        {r.status === 'PENDING' && <Clock className="w-3 h-3 inline mr-1" />}
-                        {(r.status === 'FAILED' || r.status === 'ABANDONED') && <XCircle className="w-3 h-3 inline mr-1" />}
-                        {r.status}
+                        {r.status === 'PAID' && <CheckCircle2 className="w-3 h-3 shrink-0" />}
+                        {r.status === 'PENDING' && <Clock className="w-3 h-3 shrink-0" />}
+                        {(r.status === 'FAILED' || r.status === 'ABANDONED') && <XCircle className="w-3 h-3 shrink-0" />}
+                        <span>{r.status}</span>
                       </span>
                     </td>
                     <td className="px-5 py-3.5 text-right whitespace-nowrap space-x-2">

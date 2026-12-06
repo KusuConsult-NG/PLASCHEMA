@@ -212,7 +212,12 @@ export default function DashboardPage() {
 
       try {
         const u = JSON.parse(localStorage.getItem('ace_user') || 'null');
-        if (u?.fullName) setFirstName(String(u.fullName).split(' ')[0]);
+        if (u?.fullName) {
+          const parts = String(u.fullName).trim().split(/\s+/);
+          const honorifics = new Set(['dr', 'dr.', 'mr', 'mr.', 'mrs', 'mrs.', 'ms', 'ms.', 'prof', 'prof.', 'engr', 'engr.', 'alhaji', 'mallam']);
+          const display = parts.length > 1 && honorifics.has(parts[0].toLowerCase()) ? parts[1] : parts[0];
+          setFirstName(display);
+        }
       } catch {
         /* ignore malformed session */
       }
