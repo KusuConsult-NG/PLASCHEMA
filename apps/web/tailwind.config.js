@@ -41,8 +41,8 @@ const coral = {
 };
 
 const paper = {
-  50: '#fbf9f5',
-  100: '#f6f3ee',
+  50: '#fdfcf9',
+  100: '#fbf9f6',
   200: '#ede8e0',
   300: '#e8e2d8',
 };
