@@ -18,6 +18,7 @@ export interface EnrolmentListItem {
   email: string | null;
   lga: string | null;
   planType: string;
+  primaryFacility: string | null;
   enrolleeId: string | null;
   enrollmentStatus: string;
   coverStatus: string;
@@ -94,6 +95,7 @@ export class RenewalReminderService implements OnModuleInit, OnModuleDestroy {
           email: c.email,
           lga: c.city || (m.lga ? String(m.lga) : null),
           planType: String(m.planType || 'Informal Sector'),
+          primaryFacility: m.facility ? String(m.facility) : null,
           enrolleeId: m.policyId ? String(m.policyId) : null,
           enrollmentStatus: rawStatus,
           coverStatus,
@@ -257,5 +259,49 @@ export class RenewalReminderService implements OnModuleInit, OnModuleDestroy {
       sent += res.sent;
     }
     return { organizations: orgs.length, sent };
+  }
+
+  /**
+   * Assigns or updates an enrollee's PLASCHEMA-designated primary healthcare facility.
+   */
+  async assignPrimaryFacility(
+    organizationId: string,
+    contactId: string,
+    facilityName: string,
+    assignedBy: string,
+  ) {
+    const clean = facilityName?.trim();
+    if (!clean || clean.length < 2) {
+      throw new NotFoundException('Select an accredited facility to assign.');
+    }
+    const contact = await prisma.contact.findFirst({
+      where: { id: contactId, organizationId },
+    });
+    if (!contact) throw new NotFoundException('Enrollee record not found.');
+
+    const meta = (contact.metadata as Record<string, any>) || {};
+    const assignedAt = new Date().toISOString();
+    await prisma.contact.update({
+      where: { id: contact.id },
+      data: {
+        metadata: {
+          ...meta,
+          facility: clean,
+          facilityAssignedBy: assignedBy,
+          facilityAssignedAt: assignedAt,
+        },
+      },
+    });
+
+    await prisma.note
+      .create({
+        data: {
+          contactId: contact.id,
+          content: `Primary facility assigned by PLASCHEMA (${assignedBy}): ${clean}.`,
+        },
+      })
+      .catch(() => {});
+
+    return { ok: true, contactId: contact.id, primaryFacility: clean, assignedAt };
   }
 }

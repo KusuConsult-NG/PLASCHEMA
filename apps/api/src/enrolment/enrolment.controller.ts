@@ -1,4 +1,4 @@
-import { Controller, Get, Param, Post, Query, Req, UseGuards } from '@nestjs/common';
+import { Body, Controller, Get, Param, Patch, Post, Query, Req, UseGuards } from '@nestjs/common';
 import { AuthUser } from '@ace/shared-types';
 import { JwtAuthGuard } from '../auth/jwt-auth.guard';
 import { RolesGuard } from '../common/guards/roles.guard';
@@ -44,5 +44,20 @@ export class EnrolmentController {
     @Param('contactId') contactId: string,
   ) {
     return this.providerVerification.getOrIssueInsuranceCard(req.user.organizationId, contactId);
+  }
+
+  @Patch(':contactId/facility')
+  @Roles('OWNER', 'ADMIN')
+  async assignFacility(
+    @Req() req: { user: AuthUser },
+    @Param('contactId') contactId: string,
+    @Body() body: { facilityName: string },
+  ) {
+    return this.renewals.assignPrimaryFacility(
+      req.user.organizationId,
+      contactId,
+      body?.facilityName ?? '',
+      req.user.fullName || req.user.email || 'PLASCHEMA Admin',
+    );
   }
 }

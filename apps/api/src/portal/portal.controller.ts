@@ -10,6 +10,9 @@ import {
   createTicketWithUniqueNumber,
   newReference,
 } from '@ace/database';
+import { PlaschemaEnrolmentService } from '../enrolment/enrolment.service';
+import { ProviderVerificationService } from '../enrolment/provider-verification.service';
+import { PaymentsService } from '../payments/payments.service';
 
 /**
  * Citizen Web Self-Service Portal public endpoints.
@@ -19,6 +22,11 @@ import {
  */
 @Controller('api/public/portal')
 export class PortalController {
+  constructor(
+    private readonly enrolment: PlaschemaEnrolmentService,
+    private readonly cards: ProviderVerificationService,
+    private readonly payments: PaymentsService,
+  ) {}
   private async resolvePrimaryOrg() {
     const org =
       (await prisma.organization.findFirst({
@@ -246,6 +254,340 @@ export class PortalController {
         body.requestType === 'enrolment' || body.requestType === 'renewal'
           ? 'Your request has been received. A PLASCHEMA desk officer will contact you to complete your onboarding or renewal.'
           : 'Your enquiry has been logged. A PLASCHEMA desk officer will follow up with you shortly.',
+    };
+  }
+
+  /**
+   * End-to-end citizen self-service onboarding & renewal.
+   *
+   * 1. Captures beneficiary details & LGA.
+   * 2. Automatically assigns an accredited primary healthcare facility in the citizen's LGA
+   *    (facilities are assigned by PLASCHEMA, not freely chosen by the enrollee).
+   * 3. Registers the enrolment & generates a unique PLASCHEMA Card ID (PLAS-YYYY-XXXXXX).
+   * 4. Initiates Paystack checkout for paid plans (or activates immediately for Equity/BHCPF/Formal).
+   */
+  @Throttle({ default: { limit: 15, ttl: 60_000 } })
+  @Post('onboard')
+  async onboard(
+    @Body()
+    body: {
+      fullName: string;
+      phoneNumber: string;
+      email?: string;
+      dateOfBirth?: string;
+      gender?: string;
+      lga: string;
+      planType: string;
+      mode?: 'new' | 'renewal';
+    },
+  ) {
+    const fullName = body?.fullName?.trim();
+    const phone = normalizePhoneNumber(body?.phoneNumber || '');
+    const lga = resolveLga(body?.lga);
+    const planType = body?.planType?.trim() || 'Informal Sector (Individual)';
+
+    if (!fullName || fullName.length < 2) throw new BadRequestException('Full name is required.');
+    if (!phone) throw new BadRequestException('A valid Nigerian phone number is required.');
+    if (!lga) {
+      throw new BadRequestException(`Select a valid Plateau State LGA (${PLATEAU_LGAS.join(', ')}).`);
+    }
+
+    const org = await this.resolvePrimaryOrg();
+    if (!org) throw new BadRequestException('PLASCHEMA portal is not initialised yet.');
+
+    // PLASCHEMA assigns the primary accredited facility in the enrollee's LGA.
+    const lgaFacilities = await prisma.serviceLocation.findMany({
+      where: { organizationId: org.id, lga, isActive: true },
+      orderBy: [{ name: 'asc' }],
+      take: 20,
+    });
+    const preferredPhc =
+      lgaFacilities.find((f) => /primary|phc|clinic|health centre/i.test(`${f.kind ?? ''} ${f.name}`)) ??
+      lgaFacilities[0];
+    const assignedFacility = preferredPhc
+      ? `${preferredPhc.name} (${preferredPhc.lga})`
+      : `PLASCHEMA Primary Health Centre (${lga})`;
+
+    const contact = await ensureContactForPhone(prisma, org.id, phone, fullName);
+    if (!contact) throw new BadRequestException('Could not save your enrolment details.');
+
+    const prevMeta = (contact.metadata as Record<string, any>) || {};
+    const effectiveFrom = new Date().toISOString().slice(0, 10);
+    const expiresAt = new Date(Date.now() + 365 * 24 * 60 * 60 * 1000).toISOString().slice(0, 10);
+
+    await prisma.contact.update({
+      where: { id: contact.id },
+      data: {
+        fullName,
+        ...(body.email?.trim() ? { email: body.email.trim() } : {}),
+        city: lga,
+        metadata: {
+          ...prevMeta,
+          lga,
+          planType,
+          dateOfBirth: body.dateOfBirth?.trim() || prevMeta.dateOfBirth || null,
+          gender: body.gender?.trim() || prevMeta.gender || null,
+          facility: prevMeta.facility || assignedFacility,
+          facilityAssignedBy: prevMeta.facilityAssignedBy || 'PLASCHEMA_AUTO',
+          facilityAssignedAt: prevMeta.facilityAssignedAt || new Date().toISOString(),
+          effectiveFrom: prevMeta.effectiveFrom || effectiveFrom,
+          expiresAt,
+          onboardingChannel: 'WEB_PORTAL',
+          onboardingMode: body.mode || 'new',
+        },
+      },
+    });
+
+    // Sync with live/mock PLASCHEMA enrolment adapter if configured.
+    await this.enrolment
+      .createOrSyncEnrolment(org.id, contact.id, {
+        fullName,
+        phoneNumber: phone,
+        lga,
+        planType,
+      })
+      .catch(() => {});
+
+    // Issue the unique PLASCHEMA Card ID (PLAS-YYYY-XXXXXX).
+    const card = await this.cards.getOrIssueInsuranceCard(org.id, contact.id);
+
+    // Initiate digital payment for paid informal-sector plans.
+    const payment = await this.payments.initiateEnrolmentPayment(org.id, contact.id, {
+      planType,
+      email: body.email?.trim() || undefined,
+    });
+
+    if (payment.ok && 'noPaymentRequired' in payment && payment.noPaymentRequired) {
+      // Equity / BHCPF / payroll-deducted Formal Sector: mark active immediately.
+      const fresh = await prisma.contact.findUnique({ where: { id: contact.id } });
+      const freshMeta = (fresh?.metadata as Record<string, any>) || {};
+      await prisma.contact.update({
+        where: { id: contact.id },
+        data: {
+          metadata: {
+            ...freshMeta,
+            coverStatus: 'ACTIVE',
+            enrollmentStatus: 'ENROLLED_ACTIVE',
+            paymentStatus: 'NO_PAYMENT_REQUIRED',
+          },
+        },
+      });
+      const activeCard = await this.cards.getOrIssueInsuranceCard(org.id, contact.id);
+      return {
+        ok: true,
+        step: 'ACTIVE_CARD',
+        paymentRequired: false,
+        assignedFacility: activeCard.primaryFacility || assignedFacility,
+        card: {
+          enrolleeId: activeCard.enrolleeId,
+          fullName: activeCard.fullName,
+          lga: activeCard.lga,
+          planType: activeCard.planType,
+          primaryFacility: activeCard.primaryFacility || assignedFacility,
+          coverStatus: 'ACTIVE',
+          effectiveFrom: activeCard.effectiveFrom,
+          expiresAt: activeCard.expiresAt,
+          helpline: activeCard.helpline,
+        },
+      };
+    }
+
+    if (payment.ok && 'paymentUrl' in payment) {
+      return {
+        ok: true,
+        step: 'PAYMENT_REQUIRED',
+        paymentRequired: true,
+        assignedFacility: card.primaryFacility || assignedFacility,
+        payment: {
+          provider: payment.provider,
+          reference: payment.reference,
+          paymentUrl: payment.paymentUrl,
+          amountNaira: payment.amountNaira,
+          currency: payment.currency,
+        },
+        card: {
+          enrolleeId: card.enrolleeId,
+          fullName: card.fullName,
+          lga: card.lga,
+          planType: card.planType,
+          primaryFacility: card.primaryFacility || assignedFacility,
+          coverStatus: 'PENDING',
+          effectiveFrom: card.effectiveFrom,
+          expiresAt: card.expiresAt,
+          helpline: card.helpline,
+        },
+      };
+    }
+
+    // Payment provider unconfigured on this server: enrolment is saved & assigned a facility + card ID, pending manual payment.
+    return {
+      ok: true,
+      step: 'PENDING_PAYMENT',
+      paymentRequired: true,
+      assignedFacility: card.primaryFacility || assignedFacility,
+      reason: 'Online payment gateway is being configured. Your Card ID and assigned facility are reserved — complete payment via PLASCHEMA helpline 0700-700-1111.',
+      card: {
+        enrolleeId: card.enrolleeId,
+        fullName: card.fullName,
+        lga: card.lga,
+        planType: card.planType,
+        primaryFacility: card.primaryFacility || assignedFacility,
+        coverStatus: 'PENDING',
+        effectiveFrom: card.effectiveFrom,
+        expiresAt: card.expiresAt,
+        helpline: card.helpline,
+      },
+    };
+  }
+
+  /**
+   * End-to-end citizen self-service scheme renewal by Card ID or phone number.
+   * Preserves the enrollee's existing Card ID and PLASCHEMA-assigned primary
+   * facility, initiates a fresh renewal payment, and extends coverage by 1 year
+   * upon confirmation.
+   */
+  @Throttle({ default: { limit: 15, ttl: 60_000 } })
+  @Post('renew')
+  async renew(@Body() body: { query: string; email?: string }) {
+    const rawQuery = body?.query?.trim();
+    if (!rawQuery || rawQuery.length < 4) {
+      throw new BadRequestException('Enter your PLASCHEMA Card ID (e.g. PLAS-2025-880112) or registered phone number.');
+    }
+
+    const org = await this.resolvePrimaryOrg();
+    if (!org) throw new BadRequestException('PLASCHEMA portal is not initialised yet.');
+
+    const normalizedPhone = normalizePhoneNumber(rawQuery);
+    const upperQuery = rawQuery.toUpperCase();
+
+    const contacts = await prisma.contact.findMany({
+      where: { organizationId: org.id },
+      orderBy: { updatedAt: 'desc' },
+      take: 1000,
+    });
+
+    const match = contacts.find((c) => {
+      const m = (c.metadata as Record<string, any>) || {};
+      const policyId = m.policyId ? String(m.policyId).trim().toUpperCase() : '';
+      if (policyId && policyId === upperQuery) return true;
+      if (normalizedPhone && normalizePhoneNumber(c.phoneNumber) === normalizedPhone) return true;
+      return false;
+    });
+
+    if (!match) {
+      throw new NotFoundException(
+        `No existing PLASCHEMA enrolment found for "${rawQuery}". Switch to New Registration if you have not enrolled yet.`,
+      );
+    }
+
+    const m = (match.metadata as Record<string, any>) || {};
+    const planType = String(m.planType || 'Informal Sector (Individual)');
+    const assignedFacility = m.facility
+      ? String(m.facility)
+      : `PLASCHEMA Primary Health Centre (${match.city || m.lga || 'Plateau State'})`;
+    const newExpiry = new Date(Date.now() + 365 * 24 * 60 * 60 * 1000).toISOString().slice(0, 10);
+
+    // Prepare the contact for a fresh renewal payment term while preserving Card ID & assigned facility.
+    await prisma.contact.update({
+      where: { id: match.id },
+      data: {
+        ...(body.email?.trim() ? { email: body.email.trim() } : {}),
+        metadata: {
+          ...m,
+          facility: assignedFacility,
+          planType,
+          previousExpiresAt: m.expiresAt || null,
+          expiresAt: newExpiry,
+          paymentStatus: 'PENDING_RENEWAL',
+          renewalInitiatedAt: new Date().toISOString(),
+        },
+      },
+    });
+
+    const card = await this.cards.getOrIssueInsuranceCard(org.id, match.id);
+    const payment = await this.payments.initiateEnrolmentPayment(org.id, match.id, {
+      planType,
+      email: body.email?.trim() || match.email || undefined,
+    });
+
+    if (payment.ok && 'noPaymentRequired' in payment && payment.noPaymentRequired) {
+      const fresh = await prisma.contact.findUnique({ where: { id: match.id } });
+      const freshMeta = (fresh?.metadata as Record<string, any>) || {};
+      await prisma.contact.update({
+        where: { id: match.id },
+        data: {
+          metadata: {
+            ...freshMeta,
+            coverStatus: 'ACTIVE',
+            enrollmentStatus: 'ENROLLED_ACTIVE',
+            paymentStatus: 'NO_PAYMENT_REQUIRED',
+            expiresAt: newExpiry,
+          },
+        },
+      });
+      return {
+        ok: true,
+        step: 'ACTIVE_CARD',
+        paymentRequired: false,
+        assignedFacility,
+        card: {
+          enrolleeId: card.enrolleeId,
+          fullName: card.fullName,
+          lga: card.lga,
+          planType,
+          primaryFacility: assignedFacility,
+          coverStatus: 'ACTIVE',
+          effectiveFrom: card.effectiveFrom,
+          expiresAt: newExpiry,
+          helpline: card.helpline,
+        },
+      };
+    }
+
+    if (payment.ok && 'paymentUrl' in payment) {
+      return {
+        ok: true,
+        step: 'PAYMENT_REQUIRED',
+        paymentRequired: true,
+        assignedFacility,
+        payment: {
+          provider: payment.provider,
+          reference: payment.reference,
+          paymentUrl: payment.paymentUrl,
+          amountNaira: payment.amountNaira,
+          currency: payment.currency,
+        },
+        card: {
+          enrolleeId: card.enrolleeId,
+          fullName: card.fullName,
+          lga: card.lga,
+          planType,
+          primaryFacility: assignedFacility,
+          coverStatus: 'PENDING',
+          effectiveFrom: card.effectiveFrom,
+          expiresAt: newExpiry,
+          helpline: card.helpline,
+        },
+      };
+    }
+
+    return {
+      ok: true,
+      step: 'PENDING_PAYMENT',
+      paymentRequired: true,
+      assignedFacility,
+      reason: 'Online payment gateway is being configured. Call 0700-700-1111 with your Card ID to complete renewal.',
+      card: {
+        enrolleeId: card.enrolleeId,
+        fullName: card.fullName,
+        lga: card.lga,
+        planType,
+        primaryFacility: assignedFacility,
+        coverStatus: 'PENDING',
+        effectiveFrom: card.effectiveFrom,
+        expiresAt: newExpiry,
+        helpline: card.helpline,
+      },
     };
   }
 }

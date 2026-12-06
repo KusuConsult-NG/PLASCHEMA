@@ -1,7 +1,7 @@
 'use client';
 
 import React, { useCallback, useEffect, useState } from 'react';
-import { API_URL, apiFetch } from '@/lib/api';
+import { API_URL, api, apiFetch } from '@/lib/api';
 import { RoleNotice } from '@/components/RoleNotice';
 import {
   UserCheck,
@@ -16,6 +16,7 @@ import {
   CreditCard,
   Printer,
   Plus,
+  Building2,
 } from 'lucide-react';
 
 interface EnrolmentItem {
@@ -25,6 +26,7 @@ interface EnrolmentItem {
   email: string | null;
   lga: string | null;
   planType: string;
+  primaryFacility: string | null;
   enrolleeId: string | null;
   enrollmentStatus: string;
   coverStatus: string;
@@ -56,6 +58,9 @@ export default function EnrolmentsPage() {
   const [notice, setNotice] = useState<string | null>(null);
   const [busyId, setBusyId] = useState<string | null>(null);
   const [sweeping, setSweeping] = useState(false);
+  const [facilities, setFacilities] = useState<Array<{ id: string; name: string; lga: string }>>([]);
+  const [assignModal, setAssignModal] = useState<{ contactId: string; fullName: string; lga: string | null; current: string } | null>(null);
+  const [selectedFacility, setSelectedFacility] = useState('');
   const [cardModal, setCardModal] = useState<{
     enrolleeId: string;
     fullName: string;
@@ -91,6 +96,39 @@ export default function EnrolmentsPage() {
   useEffect(() => {
     void load();
   }, [load]);
+
+  useEffect(() => {
+    api.catalogue
+      .listLocations()
+      .then((locs) => {
+        if (Array.isArray(locs)) setFacilities(locs);
+      })
+      .catch(() => {});
+  }, []);
+
+  const saveFacilityAssignment = async (e: React.FormEvent) => {
+    e.preventDefault();
+    if (!assignModal || !selectedFacility.trim()) return;
+    setBusyId(assignModal.contactId);
+    setError(null);
+    setNotice(null);
+    try {
+      const res = await apiFetch(`${API_URL}/api/enrolments/${assignModal.contactId}/facility`, {
+        method: 'PATCH',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ facilityName: selectedFacility.trim() }),
+      });
+      const data = await res.json();
+      if (!res.ok) throw new Error(data?.message || `HTTP ${res.status}`);
+      setNotice(`Assigned ${data.primaryFacility} to ${assignModal.fullName}.`);
+      setAssignModal(null);
+      await load();
+    } catch (err: any) {
+      setError(err?.message || 'Could not assign primary facility.');
+    } finally {
+      setBusyId(null);
+    }
+  };
 
   const sendReminder = async (contactId: string, fullName: string) => {
     setBusyId(contactId);
@@ -298,6 +336,7 @@ export default function EnrolmentsPage() {
                 <tr>
                   <th className="px-5 py-3.5 font-semibold">Enrollee</th>
                   <th className="px-5 py-3.5 font-semibold">Plan / ID</th>
+                  <th className="px-5 py-3.5 font-semibold">Assigned Facility</th>
                   <th className="px-5 py-3.5 font-semibold">Coverage</th>
                   <th className="px-5 py-3.5 font-semibold">Expiry</th>
                   <th className="px-5 py-3.5 font-semibold">Reminders</th>
@@ -320,6 +359,27 @@ export default function EnrolmentsPage() {
                         {item.enrolleeId && (
                           <p className="font-mono text-[11px] text-brand-700 dark:text-brand-300 mt-0.5">{item.enrolleeId}</p>
                         )}
+                      </td>
+                      <td className="px-5 py-3.5">
+                        <div className="flex items-center gap-2">
+                          <span className="text-xs text-[#3e5759] dark:text-[#b9d3cf]">
+                            {item.primaryFacility || 'Unassigned'}
+                          </span>
+                          <button
+                            onClick={() => {
+                              setAssignModal({
+                                contactId: item.contactId,
+                                fullName: item.fullName,
+                                lga: item.lga,
+                                current: item.primaryFacility || '',
+                              });
+                              setSelectedFacility(item.primaryFacility || '');
+                            }}
+                            className="text-[11px] font-semibold text-brand-700 dark:text-brand-300 hover:underline shrink-0"
+                          >
+                            {item.primaryFacility ? 'Change' : 'Assign'}
+                          </button>
+                        </div>
                       </td>
                       <td className="px-5 py-3.5">
                         <span
@@ -393,6 +453,67 @@ export default function EnrolmentsPage() {
           </div>
         )}
       </div>
+
+      {/* Assign Primary Facility Modal */}
+      {assignModal && (
+        <div className="fixed inset-0 z-50 bg-[#082c2e]/60 backdrop-blur-sm flex items-center justify-center p-4">
+          <div className="card-base w-full max-w-md p-6 space-y-4">
+            <div className="flex items-center justify-between">
+              <div>
+                <p className="eyebrow">PLASCHEMA Facility Assignment</p>
+                <h2 className="font-editorial text-2xl text-[#0e2a2d] dark:text-white mt-0.5">
+                  Assign Primary Facility
+                </h2>
+              </div>
+              <button onClick={() => setAssignModal(null)} aria-label="Close modal" className="p-1.5 rounded-lg hover:bg-paper-200 dark:hover:bg-surface-raised">
+                <X className="w-4 h-4" />
+              </button>
+            </div>
+            <p className="text-xs text-[#556b6d] dark:text-[#94b3b0]">
+              Assigning primary accredited healthcare facility for <strong>{assignModal.fullName}</strong>
+              {assignModal.lga ? ` (${assignModal.lga} LGA)` : ''}.
+            </p>
+            <form onSubmit={saveFacilityAssignment} className="space-y-4">
+              <div>
+                <label htmlFor="assign-fac" className="block text-xs font-semibold text-[#3e5759] dark:text-[#b9d3cf] mb-1">
+                  Accredited Facility
+                </label>
+                <input
+                  id="assign-fac"
+                  list="plaschema-assign-facilities"
+                  required
+                  value={selectedFacility}
+                  onChange={(e) => setSelectedFacility(e.target.value)}
+                  placeholder="Select or enter accredited PHC / hospital…"
+                  className="input-base"
+                />
+                <datalist id="plaschema-assign-facilities">
+                  {facilities.map((f) => (
+                    <option key={f.id} value={`${f.name} (${f.lga})`} />
+                  ))}
+                </datalist>
+              </div>
+              <div className="flex justify-end gap-2">
+                <button
+                  type="button"
+                  onClick={() => setAssignModal(null)}
+                  className="px-4 py-2 rounded-xl border border-paper-300 dark:border-surface-border text-xs font-semibold"
+                >
+                  Cancel
+                </button>
+                <button
+                  type="submit"
+                  disabled={busyId === assignModal.contactId}
+                  className="inline-flex items-center gap-1.5 px-4 py-2 rounded-xl bg-brand-600 hover:bg-brand-700 text-white text-xs font-semibold disabled:opacity-50"
+                >
+                  <Building2 className="w-3.5 h-3.5" />
+                  Save Assignment
+                </button>
+              </div>
+            </form>
+          </div>
+        </div>
+      )}
 
       {/* Digital Insurance Card Modal */}
       {cardModal && (

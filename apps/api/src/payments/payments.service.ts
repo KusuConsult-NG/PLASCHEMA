@@ -668,4 +668,25 @@ export class PaymentsService {
       },
     });
   }
+
+  /**
+   * Minimal non-PII card/receipt summary returned to the enrollee's own browser
+   * after Paystack checkout redirect (no phone number, email, or home address).
+   */
+  async getPublicCardSummary(reference: string) {
+    const contact = await this.findContactByReference(reference.trim());
+    if (!contact) return null;
+    const m = (contact.metadata as Record<string, any>) || {};
+    return {
+      enrolleeId: m.policyId ? String(m.policyId) : null,
+      coverStatus: m.coverStatus ? String(m.coverStatus) : null,
+      receiptNumber: m.paymentReceiptNumber ? String(m.paymentReceiptNumber) : null,
+      planType: m.planType ? String(m.planType) : null,
+      primaryFacility: m.facility ? String(m.facility) : null,
+      lga: contact.city || (m.lga ? String(m.lga) : null),
+      effectiveFrom: m.effectiveFrom ? String(m.effectiveFrom) : null,
+      expiresAt: m.expiresAt ? String(m.expiresAt) : null,
+      amountNaira: Number(m.paymentAmountNaira ?? 0) || null,
+    };
+  }
 }

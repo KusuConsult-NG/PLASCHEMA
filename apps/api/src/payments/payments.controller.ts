@@ -103,13 +103,29 @@ export class PublicPaymentsController {
   @Get('verify/:reference')
   async verifyPublic(@Param('reference') reference: string) {
     const result = await this.payments.verifyAndProcessPayment(reference);
+    let receipt: any = null;
+    if (result.contactId) {
+      try {
+        const contact = await this.payments.getPublicCardSummary(reference);
+        receipt = contact;
+      } catch {
+        /* non-fatal */
+      }
+    }
     return {
       ok: result.ok,
       reference: result.reference,
       status: result.status,
-      enrolleeId: result.enrolment?.enrolleeId ?? null,
-      coverStatus: result.enrolment?.coverStatus ?? null,
+      enrolleeId: receipt?.enrolleeId ?? result.enrolment?.enrolleeId ?? null,
+      coverStatus: receipt?.coverStatus ?? result.enrolment?.coverStatus ?? null,
       enrollmentStatus: result.enrolment?.enrollmentStatus ?? null,
+      receiptNumber: receipt?.receiptNumber ?? null,
+      planType: receipt?.planType ?? null,
+      primaryFacility: receipt?.primaryFacility ?? null,
+      lga: receipt?.lga ?? null,
+      effectiveFrom: receipt?.effectiveFrom ?? null,
+      expiresAt: receipt?.expiresAt ?? null,
+      amountNaira: result.amountNaira ?? receipt?.amountNaira ?? null,
     };
   }
 }

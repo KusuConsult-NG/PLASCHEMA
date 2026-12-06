@@ -16,9 +16,12 @@ import {
   MapPin,
   AlertTriangle,
   Printer,
+  UserPlus,
+  ExternalLink,
+  ShieldCheck,
 } from 'lucide-react';
 
-type PortalTab = 'facilities' | 'enquire' | 'track' | 'receipt' | 'faqs';
+type PortalTab = 'onboard' | 'enquire' | 'facilities' | 'track' | 'receipt' | 'faqs';
 
 interface Facility {
   id: string;
@@ -35,14 +38,60 @@ interface FaqItem {
   category: string | null;
 }
 
+interface PortalCard {
+  enrolleeId: string;
+  fullName: string;
+  lga: string | null;
+  planType: string;
+  primaryFacility: string;
+  coverStatus: string;
+  effectiveFrom: string | null;
+  expiresAt: string | null;
+  helpline: string;
+  receiptNumber?: string | null;
+}
+
 export default function CitizenPortalPage() {
-  const [tab, setTab] = useState<PortalTab>('facilities');
+  const [tab, setTab] = useState<PortalTab>('onboard');
   const [lgas, setLgas] = useState<string[]>([]);
   const [faqs, setFaqs] = useState<FaqItem[]>([]);
   const [facilities, setFacilities] = useState<Facility[]>([]);
   const [selectedLga, setSelectedLga] = useState('');
   const [facilitySearch, setFacilitySearch] = useState('');
   const [loadingFacilities, setLoadingFacilities] = useState(true);
+
+  // End-to-End Self-Service Onboarding & Renewal state
+  const [onboardMode, setOnboardMode] = useState<'new' | 'renewal'>('new');
+  const [renewQuery, setRenewQuery] = useState('');
+  const [obName, setObName] = useState('');
+  const [obPhone, setObPhone] = useState('');
+  const [obEmail, setObEmail] = useState('');
+  const [obDob, setObDob] = useState('');
+  const [obGender, setObGender] = useState('Female');
+  const [obLga, setObLga] = useState('');
+  const [obPlan, setObPlan] = useState('Informal Sector (Individual)');
+  const [obSubmitting, setObSubmitting] = useState(false);
+  const [obError, setObError] = useState<string | null>(null);
+  const [obStep, setObStep] = useState<'form' | 'payment' | 'card'>('form');
+  const [obCard, setObCard] = useState<PortalCard | null>(null);
+  const [obPayment, setObPayment] = useState<{
+    provider: string;
+    reference: string;
+    paymentUrl: string;
+    amountNaira: number;
+  } | null>(null);
+  const [obConfirming, setObConfirming] = useState(false);
+
+  // Complaint / Enquiry Form
+  const [requestType, setRequestType] = useState<'complaint' | 'enquiry'>('complaint');
+  const [fullName, setFullName] = useState('');
+  const [phoneNumber, setPhoneNumber] = useState('');
+  const [formLga, setFormLga] = useState('');
+  const [category, setCategory] = useState('illegal_charges');
+  const [details, setDetails] = useState('');
+  const [submitting, setSubmitting] = useState(false);
+  const [submitResult, setSubmitResult] = useState<{ reference: string; message: string } | null>(null);
+  const [submitError, setSubmitError] = useState<string | null>(null);
 
   // Track Case
   const [trackRef, setTrackRef] = useState('');
@@ -56,20 +105,7 @@ export default function CitizenPortalPage() {
   const [payError, setPayError] = useState<string | null>(null);
   const [verifyingPay, setVerifyingPay] = useState(false);
 
-  // Enrol / Renew / Complaint Form
-  const [requestType, setRequestType] = useState<'enrolment' | 'renewal' | 'complaint' | 'enquiry'>('enrolment');
-  const [fullName, setFullName] = useState('');
-  const [phoneNumber, setPhoneNumber] = useState('');
-  const [formLga, setFormLga] = useState('');
-  const [planType, setPlanType] = useState('Informal Sector (Individual)');
-  const [category, setCategory] = useState('illegal_charges');
-  const [details, setDetails] = useState('');
-  const [submitting, setSubmitting] = useState(false);
-  const [submitResult, setSubmitResult] = useState<{ reference: string; message: string } | null>(null);
-  const [submitError, setSubmitError] = useState<string | null>(null);
-
   useEffect(() => {
-    // Support Paystack redirect ?reference=... directly into the Receipt tab
     if (typeof window !== 'undefined') {
       const sp = new URLSearchParams(window.location.search);
       const ref = sp.get('reference') || sp.get('trxref');
@@ -103,6 +139,85 @@ export default function CitizenPortalPage() {
       .catch(() => {})
       .finally(() => setLoadingFacilities(false));
   }, [selectedLga, facilitySearch]);
+
+  const handleOnboard = async (e: React.FormEvent) => {
+    e.preventDefault();
+    setObSubmitting(true);
+    setObError(null);
+    try {
+      const endpoint =
+        onboardMode === 'renewal'
+          ? `${API_URL}/api/public/portal/renew`
+          : `${API_URL}/api/public/portal/onboard`;
+      const payload =
+        onboardMode === 'renewal'
+          ? { query: renewQuery, email: obEmail || undefined }
+          : {
+              fullName: obName,
+              phoneNumber: obPhone,
+              email: obEmail || undefined,
+              dateOfBirth: obDob || undefined,
+              gender: obGender || undefined,
+              lga: obLga,
+              planType: obPlan,
+              mode: 'new',
+            };
+      const res = await fetch(endpoint, {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify(payload),
+      });
+      const data = await res.json();
+      if (!res.ok) throw new Error(data?.message || 'Could not complete request.');
+      setObCard(data.card);
+      if (data.step === 'ACTIVE_CARD') {
+        setObStep('card');
+      } else if (data.step === 'PAYMENT_REQUIRED' && data.payment) {
+        setObPayment(data.payment);
+        setObStep('payment');
+      } else {
+        setObError(data.reason || 'Record saved; complete payment via PLASCHEMA helpline.');
+        setObStep('card');
+      }
+    } catch (err: any) {
+      setObError(err?.message || 'Could not submit request.');
+    } finally {
+      setObSubmitting(false);
+    }
+  };
+
+  const handleConfirmOnboardingPayment = async () => {
+    if (!obPayment?.reference) return;
+    setObConfirming(true);
+    setObError(null);
+    try {
+      const res = await fetch(`${API_URL}/api/public/payments/verify/${encodeURIComponent(obPayment.reference)}`);
+      const data = await res.json();
+      if (!res.ok) throw new Error(data?.message || 'Payment verification failed.');
+      if (data.status === 'PAID') {
+        setObCard((prev) =>
+          prev
+            ? {
+                ...prev,
+                enrolleeId: data.enrolleeId || prev.enrolleeId,
+                coverStatus: 'ACTIVE',
+                primaryFacility: data.primaryFacility || prev.primaryFacility,
+                effectiveFrom: data.effectiveFrom || prev.effectiveFrom,
+                expiresAt: data.expiresAt || prev.expiresAt,
+                receiptNumber: data.receiptNumber || null,
+              }
+            : prev
+        );
+        setObStep('card');
+      } else {
+        setObError(`Payment status is currently ${data.status}. Complete checkout on Paystack first, then click Confirm.`);
+      }
+    } catch (err: any) {
+      setObError(err?.message || 'Could not verify payment.');
+    } finally {
+      setObConfirming(false);
+    }
+  };
 
   const handleTrack = async (e: React.FormEvent) => {
     e.preventDefault();
@@ -153,7 +268,6 @@ export default function CitizenPortalPage() {
           fullName,
           phoneNumber,
           lga: formLga || undefined,
-          planType: requestType === 'enrolment' || requestType === 'renewal' ? planType : undefined,
           category: requestType === 'complaint' ? category : undefined,
           details,
         }),
@@ -198,7 +312,7 @@ export default function CitizenPortalPage() {
               href="/login"
               className="px-3.5 py-1.5 rounded-xl bg-white/10 hover:bg-white/15 text-white font-semibold transition-colors"
             >
-              Staff sign-in
+              Staff / Provider sign-in
             </Link>
           </div>
         </div>
@@ -208,10 +322,10 @@ export default function CitizenPortalPage() {
             Plateau State Contributory Healthcare Management Agency
           </p>
           <h1 className="font-editorial text-4xl sm:text-5xl leading-tight mt-2 max-w-2xl">
-            Healthcare access across all 17 LGAs, anytime you need it.
+            Enrol online, receive your assigned facility and digital insurance card.
           </h1>
           <p className="text-sm text-[#c4dcd8] mt-3 max-w-xl">
-            Locate accredited hospitals and clinics, start enrolment or renewal, submit and track complaints, or verify your digital payment receipt.
+            Complete registration or renewal in minutes, get your PLASCHEMA-assigned primary healthcare facility and verifiable insurance card, or track any complaint reference.
           </p>
         </div>
       </header>
@@ -220,8 +334,9 @@ export default function CitizenPortalPage() {
       <div className="max-w-6xl mx-auto px-5 -mt-5">
         <div className="bg-white border border-paper-300 rounded-2xl p-1.5 shadow-sm flex flex-wrap gap-1">
           {[
-            { id: 'facilities', label: 'Find a Facility', icon: Building2 },
-            { id: 'enquire', label: 'Enrol / Renew / Report', icon: Send },
+            { id: 'onboard', label: 'Enrol / Renew', icon: UserPlus },
+            { id: 'facilities', label: 'Accredited Facilities', icon: Building2 },
+            { id: 'enquire', label: 'Complaints & Support', icon: Send },
             { id: 'track', label: 'Track Reference', icon: FileSearch },
             { id: 'receipt', label: 'Verify Payment', icon: CreditCard },
             { id: 'faqs', label: 'Scheme FAQs', icon: BookOpen },
@@ -229,13 +344,13 @@ export default function CitizenPortalPage() {
             <button
               key={id}
               onClick={() => setTab(id as PortalTab)}
-              className={`flex-1 min-w-[130px] inline-flex items-center justify-center gap-2 px-4 py-2.5 rounded-xl text-xs font-semibold transition-colors ${
+              className={`flex-1 min-w-[120px] inline-flex items-center justify-center gap-1.5 px-3 py-2.5 rounded-xl text-xs font-semibold transition-colors ${
                 tab === id
                   ? 'bg-brand-700 text-white shadow-sm'
                   : 'text-[#3e5759] hover:bg-paper-100'
               }`}
             >
-              <Icon className="w-4 h-4" />
+              <Icon className="w-3.5 h-3.5" />
               {label}
             </button>
           ))}
@@ -244,13 +359,342 @@ export default function CitizenPortalPage() {
 
       {/* Main Content */}
       <main className="max-w-6xl mx-auto px-5 py-8 space-y-6">
-        {/* TAB 1: Accredited Facilities */}
+        {/* TAB 1: End-to-End Self-Service Onboarding */}
+        {tab === 'onboard' && (
+          <section className="max-w-2xl mx-auto card-base p-6 sm:p-8 space-y-6">
+            {/* Progress Stepper */}
+            <div className="flex items-center justify-between text-xs border-b border-paper-200 pb-4">
+              {[
+                { key: 'form', label: '1. Beneficiary Details' },
+                { key: 'payment', label: '2. Payment & Facility' },
+                { key: 'card', label: '3. Digital Insurance Card' },
+              ].map((s) => (
+                <span
+                  key={s.key}
+                  className={`font-semibold ${
+                    obStep === s.key ? 'text-brand-700' : 'text-[#556b6d]'
+                  }`}
+                >
+                  {s.label}
+                </span>
+              ))}
+            </div>
+
+            {obError && (
+              <div role="alert" className="p-3.5 rounded-xl bg-red-50 border border-red-200 text-red-700 text-xs flex items-center gap-2">
+                <AlertTriangle className="w-4 h-4 shrink-0" /> {obError}
+              </div>
+            )}
+
+            {/* STEP 1: Beneficiary Registration Form */}
+            {obStep === 'form' && (
+              <form onSubmit={handleOnboard} className="space-y-4">
+                <div className="flex items-center justify-between gap-2">
+                  <div>
+                    <p className="eyebrow">Self-Service Onboarding</p>
+                    <h2 className="font-editorial text-2xl mt-0.5">
+                      {onboardMode === 'new' ? 'New Enrollee Registration' : 'Renew Healthcare Coverage'}
+                    </h2>
+                  </div>
+                  <div className="flex p-1 rounded-xl bg-paper-200 text-xs">
+                    <button
+                      type="button"
+                      onClick={() => setOnboardMode('new')}
+                      className={`px-3 py-1 rounded-lg font-semibold ${onboardMode === 'new' ? 'bg-white text-[#0e2a2d] shadow-sm' : 'text-[#556b6d]'}`}
+                    >
+                      New
+                    </button>
+                    <button
+                      type="button"
+                      onClick={() => setOnboardMode('renewal')}
+                      className={`px-3 py-1 rounded-lg font-semibold ${onboardMode === 'renewal' ? 'bg-white text-[#0e2a2d] shadow-sm' : 'text-[#556b6d]'}`}
+                    >
+                      Renewal
+                    </button>
+                  </div>
+                </div>
+
+                {onboardMode === 'renewal' ? (
+                  <>
+                    <div className="space-y-4">
+                      <div>
+                        <label htmlFor="renew-query" className="block text-xs font-semibold text-[#3e5759] mb-1">
+                          Existing PLASCHEMA Card ID or Registered Phone
+                        </label>
+                        <input
+                          id="renew-query"
+                          required
+                          value={renewQuery}
+                          onChange={(e) => setRenewQuery(e.target.value)}
+                          className="input-base font-mono py-3"
+                          placeholder="e.g. PLAS-2025-880112 or 0803..."
+                        />
+                      </div>
+                      <div>
+                        <label htmlFor="renew-email" className="block text-xs font-semibold text-[#3e5759] mb-1">
+                          Email (optional, for electronic receipt)
+                        </label>
+                        <input
+                          id="renew-email"
+                          type="email"
+                          value={obEmail}
+                          onChange={(e) => setObEmail(e.target.value)}
+                          className="input-base"
+                          placeholder="you@example.com"
+                        />
+                      </div>
+                    </div>
+
+                    <div className="p-3.5 rounded-xl bg-brand-50 border border-brand-200 text-xs text-brand-900 flex items-start gap-2.5">
+                      <Building2 className="w-4 h-4 text-brand-700 shrink-0 mt-0.5" />
+                      <span>
+                        <strong>Instant Renewal:</strong> Your existing Card ID and PLASCHEMA-assigned primary facility stay intact. Once payment is confirmed, coverage extends for another 12 months immediately.
+                      </span>
+                    </div>
+
+                    <button
+                      type="submit"
+                      disabled={obSubmitting}
+                      className="w-full py-3 rounded-xl bg-brand-600 hover:bg-brand-700 text-white text-sm font-semibold disabled:opacity-50 transition-colors"
+                    >
+                      {obSubmitting ? 'Looking up Coverage…' : 'Continue to Renewal Payment'}
+                    </button>
+                  </>
+                ) : (
+                  <>
+                    <div className="grid sm:grid-cols-2 gap-4">
+                      <div>
+                        <label htmlFor="ob-name" className="block text-xs font-semibold text-[#3e5759] mb-1">Full Name</label>
+                        <input id="ob-name" required value={obName} onChange={(e) => setObName(e.target.value)} className="input-base" placeholder="e.g. Nanpan Danjuma" />
+                      </div>
+                      <div>
+                        <label htmlFor="ob-phone" className="block text-xs font-semibold text-[#3e5759] mb-1">Phone Number</label>
+                        <input id="ob-phone" required value={obPhone} onChange={(e) => setObPhone(e.target.value)} className="input-base" placeholder="0803 000 0000" />
+                      </div>
+                    </div>
+
+                    <div className="grid sm:grid-cols-3 gap-4">
+                      <div>
+                        <label htmlFor="ob-lga" className="block text-xs font-semibold text-[#3e5759] mb-1">LGA of Residence</label>
+                        <select id="ob-lga" required value={obLga} onChange={(e) => setObLga(e.target.value)} className="select-base">
+                          <option value="">Select LGA…</option>
+                          {lgas.map((l) => <option key={l} value={l}>{l}</option>)}
+                        </select>
+                      </div>
+                      <div>
+                        <label htmlFor="ob-dob" className="block text-xs font-semibold text-[#3e5759] mb-1">Date of Birth</label>
+                        <input id="ob-dob" type="date" value={obDob} onChange={(e) => setObDob(e.target.value)} className="input-base" />
+                      </div>
+                      <div>
+                        <label htmlFor="ob-gender" className="block text-xs font-semibold text-[#3e5759] mb-1">Gender</label>
+                        <select id="ob-gender" value={obGender} onChange={(e) => setObGender(e.target.value)} className="select-base">
+                          <option value="Female">Female</option>
+                          <option value="Male">Male</option>
+                        </select>
+                      </div>
+                    </div>
+
+                    <div className="grid sm:grid-cols-2 gap-4">
+                      <div>
+                        <label htmlFor="ob-plan" className="block text-xs font-semibold text-[#3e5759] mb-1">Healthcare Plan</label>
+                        <select id="ob-plan" value={obPlan} onChange={(e) => setObPlan(e.target.value)} className="select-base">
+                          <option value="Informal Sector (Individual)">Informal Sector — Individual (₦12,000/yr)</option>
+                          <option value="Informal Sector (Family of 6)">Informal Sector — Family of 6 (₦50,000/yr)</option>
+                          <option value="Formal Sector">Formal Sector — Civil Servants (Payroll)</option>
+                          <option value="BHCPF / Equity">BHCPF / Equity — Vulnerable Groups (No Fee)</option>
+                        </select>
+                      </div>
+                      <div>
+                        <label htmlFor="ob-email" className="block text-xs font-semibold text-[#3e5759] mb-1">Email (optional, for receipt)</label>
+                        <input id="ob-email" type="email" value={obEmail} onChange={(e) => setObEmail(e.target.value)} className="input-base" placeholder="you@example.com" />
+                      </div>
+                    </div>
+
+                    <div className="p-3.5 rounded-xl bg-brand-50 border border-brand-200 text-xs text-brand-900 flex items-start gap-2.5">
+                      <Building2 className="w-4 h-4 text-brand-700 shrink-0 mt-0.5" />
+                      <span>
+                        <strong>Primary Facility Assignment:</strong> PLASCHEMA automatically assigns an accredited primary healthcare facility in your LGA of residence. Your assigned facility appears on your digital insurance card.
+                      </span>
+                    </div>
+
+                    <button
+                      type="submit"
+                      disabled={obSubmitting}
+                      className="w-full py-3 rounded-xl bg-brand-600 hover:bg-brand-700 text-white text-sm font-semibold disabled:opacity-50 transition-colors"
+                    >
+                      {obSubmitting ? 'Registering & Assigning Facility…' : 'Continue to Facility Assignment & Payment'}
+                    </button>
+                  </>
+                )}
+              </form>
+            )}
+
+            {/* STEP 2: Payment & PLASCHEMA Facility Assignment */}
+            {obStep === 'payment' && obCard && obPayment && (
+              <div className="space-y-5">
+                <div>
+                  <p className="eyebrow">Step 2 · Payment &amp; Activation</p>
+                  <h2 className="font-editorial text-2xl mt-0.5">Complete Scheme Payment</h2>
+                  <p className="text-xs text-[#556b6d] mt-1">
+                    Your PLASCHEMA Card ID and primary healthcare facility have been assigned. Complete payment to activate your card immediately.
+                  </p>
+                </div>
+
+                <div className="p-5 rounded-2xl bg-paper-100 border border-paper-300 space-y-2.5 text-xs">
+                  <div className="flex justify-between">
+                    <span className="text-[#556b6d]">Beneficiary</span>
+                    <span className="font-semibold">{obCard.fullName}</span>
+                  </div>
+                  <div className="flex justify-between">
+                    <span className="text-[#556b6d]">Reserved Card ID</span>
+                    <span className="font-mono font-bold text-brand-700">{obCard.enrolleeId}</span>
+                  </div>
+                  <div className="flex justify-between">
+                    <span className="text-[#556b6d]">PLASCHEMA-Assigned Facility</span>
+                    <span className="font-semibold text-right">{obCard.primaryFacility}</span>
+                  </div>
+                  <div className="flex justify-between">
+                    <span className="text-[#556b6d]">Plan</span>
+                    <span className="font-medium">{obCard.planType}</span>
+                  </div>
+                  <div className="flex justify-between pt-2 border-t border-paper-300">
+                    <span className="font-semibold">Amount Due</span>
+                    <span className="font-editorial text-xl tabular-nums text-brand-700">
+                      ₦{obPayment.amountNaira.toLocaleString()}
+                    </span>
+                  </div>
+                </div>
+
+                <div className="flex flex-col sm:flex-row gap-3">
+                  {obPayment.provider !== 'mock' && (
+                    <a
+                      href={obPayment.paymentUrl}
+                      target="_blank"
+                      rel="noreferrer"
+                      className="flex-1 inline-flex items-center justify-center gap-2 py-3 px-4 rounded-xl border border-brand-600 text-brand-700 font-semibold text-xs hover:bg-brand-50"
+                    >
+                      Pay via Paystack <ExternalLink className="w-3.5 h-3.5" />
+                    </a>
+                  )}
+                  <button
+                    type="button"
+                    onClick={handleConfirmOnboardingPayment}
+                    disabled={obConfirming}
+                    className="flex-1 inline-flex items-center justify-center gap-2 py-3 px-4 rounded-xl bg-brand-600 hover:bg-brand-700 text-white font-semibold text-xs disabled:opacity-50"
+                  >
+                    <ShieldCheck className="w-4 h-4" />
+                    {obConfirming
+                      ? 'Confirming Payment…'
+                      : obPayment.provider === 'mock'
+                        ? 'Complete Payment & Activate Card'
+                        : 'I Have Paid — Verify & Activate Card'}
+                  </button>
+                </div>
+              </div>
+            )}
+
+            {/* STEP 3: Active Digital Insurance Card */}
+            {obStep === 'card' && obCard && (
+              <div className="space-y-5">
+                <div className="p-4 rounded-2xl bg-emerald-50 border border-emerald-200 text-emerald-900 flex items-start gap-3">
+                  <CheckCircle2 className="w-5 h-5 text-emerald-700 shrink-0 mt-0.5" />
+                  <div className="text-xs">
+                    <p className="font-bold">Enrolment Complete — Your PLASCHEMA Card Is Ready</p>
+                    <p className="mt-0.5">
+                      Present Card ID <strong className="font-mono">{obCard.enrolleeId}</strong> at your assigned facility or any accredited pharmacy for instant verification.
+                    </p>
+                  </div>
+                </div>
+
+                <div
+                  className="rounded-[22px] p-6 text-white bg-brand-900 shadow-lg space-y-4"
+                  style={{
+                    backgroundImage:
+                      'radial-gradient(circle at 95% 110%, rgba(238,116,87,0.28), transparent 45%), radial-gradient(circle at 10% -20%, rgba(28,149,139,0.35), transparent 50%)',
+                  }}
+                >
+                  <div className="flex items-start justify-between gap-3">
+                    <div className="flex items-center gap-2.5">
+                      <div className="w-10 h-10 rounded-xl bg-coral-500 flex items-center justify-center">
+                        <Plus className="w-5 h-5 text-white stroke-[2.8]" />
+                      </div>
+                      <div>
+                        <p className="text-[10.5px] uppercase tracking-[0.16em] text-[#b5dfd8] font-semibold">
+                          PLASCHEMA Digital Insurance Card
+                        </p>
+                        <p className="font-mono text-base font-bold">{obCard.enrolleeId}</p>
+                      </div>
+                    </div>
+                    <span className="px-3 py-1 rounded-full text-xs font-bold bg-emerald-500/25 text-emerald-100 border border-emerald-400/40">
+                      {obCard.coverStatus}
+                    </span>
+                  </div>
+
+                  <div>
+                    <p className="text-[11px] text-[#b5dfd8] uppercase">Beneficiary</p>
+                    <p className="font-editorial text-2xl">{obCard.fullName}</p>
+                    <p className="text-xs text-[#cfe3df] mt-0.5">{obCard.planType} · {obCard.lga} LGA</p>
+                  </div>
+
+                  <div className="p-3 rounded-xl bg-white/10 text-xs">
+                    <p className="text-[#b5dfd8] text-[10.5px] uppercase tracking-wider">PLASCHEMA-Assigned Primary Facility</p>
+                    <p className="font-semibold text-white mt-0.5">{obCard.primaryFacility}</p>
+                  </div>
+
+                  <div className="grid grid-cols-2 gap-3 pt-2 border-t border-white/15 text-xs">
+                    <div>
+                      <p className="text-[#b5dfd8]">Valid From</p>
+                      <p className="font-mono font-semibold">{obCard.effectiveFrom || '—'}</p>
+                    </div>
+                    <div className="text-right">
+                      <p className="text-[#b5dfd8]">Valid Until</p>
+                      <p className="font-mono font-semibold">{obCard.expiresAt ? obCard.expiresAt.slice(0, 10) : '—'}</p>
+                    </div>
+                  </div>
+                  {obCard.receiptNumber && (
+                    <p className="text-[11px] text-[#b5dfd8]">
+                      Electronic Receipt: <strong className="font-mono text-white">{obCard.receiptNumber}</strong>
+                    </p>
+                  )}
+                </div>
+
+                <div className="flex flex-wrap items-center justify-between gap-2">
+                  <button
+                    type="button"
+                    onClick={() => {
+                      setObStep('form');
+                      setObCard(null);
+                      setObPayment(null);
+                      setObName('');
+                      setObPhone('');
+                    }}
+                    className="px-4 py-2 rounded-xl border border-paper-300 text-xs font-semibold"
+                  >
+                    Enrol Another Beneficiary
+                  </button>
+                  <button
+                    type="button"
+                    onClick={() => window.print()}
+                    className="inline-flex items-center gap-1.5 px-4 py-2.5 rounded-xl bg-brand-600 hover:bg-brand-700 text-white text-xs font-semibold"
+                  >
+                    <Printer className="w-3.5 h-3.5" /> Print / Save Digital Card
+                  </button>
+                </div>
+              </div>
+            )}
+          </section>
+        )}
+
+        {/* TAB 2: Accredited Facilities */}
         {tab === 'facilities' && (
           <section className="space-y-5">
             <div className="flex flex-wrap items-end justify-between gap-4">
               <div>
                 <p className="eyebrow">Provider Directory</p>
                 <h2 className="font-editorial text-2xl mt-0.5">Accredited Healthcare Facilities</h2>
+                <p className="text-xs text-[#556b6d] mt-1">
+                  Primary facilities are assigned by PLASCHEMA based on your LGA of residence.
+                </p>
               </div>
               <div className="flex flex-wrap gap-2 w-full sm:w-auto">
                 <select
@@ -303,12 +747,12 @@ export default function CitizenPortalPage() {
           </section>
         )}
 
-        {/* TAB 2: Enrol / Renew / Complaint */}
+        {/* TAB 3: Complaints & Support */}
         {tab === 'enquire' && (
           <section className="max-w-2xl mx-auto card-base p-6 sm:p-8 space-y-5">
             <div>
-              <p className="eyebrow">Digital Self-Service</p>
-              <h2 className="font-editorial text-2xl mt-0.5">Submit an Enrolment, Renewal, or Complaint</h2>
+              <p className="eyebrow">Beneficiary Support</p>
+              <h2 className="font-editorial text-2xl mt-0.5">Log a Complaint or Support Enquiry</h2>
               <p className="text-xs text-[#556b6d] mt-1">
                 Every submission receives an instant reference number you can track anytime.
               </p>
@@ -344,12 +788,10 @@ export default function CitizenPortalPage() {
                   </div>
                 )}
 
-                <div className="grid grid-cols-2 sm:grid-cols-4 gap-2">
+                <div className="grid grid-cols-2 gap-2">
                   {[
-                    { id: 'enrolment', label: 'New Enrolment' },
-                    { id: 'renewal', label: 'Scheme Renewal' },
-                    { id: 'complaint', label: 'Log Complaint' },
-                    { id: 'enquiry', label: 'General Enquiry' },
+                    { id: 'complaint', label: 'Log a Facility Complaint' },
+                    { id: 'enquiry', label: 'General Support Enquiry' },
                   ].map((opt) => (
                     <button
                       type="button"
@@ -386,18 +828,6 @@ export default function CitizenPortalPage() {
                     </select>
                   </div>
 
-                  {(requestType === 'enrolment' || requestType === 'renewal') && (
-                    <div>
-                      <label htmlFor="p-plan" className="block text-xs font-semibold text-[#3e5759] mb-1">Plan</label>
-                      <select id="p-plan" value={planType} onChange={(e) => setPlanType(e.target.value)} className="select-base">
-                        <option value="Informal Sector (Individual)">Informal Sector — Individual</option>
-                        <option value="Informal Sector (Family of 6)">Informal Sector — Family of 6</option>
-                        <option value="Formal Sector">Formal Sector (Civil Servants)</option>
-                        <option value="BHCPF / Equity">BHCPF / Equity (Vulnerable Groups)</option>
-                      </select>
-                    </div>
-                  )}
-
                   {requestType === 'complaint' && (
                     <div>
                       <label htmlFor="p-cat" className="block text-xs font-semibold text-[#3e5759] mb-1">Complaint Type</label>
@@ -423,7 +853,7 @@ export default function CitizenPortalPage() {
                     value={details}
                     onChange={(e) => setDetails(e.target.value)}
                     className="input-base"
-                    placeholder="Share your preferred facility, complaint details, or question…"
+                    placeholder="Describe the issue, facility involved, or question…"
                   />
                 </div>
 
@@ -432,14 +862,14 @@ export default function CitizenPortalPage() {
                   disabled={submitting}
                   className="w-full py-3 rounded-xl bg-brand-600 hover:bg-brand-700 text-white text-sm font-semibold disabled:opacity-50 transition-colors"
                 >
-                  {submitting ? 'Submitting…' : 'Submit Request'}
+                  {submitting ? 'Submitting…' : 'Submit'}
                 </button>
               </form>
             )}
           </section>
         )}
 
-        {/* TAB 3: Track Reference */}
+        {/* TAB 4: Track Reference */}
         {tab === 'track' && (
           <section className="max-w-xl mx-auto card-base p-6 sm:p-8 space-y-5">
             <div>
@@ -498,7 +928,7 @@ export default function CitizenPortalPage() {
           </section>
         )}
 
-        {/* TAB 4: Verify Payment Receipt */}
+        {/* TAB 5: Verify Payment Receipt */}
         {tab === 'receipt' && (
           <section className="max-w-xl mx-auto card-base p-6 sm:p-8 space-y-5">
             <div>
@@ -547,8 +977,20 @@ export default function CitizenPortalPage() {
                 <dl className="grid grid-cols-2 gap-y-2 text-xs text-[#3e5759]">
                   {payResult.enrolleeId && (
                     <>
-                      <dt>Enrollee ID</dt>
+                      <dt>Card ID</dt>
                       <dd className="text-right font-mono font-semibold">{payResult.enrolleeId}</dd>
+                    </>
+                  )}
+                  {payResult.primaryFacility && (
+                    <>
+                      <dt>Assigned Facility</dt>
+                      <dd className="text-right font-semibold">{payResult.primaryFacility}</dd>
+                    </>
+                  )}
+                  {payResult.receiptNumber && (
+                    <>
+                      <dt>Receipt No.</dt>
+                      <dd className="text-right font-mono">{payResult.receiptNumber}</dd>
                     </>
                   )}
                   <dt>Coverage Status</dt>
@@ -567,7 +1009,7 @@ export default function CitizenPortalPage() {
           </section>
         )}
 
-        {/* TAB 5: Scheme FAQs */}
+        {/* TAB 6: Scheme FAQs */}
         {tab === 'faqs' && (
           <section className="max-w-3xl mx-auto space-y-4">
             <div>
