@@ -49,9 +49,9 @@ export interface EnrolleeCardData {
  * (7.18:1 on the card) rather than the 700 step the light dashboard needs.
  */
 const BRAND = {
-  mark: '#74ba03',   // brand-500
-  fill: '#4d7d02',   // brand-600
-  deep: '#3b6102',   // brand-700
+  mark: '#1c958b',   // brand-500
+  fill: '#157a74',   // brand-600
+  deep: '#0f5f5b',   // brand-700
 } as const;
 
 export class PdfGeneratorService {

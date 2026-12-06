@@ -92,26 +92,28 @@ export default function ServiceCataloguePage() {
   return (
     <div className="space-y-6">
       <RoleNotice path="/services" />
-      <header className="flex flex-wrap items-start justify-between gap-4">
+      <header className="flex flex-wrap items-end justify-between gap-4">
         <div>
-          <h1 className="text-xl font-bold text-slate-900 dark:text-white">Services &amp; Locations</h1>
-          <p className="text-xs text-slate-500 dark:text-slate-400 mt-1">
-            What the assistant offers enrollees, and where it tells them to go.
+          <p className="eyebrow">Network · Accredited Providers</p>
+          <h1 className="font-editorial text-[32px] leading-tight text-[#0e2a2d] dark:text-white mt-1">
+            Facilities &amp; Services Directory
+          </h1>
+          <p className="text-sm text-[#3e5759] dark:text-[#94b3b0] mt-1">
+            What the assistant offers enrollees, and the accredited facilities &amp; centres it directs them to.
           </p>
         </div>
         <div className="flex items-center gap-2">
           <button
             onClick={load}
             disabled={loading}
-            className="inline-flex items-center gap-2 px-3 py-2 rounded-xl text-xs font-bold border border-slate-200 dark:border-slate-700 text-slate-700 dark:text-slate-200 hover:bg-slate-50 dark:hover:bg-slate-800 disabled:opacity-50"
+            className="inline-flex items-center gap-2 px-3.5 py-2 rounded-xl text-xs font-semibold border border-paper-300 dark:border-surface-border bg-white dark:bg-surface-card text-[#0e2a2d] dark:text-[#dcebe8] hover:border-brand-300 dark:hover:border-brand-600 disabled:opacity-50 transition-colors"
           >
             <RefreshCw className={`w-3.5 h-3.5 ${loading ? 'animate-spin' : ''}`} />
             Refresh
           </button>
           <button
             onClick={() => setAdding(true)}
-            className="inline-flex items-center gap-2 px-3 py-2 rounded-xl text-xs font-bold text-white shadow-md"
-            style={{ background: 'linear-gradient(135deg, #3b6102, #4d7d02)' }}
+            className="inline-flex items-center gap-2 px-3.5 py-2 rounded-xl text-xs font-semibold bg-brand-600 hover:bg-brand-700 text-white shadow-sm transition-colors"
           >
             <Plus className="w-3.5 h-3.5" />
             {tab === 'services' ? 'Add service' : 'Add location'}
@@ -345,8 +347,7 @@ function Dialog({ title, intro, children, onClose, onSubmit, saving, error }: {
           <button
             type="submit"
             disabled={saving}
-            className="px-4 py-2 rounded-xl text-xs font-bold text-white shadow-md disabled:opacity-50"
-            style={{ background: 'linear-gradient(135deg, #3b6102, #4d7d02)' }}
+            className="px-4 py-2 rounded-xl text-xs font-bold bg-brand-600 hover:bg-brand-700 text-white shadow-md disabled:opacity-50"
           >
             {saving ? 'Saving…' : 'Save'}
           </button>

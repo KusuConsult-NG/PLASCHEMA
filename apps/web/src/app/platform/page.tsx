@@ -229,8 +229,7 @@ export default function PlatformConsolePage() {
           </button>
           <button
             onClick={() => setShowCreate(true)}
-            className="inline-flex items-center gap-2 px-3 py-2 rounded-xl text-xs font-bold text-white shadow-md"
-            style={{ background: 'linear-gradient(135deg, #3b6102, #4d7d02)' }}
+            className="inline-flex items-center gap-2 px-3 py-2 rounded-xl text-xs font-bold bg-brand-600 hover:bg-brand-700 text-white shadow-md"
           >
             <Plus className="w-3.5 h-3.5" />
             Onboard agency
@@ -878,8 +877,7 @@ function CreateAgencyDialog({ onClose, onCreated }: { onClose: () => void; onCre
           <button
             type="submit"
             disabled={saving}
-            className="px-4 py-2 rounded-xl text-xs font-bold text-white shadow-md disabled:opacity-50"
-            style={{ background: 'linear-gradient(135deg, #3b6102, #4d7d02)' }}
+            className="px-4 py-2 rounded-xl text-xs font-bold bg-brand-600 hover:bg-brand-700 text-white shadow-md disabled:opacity-50"
           >
             {saving ? 'Creating…' : 'Create agency'}
           </button>

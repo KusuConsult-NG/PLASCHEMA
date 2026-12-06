@@ -592,8 +592,7 @@ export default function KnowledgePage() {
           <button
             disabled={uploading}
             onClick={() => fileInputRef.current?.click()}
-            className="flex items-center gap-2 px-4 py-2.5 rounded-xl text-white font-semibold transition-all text-sm shadow-md disabled:opacity-50"
-            style={{ background: 'linear-gradient(135deg, #3b6102, #4d7d02)' }}
+            className="flex items-center gap-2 px-4 py-2.5 rounded-xl bg-brand-600 hover:bg-brand-700 text-white font-semibold transition-all text-sm shadow-md disabled:opacity-50"
           >
             {uploading ? <Loader2 className="w-4 h-4 animate-spin" /> : <Upload className="w-4 h-4" />}
             Upload Policy Docs

@@ -89,12 +89,12 @@ async function openAs(page: Page, member: Member, path = '/') {
   await page.waitForLoadState('networkidle');
 }
 
-const ADMIN_ONLY = ['Automation Workflows', 'WhatsApp Broadcasts', 'Agent Provisioning', 'Branding & White Label'];
+const ADMIN_ONLY = ['Enrollee Notices', 'Agent Provisioning', 'System Health'];
 
 test('an administrator still sees the whole dashboard', async ({ page }) => {
   await openAs(page, await seedMember('ADMIN'));
   const nav = page.locator('nav');
-  for (const label of [...ADMIN_ONLY, 'Appointments', 'Callback Queue', 'Enrollees & Contacts']) {
+  for (const label of [...ADMIN_ONLY, 'Enrolment Appointments', 'Callbacks', 'Enrollees']) {
     await expect(nav.getByText(label, { exact: false }).first()).toBeVisible({ timeout: 15000 });
   }
 });
@@ -104,8 +104,8 @@ test('a front-desk officer is not offered the agency administration screens', as
   const nav = page.locator('nav');
 
   // Their own work is there.
-  await expect(nav.getByText('Callback Queue', { exact: false }).first()).toBeVisible({ timeout: 15000 });
-  await expect(nav.getByText('Appointments', { exact: false }).first()).toBeVisible();
+  await expect(nav.getByText('Callbacks', { exact: false }).first()).toBeVisible({ timeout: 15000 });
+  await expect(nav.getByText('Enrolment Appointments', { exact: false }).first()).toBeVisible();
 
   // The administration surface is not.
   for (const label of ADMIN_ONLY) {
@@ -121,8 +121,8 @@ test('a read-only member is told the screen is read-only rather than left to gue
 test('hiding a link is cosmetic: forcing the URL still explains and still refuses', async ({ page }) => {
   // The officer edits localStorage, or simply types the path. The screen must
   // say what is happening — not render the admin UI and fail on click.
-  await openAs(page, await seedMember('AGENT'), '/workflows');
+  await openAs(page, await seedMember('AGENT'), '/broadcasts');
   await expect(page.getByText(/not available to you/i)).toBeVisible({ timeout: 15000 });
   // And nothing from the real screen is drawn behind it.
-  await expect(page.getByRole('button', { name: /new workflow/i })).toHaveCount(0);
+  await expect(page.getByRole('button', { name: /new broadcast/i })).toHaveCount(0);
 });

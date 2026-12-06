@@ -303,8 +303,7 @@ export default function CrmPage() {
           )}
           <button
             onClick={() => setModalType(tab === 'contacts' ? 'contact' : tab === 'leads' ? 'lead' : tab === 'deals' ? 'deal' : 'ticket')}
-            className="flex items-center gap-2 px-4 py-2.5 rounded-xl text-white font-semibold transition-all text-sm shadow-md"
-            style={{ background: 'linear-gradient(135deg, #3b6102, #4d7d02)' }}
+            className="flex items-center gap-2 px-4 py-2.5 rounded-xl bg-brand-600 hover:bg-brand-700 text-white font-semibold transition-all text-sm shadow-md"
           >
             <Plus className="w-4 h-4" />
             Add {tab === 'contacts' ? 'Enrollee' : tab === 'leads' ? 'Inquiry' : tab === 'deals' ? 'Programme Record' : 'Case Ticket'}
@@ -746,9 +745,7 @@ function LeadsTable({ data, loading, onAdd, onRefresh, onDelete }: { data: any[]
       description="A lead is created when the AI qualifies a customer in conversation, or you can add one yourself."
       actions={[
         { label: 'Add a lead', primary: true, icon: Plus, onClick: onAdd },
-        { label: 'Automate this', href: '/workflows' },
       ]}
-      hint="Tip: a workflow on the “Message received” trigger can create leads automatically."
     />
   );
   return (
@@ -967,10 +964,9 @@ function TicketsTable({ data, loading, onAdd, onRefresh, onDelete }: { data: any
     <SharedEmptyState
       icon={TicketCheck}
       title="No open tickets"
-      description="Tickets appear here when a customer reports a problem, or when a workflow opens one for you."
+      description="Tickets appear here when an enrollee reports a problem or an officer logs one."
       actions={[
         { label: 'Open a ticket', primary: true, icon: Plus, onClick: onAdd },
-        { label: 'Automate this', href: '/workflows' },
       ]}
     />
   );

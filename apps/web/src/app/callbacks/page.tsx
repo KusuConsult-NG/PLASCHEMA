@@ -323,25 +323,26 @@ export default function CallbacksPage() {
   return (
     <div className="space-y-6">
       <RoleNotice path="/callbacks" />
-      <div className="flex items-start justify-between gap-4 flex-wrap">
+      <div className="flex items-end justify-between gap-4 flex-wrap">
         <div>
-          <h2 className="text-2xl font-bold text-slate-900 dark:text-white flex items-center gap-2">
-            <PhoneCall className="w-6 h-6 text-brand-700 dark:text-brand-300" /> Callback Queue
-          </h2>
-          <p className="text-slate-600 dark:text-slate-400 text-sm mt-1">
+          <p className="eyebrow">Today · Callback Queue</p>
+          <h1 className="font-editorial text-[32px] leading-tight text-[#0e2a2d] dark:text-white mt-1">
+            Callbacks
+          </h1>
+          <p className="text-[#3e5759] dark:text-[#94b3b0] text-sm mt-1">
             Enrollees owed a call back — including scheduled convenient times and automatic resolution callbacks.
           </p>
         </div>
         <div className="flex items-center gap-2">
           <button
             onClick={openBookModal}
-            className="flex items-center gap-2 px-4 py-2.5 rounded-xl border border-brand-600 text-brand-700 dark:text-brand-300 hover:bg-brand-50 dark:hover:bg-brand-950/40 font-semibold text-sm transition-all"
+            className="flex items-center gap-2 px-4 py-2.5 rounded-xl border border-brand-600 bg-white dark:bg-surface-card text-brand-700 dark:text-brand-300 hover:bg-brand-50 dark:hover:bg-surface-raised font-semibold text-xs transition-colors"
           >
             <Plus className="w-4 h-4" /> Book callback
           </button>
           <button
             onClick={load}
-            className="flex items-center gap-2 px-4 py-2.5 rounded-xl bg-brand-600 hover:bg-brand-700 text-white font-semibold text-sm transition-all shadow-sm"
+            className="flex items-center gap-2 px-4 py-2.5 rounded-xl bg-brand-600 hover:bg-brand-700 text-white font-semibold text-xs transition-colors shadow-sm"
           >
             <RefreshCw className="w-4 h-4" /> Refresh
           </button>

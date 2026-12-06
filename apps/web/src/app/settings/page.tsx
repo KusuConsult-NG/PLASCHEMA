@@ -224,13 +224,13 @@ function TwoStepPanel({ org, authHeaders, showToast, onSaved }: any) {
           <a href={setup.otpauthUrl} className="text-xs text-blue-700 dark:text-blue-400 underline">Open in an authenticator app on this device</a>
           <div className="flex gap-2">
             <input className="px-3 py-2 rounded-xl border border-slate-200 dark:border-slate-700 bg-white dark:bg-slate-950 text-sm font-mono" value={code} onChange={(e) => setCode(e.target.value)} placeholder="123456" inputMode="numeric" autoComplete="one-time-code" aria-label="Code from the app" required />
-            <button className="px-3 py-2 rounded-xl text-white bg-[#3b6102] text-xs font-bold" disabled={busy}>Turn on</button>
+            <button className="px-3 py-2 rounded-xl text-white bg-brand-600 hover:bg-brand-700 text-xs font-bold" disabled={busy}>Turn on</button>
           </div>
         </form>
       ) : (
         <div className="flex flex-wrap items-center gap-3">
           <p className="text-sm text-slate-700 dark:text-slate-300">Off. Anyone with your password can sign in as you.</p>
-          <button className="px-3 py-2 rounded-xl text-white bg-[#3b6102] text-xs font-bold" disabled={busy} onClick={() => run(async () => setSetup(await api.auth.mfaSetup()))}>Set up</button>
+          <button className="px-3 py-2 rounded-xl text-white bg-brand-600 hover:bg-brand-700 text-xs font-bold" disabled={busy} onClick={() => run(async () => setSetup(await api.auth.mfaSetup()))}>Set up</button>
         </div>
       )}
       {codes.length > 0 && (

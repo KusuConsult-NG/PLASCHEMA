@@ -20,13 +20,24 @@ import { CallRecordingPlayer } from '@/components/CallRecordingPlayer';
 import { AlertTriangle, ClipboardList, Clock, EyeOff, Lock, RefreshCw, Send, ShieldCheck } from 'lucide-react';
 
 const STAGES = ['RECEIVED', 'CLASSIFIED', 'ASSIGNED', 'UNDER_REVIEW', 'ACTION_IN_PROGRESS', 'RESOLVED', 'CLOSED', 'REOPENED'] as const;
-const CATEGORIES = ['roads', 'water', 'waste', 'electricity', 'health', 'education', 'security', 'misconduct', 'environment', 'project', 'service_delay', 'other'];
+const CATEGORIES = [
+  'illegal_charges',
+  'drugs_out_of_stock',
+  'refused_treatment',
+  'quality_of_care',
+  'staff_conduct',
+  'id_card',
+  'enrolment_issue',
+  'referral_delay',
+  'service_delay',
+  'other',
+];
 const label = (s: string) => s.toLowerCase().replace(/_/g, ' ');
 
-const card = 'rounded-2xl border border-slate-200 dark:border-slate-800 bg-white dark:bg-slate-900';
-const input = 'w-full rounded-xl border border-slate-200 dark:border-slate-700 bg-white dark:bg-slate-950 px-3 py-2 text-sm text-slate-900 dark:text-slate-100';
-const btn = 'inline-flex items-center gap-2 px-3 py-2 rounded-xl text-xs font-bold border border-slate-200 dark:border-slate-700 text-slate-700 dark:text-slate-200 hover:bg-slate-50 dark:hover:bg-slate-800 disabled:opacity-50';
-const primary = 'inline-flex items-center gap-2 px-3 py-2 rounded-xl text-xs font-bold text-white bg-[#3b6102] hover:bg-[#2f4e02] disabled:opacity-50';
+const card = 'card-base';
+const input = 'input-base !py-2';
+const btn = 'inline-flex items-center gap-2 px-3 py-2 rounded-xl text-xs font-semibold border border-paper-300 dark:border-surface-border bg-white dark:bg-surface-card text-[#0e2a2d] dark:text-[#dcebe8] hover:border-brand-300 dark:hover:border-brand-600 disabled:opacity-50 transition-colors';
+const primary = 'inline-flex items-center gap-2 px-3 py-2 rounded-xl text-xs font-semibold text-white bg-brand-600 hover:bg-brand-700 disabled:opacity-50 transition-colors';
 
 function stageTone(stage: string) {
   if (stage === 'RESOLVED' || stage === 'CLOSED') return 'bg-emerald-50 text-emerald-800 dark:bg-emerald-950/40 dark:text-emerald-300';
@@ -96,10 +107,11 @@ export default function CasesPage() {
   return (
     <div className="space-y-6">
       <RoleNotice path="/cases" />
-      <header className="flex flex-wrap items-start justify-between gap-4">
+      <header className="flex flex-wrap items-end justify-between gap-4">
         <div>
-          <h1 className="text-xl font-bold text-slate-900 dark:text-white">Cases</h1>
-          <p className="text-xs text-slate-500 dark:text-slate-400 mt-1 max-w-2xl">
+          <p className="eyebrow">Enrollees · Case Management</p>
+          <h1 className="font-editorial text-[32px] leading-tight text-[#0e2a2d] dark:text-white mt-1">Complaints &amp; Cases</h1>
+          <p className="text-sm text-[#3e5759] dark:text-[#94b3b0] mt-1 max-w-2xl">
             Complaints from enrollees: illegal charges at a facility, drugs out of stock, refused or poor care, delays. A case stays open until its outcome is
             recorded. Referring it to a team does not resolve it.
             {isLiaison && <> You are signed in as the liaison for <strong>{me.mdaName}</strong> and see only cases referred to it.</>}
@@ -109,16 +121,16 @@ export default function CasesPage() {
       </header>
 
       {summary && (
-        <section aria-label="Summary" className="grid gap-3 grid-cols-2 sm:grid-cols-4">
+        <section aria-label="Summary" className="grid gap-4 grid-cols-2 sm:grid-cols-4">
           {[
             ['Open', STAGES.filter((s) => s !== 'RESOLVED' && s !== 'CLOSED').reduce((n, s) => n + (summary.byStage[s] ?? 0), 0)],
             ['Overdue', summary.overdue],
             ['Awaiting team response', summary.referralsAwaitingResponse],
             ['Resolved', (summary.byStage.RESOLVED ?? 0) + (summary.byStage.CLOSED ?? 0)],
           ].map(([k, v]) => (
-            <div key={k as string} className={`${card} p-4`}>
-              <p className="text-[11px] font-semibold text-slate-500 uppercase tracking-wide">{k}</p>
-              <p className={`text-2xl font-bold tabular-nums mt-1 ${k === 'Overdue' && Number(v) > 0 ? 'text-rose-700 dark:text-rose-400' : 'text-slate-900 dark:text-white'}`}>{v as number}</p>
+            <div key={k as string} className={`${card} p-5`}>
+              <p className="eyebrow">{k}</p>
+              <p className={`font-editorial text-3xl tabular-nums mt-2 ${k === 'Overdue' && Number(v) > 0 ? 'text-coral-700 dark:text-coral-400' : 'text-[#0e2a2d] dark:text-white'}`}>{v as number}</p>
             </div>
           ))}
         </section>

@@ -17,27 +17,43 @@
 // failed AA at the exact moment the pointer was on it, and failed it worse
 // than at rest (4.18:1, itself under the 4.5 line).
 const brand = {
-  50: '#f5faea',
-  100: '#e7f4c9',
-  200: '#d0e999',
-  300: '#b0d95f',
-  400: '#8fc22c',
-  500: '#74ba03',
-  600: '#4d7d02',
-  700: '#3b6102',
-  800: '#2b4703',
-  900: '#1a2c02',
-  950: '#0d1708',
+  50: '#edf7f5',
+  100: '#d9efeb',
+  200: '#b5dfd8',
+  300: '#7fcabf',
+  400: '#3faea1',
+  500: '#1c958b',
+  600: '#157a74',
+  700: '#0f5f5b',
+  800: '#0f4c50',
+  900: '#0b3b3e',
+  950: '#082c2e',
 };
 
-// The green-tinted dark surfaces, which were six near-identical hexes spread
-// across the pages that use them.
+const coral = {
+  50: '#fef3ef',
+  100: '#fce4dc',
+  200: '#f8c5b5',
+  400: '#f18c72',
+  500: '#ee7457',
+  600: '#c94f35',
+  700: '#a83f29',
+};
+
+const paper = {
+  50: '#fbf9f5',
+  100: '#f6f3ee',
+  200: '#ede8e0',
+  300: '#e8e2d8',
+};
+
+// Deep clinical teal dark surfaces for dark mode.
 const surface = {
-  canvas: '#070d04',
-  card: '#0d1708',
-  raised: '#14240c',
-  border: '#1c3310',
-  muted: '#284717',
+  canvas: '#061a1b',
+  card: '#0a2224',
+  raised: '#0f2d30',
+  border: '#173e42',
+  muted: '#205156',
 };
 
 module.exports = {
@@ -51,17 +67,16 @@ module.exports = {
     extend: {
       colors: {
         brand,
+        coral,
+        paper,
         surface,
-        // `indigo`, `blue` and `purple` were each redefined to the ramp above.
-        // That is deliberately NOT done any more. It made three semantic
-        // families render as one green: scheduling draws booking chips blue
-        // and reservation chips purple, so the two statuses were the same
-        // colour on screen, and every `text-blue-600` in the app — toast
-        // info icons, ticket references, focus rings — came out acid green.
-        // Anything that genuinely means "the brand" names `brand-*`.
+        // Semantic families (`indigo`, `blue`, `purple`, `red`, `emerald`, `amber`)
+        // are deliberately left untouched so status chips and alerts keep their
+        // real colours. Anything that means "the brand" names `brand-*` or `coral-*`.
       },
       fontFamily: {
-        sans: ['Inter', 'system-ui', 'sans-serif'],
+        sans: ['Inter', 'system-ui', '-apple-system', 'sans-serif'],
+        serif: ['Iowan Old Style', 'Palatino Linotype', 'Palatino', 'Book Antiqua', 'Georgia', 'serif'],
       },
     },
   },
