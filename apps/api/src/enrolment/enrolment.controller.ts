@@ -4,11 +4,15 @@ import { JwtAuthGuard } from '../auth/jwt-auth.guard';
 import { RolesGuard } from '../common/guards/roles.guard';
 import { Roles } from '../common/decorators/roles.decorator';
 import { RenewalReminderService } from './renewal-reminder.service';
+import { ProviderVerificationService } from './provider-verification.service';
 
 @Controller('api/enrolments')
 @UseGuards(JwtAuthGuard, RolesGuard)
 export class EnrolmentController {
-  constructor(private readonly renewals: RenewalReminderService) {}
+  constructor(
+    private readonly renewals: RenewalReminderService,
+    private readonly providerVerification: ProviderVerificationService,
+  ) {}
 
   @Get()
   async list(
@@ -32,5 +36,13 @@ export class EnrolmentController {
   @Roles('OWNER', 'ADMIN')
   async runSweep(@Req() req: { user: AuthUser }) {
     return this.renewals.sweepOrganization(req.user.organizationId);
+  }
+
+  @Get(':contactId/card')
+  async getCard(
+    @Req() req: { user: AuthUser },
+    @Param('contactId') contactId: string,
+  ) {
+    return this.providerVerification.getOrIssueInsuranceCard(req.user.organizationId, contactId);
   }
 }

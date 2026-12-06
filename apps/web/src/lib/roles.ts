@@ -29,6 +29,7 @@ export const SCREENS: Record<string, { view: Role[]; write: Role[]; label: strin
   '/cases':               { view: ALL,    write: DESK,   label: 'Complaints & Cases' },
   '/broadcasts':          { view: ADMINS, write: ADMINS, label: 'Enrollee Notices' },
   '/services':            { view: ALL,    write: ADMINS, label: 'Facilities Directory' },
+  '/provider-portal':     { view: ALL,    write: ALL,    label: 'Provider Verification' },
   '/knowledge':           { view: ALL,    write: ADMINS, label: 'Knowledge Base' },
   '/analytics':           { view: ALL,    write: ALL,    label: 'Insights' },
   '/telephony':           { view: ALL,    write: DESK,   label: 'Telephone Service' },

@@ -32,6 +32,7 @@ import {
   CreditCard,
   UserCheck,
   Globe,
+  ShieldCheck,
 } from 'lucide-react';
 import { io } from 'socket.io-client';
 
@@ -313,6 +314,7 @@ export default function RootLayout({ children }: { children: React.ReactNode }) 
 
                           {section('Network', [
                             link('/services', <Building2 className="w-4 h-4" />, 'Facilities Directory'),
+                            link('/provider-portal', <ShieldCheck className="w-4 h-4" />, 'Provider Verification'),
                             <SidebarLink
                               key="/portal"
                               href="/portal"

@@ -13,6 +13,9 @@ import {
   AlertTriangle,
   Sparkles,
   X,
+  CreditCard,
+  Printer,
+  Plus,
 } from 'lucide-react';
 
 interface EnrolmentItem {
@@ -53,6 +56,18 @@ export default function EnrolmentsPage() {
   const [notice, setNotice] = useState<string | null>(null);
   const [busyId, setBusyId] = useState<string | null>(null);
   const [sweeping, setSweeping] = useState(false);
+  const [cardModal, setCardModal] = useState<{
+    enrolleeId: string;
+    fullName: string;
+    phoneNumber: string;
+    lga: string | null;
+    planType: string;
+    primaryFacility: string | null;
+    coverStatus: string;
+    effectiveFrom: string | null;
+    expiresAt: string | null;
+    helpline: string;
+  } | null>(null);
 
   const load = useCallback(async () => {
     setLoading(true);
@@ -95,6 +110,22 @@ export default function EnrolmentsPage() {
       await load();
     } catch (e: any) {
       setError(e?.message || 'Could not send renewal reminder.');
+    } finally {
+      setBusyId(null);
+    }
+  };
+
+  const openCard = async (contactId: string) => {
+    setBusyId(contactId);
+    setError(null);
+    try {
+      const res = await apiFetch(`${API_URL}/api/enrolments/${contactId}/card`);
+      const data = await res.json();
+      if (!res.ok) throw new Error(data?.message || `HTTP ${res.status}`);
+      setCardModal(data);
+      await load();
+    } catch (e: any) {
+      setError(e?.message || 'Could not load insurance card.');
     } finally {
       setBusyId(null);
     }
@@ -336,7 +367,15 @@ export default function EnrolmentsPage() {
                           'None'
                         )}
                       </td>
-                      <td className="px-5 py-3.5 text-right whitespace-nowrap">
+                      <td className="px-5 py-3.5 text-right whitespace-nowrap space-x-2">
+                        <button
+                          onClick={() => void openCard(item.contactId)}
+                          disabled={busyId === item.contactId}
+                          className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-lg border border-paper-300 dark:border-surface-border text-xs font-semibold text-[#0e2a2d] dark:text-[#dcebe8] hover:border-brand-400 disabled:opacity-50"
+                        >
+                          <CreditCard className="w-3.5 h-3.5" />
+                          ID Card
+                        </button>
                         <button
                           onClick={() => void sendReminder(item.contactId, item.fullName)}
                           disabled={busyId === item.contactId}
@@ -354,6 +393,83 @@ export default function EnrolmentsPage() {
           </div>
         )}
       </div>
+
+      {/* Digital Insurance Card Modal */}
+      {cardModal && (
+        <div className="fixed inset-0 z-50 bg-[#082c2e]/60 backdrop-blur-sm flex items-center justify-center p-4">
+          <div className="card-base w-full max-w-md p-6 space-y-5">
+            <div className="flex items-center justify-between">
+              <div>
+                <p className="eyebrow">Digital Insurance Card</p>
+                <h2 className="font-editorial text-2xl text-[#0e2a2d] dark:text-white mt-0.5">
+                  Enrollee ID Card
+                </h2>
+              </div>
+              <button onClick={() => setCardModal(null)} aria-label="Close card" className="p-1.5 rounded-lg hover:bg-paper-200 dark:hover:bg-surface-raised">
+                <X className="w-4 h-4" />
+              </button>
+            </div>
+
+            <div
+              className="rounded-[22px] p-6 text-white bg-brand-900 shadow-lg space-y-4"
+              style={{
+                backgroundImage:
+                  'radial-gradient(circle at 95% 110%, rgba(238,116,87,0.28), transparent 45%), radial-gradient(circle at 10% -20%, rgba(28,149,139,0.35), transparent 50%)',
+              }}
+            >
+              <div className="flex items-start justify-between gap-3">
+                <div className="flex items-center gap-2.5">
+                  <div className="w-9 h-9 rounded-xl bg-coral-500 flex items-center justify-center">
+                    <Plus className="w-5 h-5 text-white stroke-[2.8]" />
+                  </div>
+                  <div>
+                    <p className="text-[10.5px] uppercase tracking-[0.16em] text-[#b5dfd8] font-semibold">PLASCHEMA</p>
+                    <p className="font-mono text-sm font-bold">{cardModal.enrolleeId}</p>
+                  </div>
+                </div>
+                <span className="px-2.5 py-1 rounded-full text-[11px] font-bold bg-white/15">
+                  {cardModal.coverStatus}
+                </span>
+              </div>
+
+              <div>
+                <p className="text-[11px] text-[#b5dfd8] uppercase">Beneficiary</p>
+                <p className="font-editorial text-2xl">{cardModal.fullName}</p>
+                <p className="text-xs text-[#cfe3df] mt-0.5">{cardModal.planType} · {cardModal.lga || 'Plateau State'}</p>
+              </div>
+
+              <div className="grid grid-cols-2 gap-3 pt-3 border-t border-white/15 text-xs">
+                <div>
+                  <p className="text-[#b5dfd8]">Valid From</p>
+                  <p className="font-mono font-semibold">{cardModal.effectiveFrom || '—'}</p>
+                </div>
+                <div className="text-right">
+                  <p className="text-[#b5dfd8]">Expires</p>
+                  <p className="font-mono font-semibold">{cardModal.expiresAt ? cardModal.expiresAt.slice(0, 10) : '—'}</p>
+                </div>
+              </div>
+              <p className="text-[11px] text-[#b5dfd8]">
+                Verify at any accredited clinic or pharmacy using Card ID <strong>{cardModal.enrolleeId}</strong> · Helpline {cardModal.helpline}
+              </p>
+            </div>
+
+            <div className="flex justify-end gap-2">
+              <button
+                onClick={() => window.print()}
+                className="inline-flex items-center gap-1.5 px-4 py-2 rounded-xl bg-brand-600 hover:bg-brand-700 text-white text-xs font-semibold"
+              >
+                <Printer className="w-3.5 h-3.5" /> Print / Save Card
+              </button>
+              <button
+                onClick={() => setCardModal(null)}
+                className="px-4 py-2 rounded-xl border border-paper-300 dark:border-surface-border text-xs font-semibold"
+              >
+                Close
+              </button>
+            </div>
+          </div>
+        </div>
+      )}
     </div>
   );
 }
