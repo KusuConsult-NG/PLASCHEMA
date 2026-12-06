@@ -5,7 +5,8 @@ import {
   UnauthorizedException,
 } from '@nestjs/common';
 import { randomBytes } from 'crypto';
-import { prisma } from '@ace/database';
+import { prisma, withWhatsAppCredentials } from '@ace/database';
+import { WhatsAppCloudClient } from '@ace/whatsapp-sdk';
 import { AceLogger } from '../config/logger';
 import { PlaschemaEnrolmentService, type FinalizeOutcome } from '../enrolment/enrolment.service';
 import type { PaymentProvider, PaymentTransactionStatus } from './payment-provider.interface';
@@ -462,11 +463,47 @@ export class PaymentsService {
       },
     );
 
+    // Issue a persistent electronic receipt number and best-effort WhatsApp acknowledgement.
+    const receiptNumber = this.generateReceiptNumber();
+    const receiptIssuedAt = new Date().toISOString();
+    try {
+      const fresh = await prisma.contact.findUnique({ where: { id: contact.id } });
+      if (fresh) {
+        const freshMeta = (fresh.metadata as Record<string, any>) || {};
+        await prisma.contact.update({
+          where: { id: contact.id },
+          data: {
+            metadata: {
+              ...freshMeta,
+              paymentReceiptNumber: freshMeta.paymentReceiptNumber || receiptNumber,
+              paymentReceiptIssuedAt: freshMeta.paymentReceiptIssuedAt || receiptIssuedAt,
+              paymentPaidAt: freshMeta.paymentPaidAt || verified.paidAt || receiptIssuedAt,
+              paymentChannel: verified.channel || freshMeta.paymentChannel || 'checkout',
+            },
+          },
+        });
+        await this.sendReceiptNotification(contact.organizationId, fresh, {
+          receiptNumber: freshMeta.paymentReceiptNumber || receiptNumber,
+          reference: verified.reference,
+          amountNaira,
+          planType: String(freshMeta.planType || 'Informal Sector Plan'),
+          enrolleeId: enrolment.enrolleeId,
+        });
+      }
+    } catch (err) {
+      log.warn('payment_receipt_post_process_failed', {
+        contactId: contact.id,
+        reference: verified.reference,
+        error: err instanceof Error ? err.message : String(err),
+      });
+    }
+
     log.info('payment_transitioned_to_paid', {
       organizationId: contact.organizationId,
       contactId: contact.id,
       reference: verified.reference,
       amountNaira,
+      receiptNumber,
       liveSynced: enrolment.liveSynced,
       enrolleeId: enrolment.enrolleeId,
     });
@@ -481,6 +518,143 @@ export class PaymentsService {
       alreadyPaid: false,
       enrolment,
     };
+  }
+
+  /**
+   * Lists all payment transactions for an agency with summary totals.
+   */
+  async listPayments(
+    organizationId: string,
+    filters?: { status?: string; search?: string },
+  ) {
+    const contacts = await prisma.contact.findMany({
+      where: { organizationId },
+      orderBy: { updatedAt: 'desc' },
+      take: 500,
+    });
+
+    const all = contacts
+      .map((c) => {
+        const m = (c.metadata as Record<string, any>) || {};
+        if (!m.paymentReference && !m.paymentStatus) return null;
+        return {
+          contactId: c.id,
+          fullName: c.fullName,
+          phoneNumber: c.phoneNumber,
+          email: c.email,
+          lga: c.city || m.lga || null,
+          reference: String(m.paymentReference || ''),
+          receiptNumber: m.paymentReceiptNumber ? String(m.paymentReceiptNumber) : null,
+          status: String(m.paymentStatus || 'PENDING').toUpperCase(),
+          amountNaira: Number(m.paymentAmountNaira ?? 0),
+          currency: String(m.paymentCurrency || 'NGN'),
+          planType: String(m.planType || 'Informal Sector'),
+          provider: String(m.paymentProvider || 'paystack'),
+          channel: m.paymentChannel ? String(m.paymentChannel) : null,
+          paymentUrl: m.paymentUrl ? String(m.paymentUrl) : null,
+          enrolleeId: m.policyId ? String(m.policyId) : null,
+          initiatedAt: m.paymentInitiatedAt || c.createdAt.toISOString(),
+          paidAt: m.paymentPaidAt || null,
+          receiptIssuedAt: m.paymentReceiptIssuedAt || null,
+        };
+      })
+      .filter((x): x is NonNullable<typeof x> => x !== null);
+
+    const summary = {
+      totalCollectedNaira: all
+        .filter((t) => t.status === 'PAID')
+        .reduce((sum, t) => sum + (t.amountNaira || 0), 0),
+      paidCount: all.filter((t) => t.status === 'PAID').length,
+      pendingCount: all.filter((t) => t.status === 'PENDING').length,
+      failedCount: all.filter((t) => t.status === 'FAILED' || t.status === 'ABANDONED').length,
+      totalCount: all.length,
+    };
+
+    const statusFilter = filters?.status?.trim().toUpperCase();
+    const q = filters?.search?.trim().toLowerCase();
+    const transactions = all.filter((t) => {
+      if (statusFilter && statusFilter !== 'ALL' && t.status !== statusFilter) return false;
+      if (q) {
+        const hay = `${t.fullName} ${t.phoneNumber} ${t.reference} ${t.receiptNumber ?? ''} ${t.planType} ${t.lga ?? ''}`.toLowerCase();
+        if (!hay.includes(q)) return false;
+      }
+      return true;
+    });
+
+    return { summary, transactions };
+  }
+
+  /**
+   * Returns a structured electronic payment receipt for a given reference.
+   */
+  async getReceipt(organizationId: string, reference: string) {
+    const contact = await this.findContactByReference(reference.trim(), organizationId);
+    if (!contact) {
+      throw new NotFoundException(`No payment record found for reference ${reference}.`);
+    }
+    const m = (contact.metadata as Record<string, any>) || {};
+    return {
+      receiptNumber: m.paymentReceiptNumber || `PL-RCP-${reference.slice(-8).toUpperCase()}`,
+      reference: String(m.paymentReference || reference),
+      status: String(m.paymentStatus || 'PENDING').toUpperCase(),
+      enrolleeName: contact.fullName,
+      phoneNumber: contact.phoneNumber,
+      email: contact.email,
+      lga: contact.city || m.lga || null,
+      enrolleeId: m.policyId || null,
+      planType: String(m.planType || 'Informal Sector'),
+      amountNaira: Number(m.paymentAmountNaira ?? 0),
+      currency: String(m.paymentCurrency || 'NGN'),
+      provider: String(m.paymentProvider || 'paystack'),
+      channel: m.paymentChannel || 'Online checkout',
+      paidAt: m.paymentPaidAt || m.paymentVerifiedAt || null,
+      issuedAt: m.paymentReceiptIssuedAt || new Date().toISOString(),
+      coverStatus: m.coverStatus || (m.paymentStatus === 'PAID' ? 'ACTIVE' : 'PENDING'),
+      expiresAt: m.expiresAt || null,
+    };
+  }
+
+  private generateReceiptNumber(): string {
+    const datePart = new Date().toISOString().slice(0, 10).replace(/-/g, '');
+    const suffix = randomBytes(2).toString('hex').toUpperCase();
+    return `PL-RCP-${datePart}-${suffix}`;
+  }
+
+  private async sendReceiptNotification(
+    organizationId: string,
+    contact: { id: string; fullName: string; phoneNumber: string },
+    details: {
+      receiptNumber: string;
+      reference: string;
+      amountNaira: number;
+      planType: string;
+      enrolleeId?: string;
+    },
+  ) {
+    const rawConfig = await prisma.whatsAppConfig.findFirst({ where: { organizationId } });
+    const config = rawConfig ? withWhatsAppCredentials(rawConfig) : null;
+    if (!config?.phoneNumberId || !config?.accessToken || !contact.phoneNumber) return;
+
+    const to = contact.phoneNumber.replace(/[^0-9]/g, '');
+    if (!to) return;
+
+    const client = new WhatsAppCloudClient({
+      phoneNumberId: config.phoneNumberId,
+      accessToken: config.accessToken,
+      verifyToken: config.webhookVerifyToken ?? '',
+    });
+
+    const lines = [
+      `PLASCHEMA Electronic Payment Receipt`,
+      `Receipt No: ${details.receiptNumber}`,
+      `Enrollee: ${contact.fullName}`,
+      `Plan: ${details.planType}`,
+      `Amount Paid: ₦${details.amountNaira.toLocaleString()}`,
+      `Reference: ${details.reference}`,
+      ...(details.enrolleeId ? [`Enrollee ID: ${details.enrolleeId}`] : []),
+      `Thank you for contributing to the Plateau State Contributory Healthcare Scheme. Helpline: 0700-700-1111.`,
+    ];
+    await client.sendTextMessage(to, lines.join('\n')).catch(() => {});
   }
 
   private async findContactByReference(reference: string, organizationId?: string) {

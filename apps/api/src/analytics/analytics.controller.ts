@@ -53,4 +53,15 @@ export class AnalyticsController {
     const safePeriod = validPeriods.includes(period) ? period : '7d';
     return this.insights.getOperationalInsights(req.user.organizationId, safePeriod);
   }
+
+  /** PLASCHEMA Proposal Executive KPIs (§4.8 & §8). */
+  @Get('proposal-kpis')
+  async getProposalKpis(
+    @Req() req: { user: AuthUser },
+    @Query('period') period: '7d' | '30d' | '90d' = '30d',
+  ) {
+    const validPeriods: Array<'7d' | '30d' | '90d'> = ['7d', '30d', '90d'];
+    const safePeriod = validPeriods.includes(period) ? period : '30d';
+    return this.analyticsService.getProposalKpis(req.user.organizationId, safePeriod);
+  }
 }

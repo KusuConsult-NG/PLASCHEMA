@@ -51,6 +51,9 @@ export default function ServiceCataloguePage() {
   const [error, setError] = useState<string | null>(null);
   const [busy, setBusy] = useState<string | null>(null);
   const [adding, setAdding] = useState(false);
+  const [importing, setImporting] = useState(false);
+  const [csvText, setCsvText] = useState('');
+  const [importSummary, setImportSummary] = useState<string | null>(null);
 
   const load = useCallback(async () => {
     setLoading(true);
@@ -112,6 +115,12 @@ export default function ServiceCataloguePage() {
             Refresh
           </button>
           <button
+            onClick={() => { setImporting(true); setImportSummary(null); }}
+            className="inline-flex items-center gap-2 px-3.5 py-2 rounded-xl text-xs font-semibold border border-paper-300 dark:border-surface-border bg-white dark:bg-surface-card text-[#0e2a2d] dark:text-[#dcebe8] hover:border-brand-300 dark:hover:border-brand-600 transition-colors"
+          >
+            Import CSV
+          </button>
+          <button
             onClick={() => setAdding(true)}
             className="inline-flex items-center gap-2 px-3.5 py-2 rounded-xl text-xs font-semibold bg-brand-600 hover:bg-brand-700 text-white shadow-sm transition-colors"
           >
@@ -120,6 +129,65 @@ export default function ServiceCataloguePage() {
           </button>
         </div>
       </header>
+
+      {importing && (
+        <div className="fixed inset-0 z-50 bg-[#082c2e]/60 backdrop-blur-sm flex items-center justify-center p-4">
+          <div className="card-base w-full max-w-lg p-6 space-y-4">
+            <div>
+              <p className="eyebrow">Bulk Import · Accredited Facilities</p>
+              <h2 className="font-editorial text-2xl text-[#0e2a2d] dark:text-white mt-0.5">Import Facilities CSV</h2>
+              <p className="text-xs text-[#556b6d] dark:text-[#94b3b0] mt-1">
+                Paste CSV rows with columns: <code className="font-mono">Name, LGA, Tier/Kind, Address</code> (one per line). Up to 1,000 facilities per import.
+              </p>
+            </div>
+            <textarea
+              rows={7}
+              value={csvText}
+              onChange={(e) => setCsvText(e.target.value)}
+              placeholder={'PHC Anglo Jos, Jos South, Primary Health Centre, Anglo Jos Road\nGeneral Hospital Pankshin, Pankshin, Secondary Hospital, Pankshin Town'}
+              className="input-base font-mono text-xs"
+            />
+            {importSummary && (
+              <p className="text-xs font-semibold text-emerald-700 dark:text-emerald-400">{importSummary}</p>
+            )}
+            <div className="flex justify-end gap-2">
+              <button
+                type="button"
+                onClick={() => setImporting(false)}
+                className="px-4 py-2 rounded-xl border border-paper-300 dark:border-surface-border text-xs font-semibold"
+              >
+                Close
+              </button>
+              <button
+                type="button"
+                disabled={busy === 'import' || !csvText.trim()}
+                onClick={() =>
+                  run('import', async () => {
+                    const lines = csvText
+                      .split(/\r?\n/)
+                      .map((l) => l.trim())
+                      .filter(Boolean);
+                    const rows = lines
+                      .filter((l, idx) => !(idx === 0 && l.toLowerCase().startsWith('name,')))
+                      .map((l) => {
+                        const [name = '', lga = '', kind = '', ...rest] = l.split(',').map((s) => s.trim());
+                        return { name, lga, kind: kind || undefined, address: rest.join(', ') || undefined };
+                      });
+                    const res = await api.catalogue.bulkImportLocations(rows);
+                    setImportSummary(
+                      `Imported: ${res.created} added, ${res.updated} updated${res.failed ? `, ${res.failed} failed` : ''}.`
+                    );
+                    if (res.failed === 0) setCsvText('');
+                  })
+                }
+                className="px-4 py-2 rounded-xl bg-brand-600 hover:bg-brand-700 text-white text-xs font-semibold disabled:opacity-50"
+              >
+                {busy === 'import' ? 'Importing…' : 'Import Facilities'}
+              </button>
+            </div>
+          </div>
+        </div>
+      )}
 
       {error && (
         <div className="flex items-start gap-3 p-4 rounded-xl border border-rose-200 dark:border-rose-900/50 bg-rose-50 dark:bg-rose-950/30">

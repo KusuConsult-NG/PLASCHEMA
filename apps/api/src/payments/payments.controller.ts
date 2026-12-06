@@ -7,6 +7,7 @@ import {
   HttpCode,
   Param,
   Post,
+  Query,
   RawBodyRequest,
   Req,
   UseGuards,
@@ -46,6 +47,15 @@ export class PaymentWebhookController {
 export class PaymentsController {
   constructor(private readonly payments: PaymentsService) {}
 
+  @Get()
+  async list(
+    @Req() req: { user: AuthUser },
+    @Query('status') status?: string,
+    @Query('search') search?: string,
+  ) {
+    return this.payments.listPayments(req.user.organizationId, { status, search });
+  }
+
   @Post('initiate')
   async initiate(
     @Req() req: { user: AuthUser },
@@ -73,6 +83,11 @@ export class PaymentsController {
     return this.payments.verifyAndProcessPayment(reference, {
       organizationId: req.user.organizationId,
     });
+  }
+
+  @Get(':reference/receipt')
+  async receipt(@Req() req: { user: AuthUser }, @Param('reference') reference: string) {
+    return this.payments.getReceipt(req.user.organizationId, reference);
   }
 }
 

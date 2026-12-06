@@ -23,6 +23,8 @@ export const SCREENS: Record<string, { view: Role[]; write: Role[]; label: strin
   '/agent-console':       { view: ALL,    write: DESK,   label: 'Officer Desk' },
   '/callbacks':           { view: ALL,    write: DESK,   label: 'Callbacks' },
   '/crm':                 { view: ALL,    write: ADMINS, label: 'Enrollees' },
+  '/enrolments':          { view: ALL,    write: DESK,   label: 'Enrolments & Renewals' },
+  '/payments':            { view: ALL,    write: DESK,   label: 'Payments & Revenue' },
   '/scheduling':          { view: ALL,    write: DESK,   label: 'Enrolment Appointments' },
   '/cases':               { view: ALL,    write: DESK,   label: 'Complaints & Cases' },
   '/broadcasts':          { view: ADMINS, write: ADMINS, label: 'Enrollee Notices' },

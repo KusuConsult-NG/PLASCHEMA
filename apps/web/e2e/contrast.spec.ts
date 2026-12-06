@@ -48,7 +48,7 @@ import { test, expect, Page } from '@playwright/test';
 const API_URL = process.env.PLAYWRIGHT_API_URL || 'http://localhost:4000';
 
 const ROUTES = [
-  '/', '/analytics', '/crm', '/conversations', '/agent-console', '/knowledge',
+  '/', '/analytics', '/crm', '/enrolments', '/payments', '/conversations', '/agent-console', '/knowledge',
   '/broadcasts', '/telephony', '/scheduling', '/callbacks', '/agent-provisioning',
   '/services', '/cases', '/settings', '/platform',
 ];

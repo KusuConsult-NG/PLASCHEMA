@@ -1,0 +1,359 @@
+'use client';
+
+import React, { useCallback, useEffect, useState } from 'react';
+import { API_URL, apiFetch } from '@/lib/api';
+import { RoleNotice } from '@/components/RoleNotice';
+import {
+  UserCheck,
+  RefreshCw,
+  Search,
+  Bell,
+  Clock,
+  CheckCircle2,
+  AlertTriangle,
+  Sparkles,
+  X,
+} from 'lucide-react';
+
+interface EnrolmentItem {
+  contactId: string;
+  fullName: string;
+  phoneNumber: string;
+  email: string | null;
+  lga: string | null;
+  planType: string;
+  enrolleeId: string | null;
+  enrollmentStatus: string;
+  coverStatus: string;
+  paymentStatus: string;
+  expiresAt: string | null;
+  daysToExpiry: number | null;
+  lastRenewalReminderAt: string | null;
+  renewalRemindersSent: number;
+  updatedAt: string;
+}
+
+interface EnrolmentSummary {
+  totalEnrollees: number;
+  activeCount: number;
+  pendingCount: number;
+  expiringSoonCount: number;
+  expiredCount: number;
+  remindersSentCount: number;
+  renewalComplianceRate: number | null;
+}
+
+export default function EnrolmentsPage() {
+  const [tab, setTab] = useState<'all' | 'renewals'>('all');
+  const [search, setSearch] = useState('');
+  const [summary, setSummary] = useState<EnrolmentSummary | null>(null);
+  const [items, setItems] = useState<EnrolmentItem[]>([]);
+  const [loading, setLoading] = useState(true);
+  const [error, setError] = useState<string | null>(null);
+  const [notice, setNotice] = useState<string | null>(null);
+  const [busyId, setBusyId] = useState<string | null>(null);
+  const [sweeping, setSweeping] = useState(false);
+
+  const load = useCallback(async () => {
+    setLoading(true);
+    setError(null);
+    try {
+      const params = new URLSearchParams();
+      if (tab === 'renewals') params.set('tab', 'renewals');
+      if (search.trim()) params.set('search', search.trim());
+      const res = await apiFetch(`${API_URL}/api/enrolments?${params.toString()}`);
+      if (!res.ok) throw new Error(`HTTP ${res.status}`);
+      const data = await res.json();
+      setSummary(data.summary ?? null);
+      setItems(Array.isArray(data.enrolments) ? data.enrolments : []);
+    } catch (e: any) {
+      setError(e?.message || 'Could not load enrolments.');
+    } finally {
+      setLoading(false);
+    }
+  }, [tab, search]);
+
+  useEffect(() => {
+    void load();
+  }, [load]);
+
+  const sendReminder = async (contactId: string, fullName: string) => {
+    setBusyId(contactId);
+    setError(null);
+    setNotice(null);
+    try {
+      const res = await apiFetch(`${API_URL}/api/enrolments/${contactId}/renewal-reminder`, {
+        method: 'POST',
+      });
+      const data = await res.json();
+      if (!res.ok) throw new Error(data?.message || `HTTP ${res.status}`);
+      setNotice(
+        data.channel === 'whatsapp'
+          ? `WhatsApp renewal reminder sent to ${fullName}.`
+          : `Renewal reminder logged for ${fullName} (connect WhatsApp in Settings for automatic delivery).`
+      );
+      await load();
+    } catch (e: any) {
+      setError(e?.message || 'Could not send renewal reminder.');
+    } finally {
+      setBusyId(null);
+    }
+  };
+
+  const runSweep = async () => {
+    setSweeping(true);
+    setError(null);
+    setNotice(null);
+    try {
+      const res = await apiFetch(`${API_URL}/api/enrolments/renewals/sweep`, { method: 'POST' });
+      const data = await res.json();
+      if (!res.ok) throw new Error(data?.message || `HTTP ${res.status}`);
+      setNotice(`Renewal sweep finished: checked ${data.checked} expiring records, sent ${data.sent} reminder(s).`);
+      await load();
+    } catch (e: any) {
+      setError(e?.message || 'Renewal sweep failed.');
+    } finally {
+      setSweeping(false);
+    }
+  };
+
+  return (
+    <div className="space-y-6 max-w-7xl mx-auto pb-12">
+      <RoleNotice path="/enrolments" />
+
+      <header className="flex flex-wrap items-end justify-between gap-4">
+        <div>
+          <p className="eyebrow">Enrollees · Onboarding &amp; Continuity</p>
+          <h1 className="font-editorial text-[32px] leading-tight text-[#0e2a2d] dark:text-white mt-1">
+            Enrolments &amp; Renewals
+          </h1>
+          <p className="text-sm text-[#3e5759] dark:text-[#94b3b0] mt-1">
+            Track digital enrolments, monitor coverage expiry across Plateau State, and send proactive renewal reminders.
+          </p>
+        </div>
+        <div className="flex items-center gap-2">
+          <button
+            onClick={() => void load()}
+            disabled={loading}
+            className="inline-flex items-center gap-2 px-3.5 py-2.5 rounded-xl text-xs font-semibold border border-paper-300 dark:border-surface-border bg-white dark:bg-surface-card text-[#0e2a2d] dark:text-[#dcebe8] hover:border-brand-300 dark:hover:border-brand-600 transition-colors"
+          >
+            <RefreshCw className={`w-3.5 h-3.5 ${loading ? 'animate-spin' : ''}`} />
+            Refresh
+          </button>
+          <button
+            onClick={() => void runSweep()}
+            disabled={sweeping}
+            className="inline-flex items-center gap-2 px-4 py-2.5 rounded-xl text-xs font-semibold bg-brand-600 hover:bg-brand-700 text-white shadow-sm disabled:opacity-50 transition-colors"
+          >
+            <Sparkles className="w-3.5 h-3.5" />
+            {sweeping ? 'Running sweep…' : 'Run Renewal Sweep'}
+          </button>
+        </div>
+      </header>
+
+      {error && (
+        <div role="alert" className="p-4 rounded-2xl border border-red-200 dark:border-red-500/30 bg-red-50 dark:bg-red-500/10 text-red-700 dark:text-red-300 text-xs flex items-center gap-2.5">
+          <AlertTriangle className="w-4 h-4 shrink-0" />
+          <span>{error}</span>
+        </div>
+      )}
+
+      {notice && (
+        <div className="p-4 rounded-2xl border border-emerald-200 dark:border-emerald-500/30 bg-emerald-50 dark:bg-emerald-500/10 text-emerald-800 dark:text-emerald-300 text-xs flex items-center justify-between gap-2.5">
+          <span className="flex items-center gap-2">
+            <CheckCircle2 className="w-4 h-4 shrink-0" />
+            {notice}
+          </span>
+          <button onClick={() => setNotice(null)} aria-label="Dismiss notice">
+            <X className="w-4 h-4" />
+          </button>
+        </div>
+      )}
+
+      {/* KPI Summary */}
+      <section aria-label="Enrolment summary" className="grid grid-cols-2 lg:grid-cols-4 gap-4">
+        <div className="card-base p-5">
+          <p className="eyebrow">Active Enrollees</p>
+          <p className="font-editorial text-3xl tabular-nums text-[#0e2a2d] dark:text-white mt-2">
+            {summary ? summary.activeCount.toLocaleString() : '—'}
+          </p>
+          <p className="text-xs text-[#556b6d] dark:text-[#94b3b0] mt-1">
+            {summary ? `${summary.pendingCount} pending onboarding` : 'Coverage active'}
+          </p>
+        </div>
+        <div className="card-base p-5">
+          <p className="eyebrow">Expiring Within 30d</p>
+          <p className="font-editorial text-3xl tabular-nums text-amber-700 dark:text-amber-400 mt-2">
+            {summary ? summary.expiringSoonCount.toLocaleString() : '—'}
+          </p>
+          <p className="text-xs text-[#556b6d] dark:text-[#94b3b0] mt-1">
+            {summary ? `${summary.expiredCount} expired` : 'Renewal window'}
+          </p>
+        </div>
+        <div className="card-base p-5">
+          <p className="eyebrow">Renewal Compliance</p>
+          <p className="font-editorial text-3xl tabular-nums text-brand-700 dark:text-brand-300 mt-2">
+            {summary?.renewalComplianceRate !== null && summary?.renewalComplianceRate !== undefined
+              ? `${summary.renewalComplianceRate}%`
+              : '—'}
+          </p>
+          <p className="text-xs text-[#556b6d] dark:text-[#94b3b0] mt-1">Active before expiration</p>
+        </div>
+        <div className="card-base p-5">
+          <p className="eyebrow">Reminders Sent</p>
+          <p className="font-editorial text-3xl tabular-nums text-[#0e2a2d] dark:text-white mt-2">
+            {summary ? summary.remindersSentCount.toLocaleString() : '—'}
+          </p>
+          <p className="text-xs text-[#556b6d] dark:text-[#94b3b0] mt-1">Automated &amp; manual</p>
+        </div>
+      </section>
+
+      {/* Tabs & Search */}
+      <div className="flex flex-wrap items-center justify-between gap-3">
+        <div className="flex p-1 rounded-xl bg-paper-200 dark:bg-surface-raised">
+          <button
+            onClick={() => setTab('all')}
+            className={`px-3.5 py-1.5 rounded-lg text-xs font-semibold transition-colors ${
+              tab === 'all'
+                ? 'bg-white dark:bg-surface-card text-[#0e2a2d] dark:text-white shadow-sm'
+                : 'text-[#556b6d] dark:text-[#94b3b0] hover:text-[#0e2a2d] dark:hover:text-white'
+            }`}
+          >
+            All Enrolments
+          </button>
+          <button
+            onClick={() => setTab('renewals')}
+            className={`px-3.5 py-1.5 rounded-lg text-xs font-semibold transition-colors ${
+              tab === 'renewals'
+                ? 'bg-white dark:bg-surface-card text-[#0e2a2d] dark:text-white shadow-sm'
+                : 'text-[#556b6d] dark:text-[#94b3b0] hover:text-[#0e2a2d] dark:hover:text-white'
+            }`}
+          >
+            Expiring &amp; Renewals
+          </button>
+        </div>
+
+        <div className="relative flex-1 min-w-[220px] max-w-md">
+          <Search className="w-4 h-4 text-[#556b6d] dark:text-[#94b3b0] absolute left-3.5 top-1/2 -translate-y-1/2" />
+          <input
+            value={search}
+            onChange={(e) => setSearch(e.target.value)}
+            placeholder="Search enrollee name, ID, phone, LGA…"
+            className="input-base pl-10"
+          />
+        </div>
+      </div>
+
+      {/* Table */}
+      <div className="card-base overflow-hidden">
+        {loading ? (
+          <div className="p-8 text-center text-sm text-[#556b6d] dark:text-[#94b3b0]">Loading enrolments…</div>
+        ) : items.length === 0 ? (
+          <div className="p-12 text-center">
+            <div className="w-12 h-12 rounded-2xl bg-brand-50 dark:bg-surface-raised flex items-center justify-center mx-auto mb-3">
+              <UserCheck className="w-6 h-6 text-brand-700 dark:text-brand-300" />
+            </div>
+            <p className="text-sm font-semibold text-[#0e2a2d] dark:text-white">
+              {tab === 'renewals' ? 'No enrolments expiring within 30 days' : 'No enrolment applications recorded yet'}
+            </p>
+            <p className="text-xs text-[#556b6d] dark:text-[#94b3b0] mt-1 max-w-md mx-auto">
+              Enrolments created via the AI voice line, WhatsApp, or the self-service portal appear here with automatic renewal tracking.
+            </p>
+          </div>
+        ) : (
+          <div className="table-responsive">
+            <table className="w-full text-sm text-left">
+              <thead className="border-b border-paper-200 dark:border-surface-border bg-paper-50 dark:bg-surface-raised/50 text-[11px] uppercase tracking-wider text-[#556b6d] dark:text-[#94b3b0]">
+                <tr>
+                  <th className="px-5 py-3.5 font-semibold">Enrollee</th>
+                  <th className="px-5 py-3.5 font-semibold">Plan / ID</th>
+                  <th className="px-5 py-3.5 font-semibold">Coverage</th>
+                  <th className="px-5 py-3.5 font-semibold">Expiry</th>
+                  <th className="px-5 py-3.5 font-semibold">Reminders</th>
+                  <th className="px-5 py-3.5 font-semibold text-right">Action</th>
+                </tr>
+              </thead>
+              <tbody className="divide-y divide-paper-200 dark:divide-surface-border">
+                {items.map((item) => {
+                  const isExpiring = item.daysToExpiry !== null && item.daysToExpiry <= 30;
+                  return (
+                    <tr key={item.contactId} className="hover:bg-paper-50 dark:hover:bg-surface-raised/40">
+                      <td className="px-5 py-3.5">
+                        <p className="font-semibold text-[#0e2a2d] dark:text-white">{item.fullName}</p>
+                        <p className="text-xs text-[#556b6d] dark:text-[#94b3b0]">
+                          {item.phoneNumber}{item.lga ? ` · ${item.lga}` : ''}
+                        </p>
+                      </td>
+                      <td className="px-5 py-3.5">
+                        <p className="text-xs font-medium text-[#0e2a2d] dark:text-white">{item.planType}</p>
+                        {item.enrolleeId && (
+                          <p className="font-mono text-[11px] text-brand-700 dark:text-brand-300 mt-0.5">{item.enrolleeId}</p>
+                        )}
+                      </td>
+                      <td className="px-5 py-3.5">
+                        <span
+                          className={
+                            item.coverStatus === 'ACTIVE'
+                              ? 'badge-green'
+                              : item.coverStatus === 'EXPIRED'
+                                ? 'badge-red'
+                                : 'badge-amber'
+                          }
+                        >
+                          {item.coverStatus}
+                        </span>
+                      </td>
+                      <td className="px-5 py-3.5 text-xs">
+                        {item.expiresAt ? (
+                          <div>
+                            <p className="font-mono text-[#0e2a2d] dark:text-white">{item.expiresAt.slice(0, 10)}</p>
+                            {item.daysToExpiry !== null && (
+                              <p
+                                className={`text-[11px] mt-0.5 ${
+                                  item.daysToExpiry < 0
+                                    ? 'text-red-700 dark:text-red-400 font-semibold'
+                                    : isExpiring
+                                      ? 'text-amber-700 dark:text-amber-400 font-semibold'
+                                      : 'text-[#556b6d] dark:text-[#94b3b0]'
+                                }`}
+                              >
+                                {item.daysToExpiry < 0
+                                  ? `Expired ${Math.abs(item.daysToExpiry)}d ago`
+                                  : `In ${item.daysToExpiry}d`}
+                              </p>
+                            )}
+                          </div>
+                        ) : (
+                          <span className="text-[#556b6d] dark:text-[#94b3b0]">—</span>
+                        )}
+                      </td>
+                      <td className="px-5 py-3.5 text-xs text-[#556b6d] dark:text-[#94b3b0]">
+                        {item.renewalRemindersSent > 0 ? (
+                          <span className="inline-flex items-center gap-1">
+                            <Clock className="w-3 h-3" /> {item.renewalRemindersSent} sent
+                          </span>
+                        ) : (
+                          'None'
+                        )}
+                      </td>
+                      <td className="px-5 py-3.5 text-right whitespace-nowrap">
+                        <button
+                          onClick={() => void sendReminder(item.contactId, item.fullName)}
+                          disabled={busyId === item.contactId}
+                          className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-lg bg-brand-50 dark:bg-surface-raised text-brand-800 dark:text-brand-200 text-xs font-semibold hover:bg-brand-100 dark:hover:bg-surface-border disabled:opacity-50"
+                        >
+                          <Bell className="w-3.5 h-3.5" />
+                          {busyId === item.contactId ? 'Sending…' : 'Send Reminder'}
+                        </button>
+                      </td>
+                    </tr>
+                  );
+                })}
+              </tbody>
+            </table>
+          </div>
+        )}
+      </div>
+    </div>
+  );
+}

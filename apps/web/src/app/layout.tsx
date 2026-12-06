@@ -29,6 +29,9 @@ import {
   Megaphone,
   Phone,
   Plus,
+  CreditCard,
+  UserCheck,
+  Globe,
 } from 'lucide-react';
 import { io } from 'socket.io-client';
 
@@ -48,6 +51,7 @@ const PUBLIC_ROUTES = [
   '/verify-email',
   '/setup-account',
   '/selfie',
+  '/portal',
 ];
 
 export default function RootLayout({ children }: { children: React.ReactNode }) {
@@ -300,6 +304,8 @@ export default function RootLayout({ children }: { children: React.ReactNode }) 
 
                           {section('Enrollees', [
                             link('/crm', <Users className="w-4 h-4" />, 'Enrollees'),
+                            link('/enrolments', <UserCheck className="w-4 h-4" />, 'Enrolments & Renewals'),
+                            link('/payments', <CreditCard className="w-4 h-4" />, 'Payments & Revenue'),
                             link('/scheduling', <Calendar className="w-4 h-4" />, 'Enrolment Appointments'),
                             link('/cases', <Flag className="w-4 h-4" />, 'Complaints & Cases'),
                             link('/broadcasts', <Megaphone className="w-4 h-4" />, 'Enrollee Notices'),
@@ -307,6 +313,14 @@ export default function RootLayout({ children }: { children: React.ReactNode }) 
 
                           {section('Network', [
                             link('/services', <Building2 className="w-4 h-4" />, 'Facilities Directory'),
+                            <SidebarLink
+                              key="/portal"
+                              href="/portal"
+                              icon={<Globe className="w-4 h-4" />}
+                              label="Citizen Self-Service"
+                              pathname={pathname}
+                              onClick={() => setSidebarOpen(false)}
+                            />,
                           ])}
 
                           {section('Assistant', [
