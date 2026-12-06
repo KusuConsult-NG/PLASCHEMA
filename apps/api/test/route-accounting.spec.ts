@@ -156,6 +156,17 @@ const MACHINE_FACING: Array<{ method: string; path: string; calledBy: string }> 
   { method: 'GET', path: '/api/payments/status/:reference', calledBy: 'Operator/API verifying an enrolment payment status' },
   { method: 'GET', path: '/api/public/payments/verify/:reference', calledBy: 'Enrollee browser redirected from Paystack checkout callback_url' },
 
+  // ── Automation workflows (API-only; dashboard builder removed as not relevant to PLASCHEMA) ──
+  { method: 'GET', path: '/api/workflows/capabilities', calledBy: 'API-only workflow engine (dashboard builder removed for PLASCHEMA)' },
+  { method: 'GET', path: '/api/workflows', calledBy: 'API-only workflow engine (dashboard builder removed for PLASCHEMA)' },
+  { method: 'GET', path: '/api/workflows/:id/runs', calledBy: 'API-only workflow engine (dashboard builder removed for PLASCHEMA)' },
+  { method: 'GET', path: '/api/workflows/:id', calledBy: 'API-only workflow engine (dashboard builder removed for PLASCHEMA)' },
+  { method: 'POST', path: '/api/workflows', calledBy: 'API-only workflow engine (dashboard builder removed for PLASCHEMA)' },
+  { method: 'PATCH', path: '/api/workflows/:id', calledBy: 'API-only workflow engine (dashboard builder removed for PLASCHEMA)' },
+  { method: 'DELETE', path: '/api/workflows/:id', calledBy: 'API-only workflow engine (dashboard builder removed for PLASCHEMA)' },
+  { method: 'POST', path: '/api/workflows/:id/execute', calledBy: 'API-only workflow engine (dashboard builder removed for PLASCHEMA)' },
+  { method: 'POST', path: '/api/workflows/runs/:runId/replay', calledBy: 'API-only workflow engine (dashboard builder removed for PLASCHEMA)' },
+
   // ── Post-call ingestion ────────────────────────────────────────────────
   //
   // Two routes, one per workspace kind. The tenant-scoped one has no env
