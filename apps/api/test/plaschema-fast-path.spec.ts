@@ -17,7 +17,6 @@ describe('PLASCHEMA Deterministic Fast-Paths & Phone-ASR Normalizer', () => {
       expect(normalizePlaschemaAsrQuery('hospitals in barking lady')).toContain('Barkin Ladi');
       expect(normalizePlaschemaAsrQuery('drug store in jos not')).toBe('pharmacy in Jos North');
       expect(normalizePlaschemaAsrQuery('pan chin clinic')).toBe('Pankshin clinic');
-      expect(normalizePlaschemaAsrQuery('is song guy an h m o')).toBe('is SONGHAI an HMO');
       expect(normalizePlaschemaAsrQuery('what is b h c p f and t ship')).toBe('what is BHCPF and TISHIP');
       expect(normalizePlaschemaAsrQuery('clinic in mango')).toBe('clinic in Mangu');
     });

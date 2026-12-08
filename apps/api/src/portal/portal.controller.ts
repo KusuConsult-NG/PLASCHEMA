@@ -378,7 +378,7 @@ export class PortalController {
           lgaOfResidence: body.lgaOfResidence?.trim() || lga,
           stateOfResidence: body.stateOfResidence?.trim() || 'Plateau',
           planType,
-          hmo: body.hmo?.trim() || prevMeta.hmo || 'PLASCHEMA',
+          hmo: 'PLASCHEMA',
           dateOfBirth: body.dateOfBirth?.trim() || prevMeta.dateOfBirth || null,
           gender: body.gender?.trim() || prevMeta.gender || null,
           maritalStatus: body.maritalStatus?.trim() || prevMeta.maritalStatus || null,

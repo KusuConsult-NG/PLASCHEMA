@@ -9,7 +9,6 @@
 const PHONETIC_RULES: ReadonlyArray<[RegExp, string]> = [
   // Agency & scheme acronyms
   [/\b(?:plus\s*schema|play\s*schema|pla\s*schema|plaskema|plastima|plashema|plasma\s*(?:health|scheme|insurance|card|helpline))\b/gi, 'PLASCHEMA'],
-  [/\b(?:song\s*guy|song\s*eye|song\s*hai|songai)\b/gi, 'SONGHAI'],
   [/\b(?:b\s*h\s*c\s*p\s*f|b\s*h\s*c\s*p|bhcp)\b/gi, 'BHCPF'],
   [/\b(?:t\s*ship|tee\s*ship|t-ship|ti\s*ship|t\s*i\s*s\s*h\s*i\s*p)\b/gi, 'TISHIP'],
   [/\b(?:n\s*h\s*i\s*a|n\s*h\s*i\s*s)\b/gi, 'NHIA'],

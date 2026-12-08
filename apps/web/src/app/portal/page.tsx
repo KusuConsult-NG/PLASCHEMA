@@ -595,10 +595,13 @@ export default function CitizenPortalPage() {
                         </div>
                         <div>
                           <label htmlFor="ob-hmo" className="block text-xs font-semibold text-[#3e5759] mb-1">HMO *</label>
-                          <select id="ob-hmo" required value={obHmo} onChange={(e) => setObHmo(e.target.value)} className="select-base">
-                            <option value="PLASCHEMA">PLASCHEMA</option>
-                            <option value="SONGHAI">SONGHAI</option>
-                          </select>
+                          <input
+                            id="ob-hmo"
+                            type="text"
+                            value="PLASCHEMA"
+                            readOnly
+                            className="input-base bg-paper-100 font-semibold cursor-not-allowed"
+                          />
                         </div>
                       </div>
                       <div>
