@@ -132,19 +132,37 @@ export default function ServiceCataloguePage() {
 
       {importing && (
         <div className="fixed inset-0 z-50 bg-[#082c2e]/60 backdrop-blur-sm flex items-center justify-center p-4">
-          <div className="card-base w-full max-w-lg p-6 space-y-4">
+          <div className="card-base w-full max-w-xl p-6 space-y-4">
             <div>
               <p className="eyebrow">Bulk Import · Accredited Facilities</p>
-              <h2 className="font-editorial text-2xl text-[#0e2a2d] dark:text-white mt-0.5">Import Facilities CSV</h2>
+              <h2 className="font-editorial text-2xl text-[#0e2a2d] dark:text-white mt-0.5">Import Accredited Facilities</h2>
               <p className="text-xs text-[#556b6d] dark:text-[#94b3b0] mt-1">
-                Paste CSV rows with columns: <code className="font-mono">Name, LGA, Tier/Kind, Address</code> (one per line). Up to 1,000 facilities per import.
+                Upload a <code className="font-mono">.csv</code> file or paste rows directly from PLASCHEMA&apos;s{' '}
+                <strong>Comprehensive Facilities Information</strong> Excel sheet (
+                <code className="font-mono">S/N, NAME OF FACILITY, PHONE NUMBER, EMAIL, CONTACT ADDRESS, LGA, WARD, SERVICES</code>
+                ) or simple <code className="font-mono">Name, LGA, Tier, Address</code> format.
               </p>
+            </div>
+            <div>
+              <label className="inline-flex items-center gap-2 px-3.5 py-2 rounded-xl border border-paper-300 dark:border-surface-border bg-paper-50 dark:bg-surface-raised text-xs font-semibold cursor-pointer hover:border-brand-400">
+                <span>Choose .csv file…</span>
+                <input
+                  type="file"
+                  accept=".csv,.tsv,.txt"
+                  className="hidden"
+                  onChange={(e) => {
+                    const file = e.target.files?.[0];
+                    if (!file) return;
+                    file.text().then((txt) => setCsvText(txt)).catch(() => {});
+                  }}
+                />
+              </label>
             </div>
             <textarea
               rows={7}
               value={csvText}
               onChange={(e) => setCsvText(e.target.value)}
-              placeholder={'PHC Anglo Jos, Jos South, Primary Health Centre, Anglo Jos Road\nGeneral Hospital Pankshin, Pankshin, Secondary Hospital, Pankshin Town'}
+              placeholder={'S/N\tNAME OF FACILITY\tPHONE NUMBER\tEMAIL\tCONTACT ADDRESS\tLGA\tWARD\tSERVICES\n1\tNASARAWA MEDICAL CENTRE\t08036134454\tlily@example.com\tNo. 4B, Dogon Dutse, Jos\tJOS NORTH\t\tPRIMARY'}
               className="input-base font-mono text-xs"
             />
             {importSummary && (
@@ -163,16 +181,81 @@ export default function ServiceCataloguePage() {
                 disabled={busy === 'import' || !csvText.trim()}
                 onClick={() =>
                   run('import', async () => {
-                    const lines = csvText
+                    const splitRow = (line: string, delim: string): string[] => {
+                      if (delim === '\t') return line.split('\t').map((s) => s.trim());
+                      const cols: string[] = [];
+                      let cur = '';
+                      let inQuotes = false;
+                      for (let i = 0; i < line.length; i++) {
+                        const ch = line[i];
+                        if (ch === '"') {
+                          if (inQuotes && line[i + 1] === '"') { cur += '"'; i++; }
+                          else inQuotes = !inQuotes;
+                        } else if (ch === ',' && !inQuotes) {
+                          cols.push(cur.trim());
+                          cur = '';
+                        } else {
+                          cur += ch;
+                        }
+                      }
+                      cols.push(cur.trim());
+                      return cols;
+                    };
+
+                    const rawLines = csvText
                       .split(/\r?\n/)
                       .map((l) => l.trim())
                       .filter(Boolean);
-                    const rows = lines
-                      .filter((l, idx) => !(idx === 0 && l.toLowerCase().startsWith('name,')))
-                      .map((l) => {
-                        const [name = '', lga = '', kind = '', ...rest] = l.split(',').map((s) => s.trim());
-                        return { name, lga, kind: kind || undefined, address: rest.join(', ') || undefined };
-                      });
+                    const delim = rawLines.some((l) => l.includes('\t')) ? '\t' : ',';
+                    const parsed = rawLines.map((l) => splitRow(l, delim));
+
+                    // Locate PLASCHEMA header row if present (e.g. "NAME OF FACILITY" + "LGA")
+                    const headerIdx = parsed.findIndex((cols) => {
+                      const joined = cols.map((c) => c.toUpperCase()).join('|');
+                      return (joined.includes('NAME OF FACILITY') || joined.includes('FACILITY')) && joined.includes('LGA');
+                    });
+
+                    let rows: Array<{ name: string; lga: string; kind?: string; address?: string }> = [];
+                    if (headerIdx >= 0) {
+                      const hdr = parsed[headerIdx].map((c) => c.toUpperCase().trim());
+                      const idxName = hdr.findIndex((h) => h.includes('NAME OF FACILITY') || h === 'NAME' || h === 'FACILITY');
+                      const idxLga = hdr.findIndex((h) => h === 'LGA' || h.includes('LOCAL GOVERNMENT'));
+                      const idxPhone = hdr.findIndex((h) => h.includes('PHONE'));
+                      const idxAddr = hdr.findIndex((h) => h.includes('ADDRESS'));
+                      const idxWard = hdr.findIndex((h) => h === 'WARD');
+                      const idxSvc = hdr.findIndex((h) => h.includes('SERVICE') || h.includes('TIER') || h.includes('KIND'));
+
+                      rows = parsed
+                        .slice(headerIdx + 1)
+                        .map((cols) => {
+                          const name = (cols[idxName] || '').trim();
+                          const lga = (cols[idxLga] || '').trim();
+                          const svc = idxSvc >= 0 ? (cols[idxSvc] || '').trim() : '';
+                          const addrParts = [
+                            idxAddr >= 0 ? (cols[idxAddr] || '').trim() : '',
+                            idxWard >= 0 && cols[idxWard]?.trim() ? `Ward: ${cols[idxWard].trim()}` : '',
+                            idxPhone >= 0 && cols[idxPhone]?.trim() ? `Tel: ${cols[idxPhone].trim()}` : '',
+                          ].filter(Boolean);
+                          return {
+                            name,
+                            lga,
+                            kind: svc || undefined,
+                            address: addrParts.join(' · ') || undefined,
+                          };
+                        })
+                        .filter((r) => r.name && r.lga);
+                    } else {
+                      rows = parsed
+                        .filter((cols, idx) => !(idx === 0 && cols[0]?.toLowerCase() === 'name'))
+                        .map((cols) => ({
+                          name: cols[0] || '',
+                          lga: cols[1] || '',
+                          kind: cols[2] || undefined,
+                          address: cols.slice(3).filter(Boolean).join(', ') || undefined,
+                        }))
+                        .filter((r) => r.name && r.lga);
+                    }
+
                     const res = await api.catalogue.bulkImportLocations(rows);
                     setImportSummary(
                       `Imported: ${res.created} added, ${res.updated} updated${res.failed ? `, ${res.failed} failed` : ''}.`

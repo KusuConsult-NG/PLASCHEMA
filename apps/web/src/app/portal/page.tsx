@@ -69,6 +69,8 @@ export default function CitizenPortalPage() {
   const [obDob, setObDob] = useState('');
   const [obGender, setObGender] = useState('Female');
   const [obLga, setObLga] = useState('');
+  const [obFacility, setObFacility] = useState('');
+  const [obLgaFacilities, setObLgaFacilities] = useState<Facility[]>([]);
   const [obPlan, setObPlan] = useState('Informal Sector (Individual)');
   const [obSubmitting, setObSubmitting] = useState(false);
   const [obError, setObError] = useState<string | null>(null);
@@ -140,6 +142,21 @@ export default function CitizenPortalPage() {
       .finally(() => setLoadingFacilities(false));
   }, [selectedLga, facilitySearch]);
 
+  // Load accredited centres for the enrollee's chosen LGA during onboarding.
+  useEffect(() => {
+    setObFacility('');
+    if (!obLga) {
+      setObLgaFacilities([]);
+      return;
+    }
+    fetch(`${API_URL}/api/public/portal/facilities?lga=${encodeURIComponent(obLga)}`)
+      .then((r) => (r.ok ? r.json() : null))
+      .then((data) => {
+        setObLgaFacilities(Array.isArray(data?.facilities) ? data.facilities : []);
+      })
+      .catch(() => setObLgaFacilities([]));
+  }, [obLga]);
+
   const handleOnboard = async (e: React.FormEvent) => {
     e.preventDefault();
     setObSubmitting(true);
@@ -159,6 +176,7 @@ export default function CitizenPortalPage() {
               dateOfBirth: obDob || undefined,
               gender: obGender || undefined,
               lga: obLga,
+              facilityName: obFacility || undefined,
               planType: obPlan,
               mode: 'new',
             };
@@ -322,10 +340,10 @@ export default function CitizenPortalPage() {
             Plateau State Contributory Healthcare Management Agency
           </p>
           <h1 className="font-editorial text-4xl sm:text-5xl leading-tight mt-2 max-w-2xl">
-            Enrol online, receive your assigned facility and digital insurance card.
+            Enrol online, choose your healthcare centre, and get your digital insurance card.
           </h1>
           <p className="text-sm text-[#c4dcd8] mt-3 max-w-xl">
-            Complete registration or renewal in minutes, get your PLASCHEMA-assigned primary healthcare facility and verifiable insurance card, or track any complaint reference.
+            Complete registration or renewal in minutes, pick your preferred accredited healthcare facility in your LGA, receive your verifiable digital card, or track any complaint reference.
           </p>
         </div>
       </header>
@@ -448,7 +466,7 @@ export default function CitizenPortalPage() {
                     <div className="p-3.5 rounded-xl bg-brand-50 border border-brand-200 text-xs text-brand-900 flex items-start gap-2.5">
                       <Building2 className="w-4 h-4 text-brand-700 shrink-0 mt-0.5" />
                       <span>
-                        <strong>Instant Renewal:</strong> Your existing Card ID and PLASCHEMA-assigned primary facility stay intact. Once payment is confirmed, coverage extends for another 12 months immediately.
+                        <strong>Instant Renewal:</strong> Your existing Card ID and chosen primary healthcare centre stay intact. Once payment is confirmed, coverage extends for another 12 months immediately.
                       </span>
                     </div>
 
@@ -510,11 +528,41 @@ export default function CitizenPortalPage() {
                       </div>
                     </div>
 
-                    <div className="p-3.5 rounded-xl bg-brand-50 border border-brand-200 text-xs text-brand-900 flex items-start gap-2.5">
-                      <Building2 className="w-4 h-4 text-brand-700 shrink-0 mt-0.5" />
-                      <span>
-                        <strong>Primary Facility Assignment:</strong> PLASCHEMA automatically assigns an accredited primary healthcare facility in your LGA of residence. Your assigned facility appears on your digital insurance card.
-                      </span>
+                    <div>
+                      <label htmlFor="ob-facility" className="block text-xs font-semibold text-[#3e5759] mb-1">
+                        Preferred Primary Healthcare Centre
+                      </label>
+                      {obLgaFacilities.length > 0 ? (
+                        <select
+                          id="ob-facility"
+                          required
+                          value={obFacility}
+                          onChange={(e) => setObFacility(e.target.value)}
+                          className="select-base"
+                        >
+                          <option value="">Choose an accredited centre in {obLga}…</option>
+                          {obLgaFacilities.map((f) => (
+                            <option key={f.id} value={`${f.name} (${f.lga})`}>
+                              {f.name}{f.kind ? ` — ${f.kind}` : ''}
+                            </option>
+                          ))}
+                        </select>
+                      ) : (
+                        <input
+                          id="ob-facility"
+                          value={obFacility}
+                          onChange={(e) => setObFacility(e.target.value)}
+                          className="input-base"
+                          placeholder={
+                            obLga
+                              ? `Type your preferred accredited clinic/hospital in ${obLga}…`
+                              : 'Select your LGA first to view accredited centres…'
+                          }
+                        />
+                      )}
+                      <p className="text-[11px] text-[#556b6d] mt-1">
+                        Choose the accredited healthcare centre closest to you. You can browse all centres under the Accredited Facilities tab.
+                      </p>
                     </div>
 
                     <button
@@ -522,7 +570,7 @@ export default function CitizenPortalPage() {
                       disabled={obSubmitting}
                       className="w-full py-3 rounded-xl bg-brand-600 hover:bg-brand-700 text-white text-sm font-semibold disabled:opacity-50 transition-colors"
                     >
-                      {obSubmitting ? 'Registering & Assigning Facility…' : 'Continue to Facility Assignment & Payment'}
+                      {obSubmitting ? 'Registering & Preparing Card…' : 'Continue to Payment & Card Activation'}
                     </button>
                   </>
                 )}
@@ -550,7 +598,7 @@ export default function CitizenPortalPage() {
                     <span className="font-mono font-bold text-brand-700">{obCard.enrolleeId}</span>
                   </div>
                   <div className="flex justify-between">
-                    <span className="text-[#556b6d]">PLASCHEMA-Assigned Facility</span>
+                    <span className="text-[#556b6d]">Selected Healthcare Centre</span>
                     <span className="font-semibold text-right">{obCard.primaryFacility}</span>
                   </div>
                   <div className="flex justify-between">
@@ -637,7 +685,7 @@ export default function CitizenPortalPage() {
                   </div>
 
                   <div className="p-3 rounded-xl bg-white/10 text-xs">
-                    <p className="text-[#b5dfd8] text-[10.5px] uppercase tracking-wider">PLASCHEMA-Assigned Primary Facility</p>
+                    <p className="text-[#b5dfd8] text-[10.5px] uppercase tracking-wider">Primary Healthcare Centre</p>
                     <p className="font-semibold text-white mt-0.5">{obCard.primaryFacility}</p>
                   </div>
 
@@ -693,7 +741,7 @@ export default function CitizenPortalPage() {
                 <p className="eyebrow">Provider Directory</p>
                 <h2 className="font-editorial text-2xl mt-0.5">Accredited Healthcare Facilities</h2>
                 <p className="text-xs text-[#556b6d] mt-1">
-                  Primary facilities are assigned by PLASCHEMA based on your LGA of residence.
+                  Browse accredited primary, secondary, and tertiary healthcare centres across all 17 Plateau State LGAs.
                 </p>
               </div>
               <div className="flex flex-wrap gap-2 w-full sm:w-auto">

@@ -260,11 +260,9 @@ export class PortalController {
   /**
    * End-to-end citizen self-service onboarding & renewal.
    *
-   * 1. Captures beneficiary details & LGA.
-   * 2. Automatically assigns an accredited primary healthcare facility in the citizen's LGA
-   *    (facilities are assigned by PLASCHEMA, not freely chosen by the enrollee).
-   * 3. Registers the enrolment & generates a unique PLASCHEMA Card ID (PLAS-YYYY-XXXXXX).
-   * 4. Initiates Paystack checkout for paid plans (or activates immediately for Equity/BHCPF/Formal).
+   * 1. Captures beneficiary details, LGA, and the enrollee's chosen primary healthcare centre.
+   * 2. Registers the enrolment & generates a unique PLASCHEMA Card ID (PLAS-YYYY-XXXXXX).
+   * 3. Initiates Paystack checkout for paid plans (or activates immediately for Equity/BHCPF/Formal).
    */
   @Throttle({ default: { limit: 15, ttl: 60_000 } })
   @Post('onboard')
@@ -277,6 +275,7 @@ export class PortalController {
       dateOfBirth?: string;
       gender?: string;
       lga: string;
+      facilityName?: string;
       planType: string;
       mode?: 'new' | 'renewal';
     },
@@ -285,6 +284,7 @@ export class PortalController {
     const phone = normalizePhoneNumber(body?.phoneNumber || '');
     const lga = resolveLga(body?.lga);
     const planType = body?.planType?.trim() || 'Informal Sector (Individual)';
+    const requestedFacility = body?.facilityName?.trim() || '';
 
     if (!fullName || fullName.length < 2) throw new BadRequestException('Full name is required.');
     if (!phone) throw new BadRequestException('A valid Nigerian phone number is required.');
@@ -295,18 +295,23 @@ export class PortalController {
     const org = await this.resolvePrimaryOrg();
     if (!org) throw new BadRequestException('PLASCHEMA portal is not initialised yet.');
 
-    // PLASCHEMA assigns the primary accredited facility in the enrollee's LGA.
-    const lgaFacilities = await prisma.serviceLocation.findMany({
-      where: { organizationId: org.id, lga, isActive: true },
-      orderBy: [{ name: 'asc' }],
-      take: 20,
-    });
-    const preferredPhc =
-      lgaFacilities.find((f) => /primary|phc|clinic|health centre/i.test(`${f.kind ?? ''} ${f.name}`)) ??
-      lgaFacilities[0];
-    const assignedFacility = preferredPhc
-      ? `${preferredPhc.name} (${preferredPhc.lga})`
-      : `PLASCHEMA Primary Health Centre (${lga})`;
+    // Use the enrollee's chosen accredited healthcare centre (falling back to an LGA PHC only if omitted).
+    let chosenFacility = requestedFacility;
+    let facilityAssignedBy = 'ENROLLEE_SELECTED';
+    if (!chosenFacility) {
+      const lgaFacilities = await prisma.serviceLocation.findMany({
+        where: { organizationId: org.id, lga, isActive: true },
+        orderBy: [{ name: 'asc' }],
+        take: 20,
+      });
+      const preferredPhc =
+        lgaFacilities.find((f) => /primary|phc|clinic|health centre/i.test(`${f.kind ?? ''} ${f.name}`)) ??
+        lgaFacilities[0];
+      chosenFacility = preferredPhc
+        ? `${preferredPhc.name} (${preferredPhc.lga})`
+        : `Primary Health Centre (${lga})`;
+      facilityAssignedBy = 'LGA_DEFAULT';
+    }
 
     const contact = await ensureContactForPhone(prisma, org.id, phone, fullName);
     if (!contact) throw new BadRequestException('Could not save your enrolment details.');
@@ -314,6 +319,7 @@ export class PortalController {
     const prevMeta = (contact.metadata as Record<string, any>) || {};
     const effectiveFrom = new Date().toISOString().slice(0, 10);
     const expiresAt = new Date(Date.now() + 365 * 24 * 60 * 60 * 1000).toISOString().slice(0, 10);
+    const finalFacility = requestedFacility || prevMeta.facility || chosenFacility;
 
     await prisma.contact.update({
       where: { id: contact.id },
@@ -327,9 +333,9 @@ export class PortalController {
           planType,
           dateOfBirth: body.dateOfBirth?.trim() || prevMeta.dateOfBirth || null,
           gender: body.gender?.trim() || prevMeta.gender || null,
-          facility: prevMeta.facility || assignedFacility,
-          facilityAssignedBy: prevMeta.facilityAssignedBy || 'PLASCHEMA_AUTO',
-          facilityAssignedAt: prevMeta.facilityAssignedAt || new Date().toISOString(),
+          facility: finalFacility,
+          facilityAssignedBy,
+          facilityAssignedAt: new Date().toISOString(),
           effectiveFrom: prevMeta.effectiveFrom || effectiveFrom,
           expiresAt,
           onboardingChannel: 'WEB_PORTAL',
@@ -377,13 +383,13 @@ export class PortalController {
         ok: true,
         step: 'ACTIVE_CARD',
         paymentRequired: false,
-        assignedFacility: activeCard.primaryFacility || assignedFacility,
+        assignedFacility: activeCard.primaryFacility || finalFacility,
         card: {
           enrolleeId: activeCard.enrolleeId,
           fullName: activeCard.fullName,
           lga: activeCard.lga,
           planType: activeCard.planType,
-          primaryFacility: activeCard.primaryFacility || assignedFacility,
+          primaryFacility: activeCard.primaryFacility || finalFacility,
           coverStatus: 'ACTIVE',
           effectiveFrom: activeCard.effectiveFrom,
           expiresAt: activeCard.expiresAt,
@@ -397,7 +403,7 @@ export class PortalController {
         ok: true,
         step: 'PAYMENT_REQUIRED',
         paymentRequired: true,
-        assignedFacility: card.primaryFacility || assignedFacility,
+        assignedFacility: card.primaryFacility || finalFacility,
         payment: {
           provider: payment.provider,
           reference: payment.reference,
@@ -410,7 +416,7 @@ export class PortalController {
           fullName: card.fullName,
           lga: card.lga,
           planType: card.planType,
-          primaryFacility: card.primaryFacility || assignedFacility,
+          primaryFacility: card.primaryFacility || finalFacility,
           coverStatus: 'PENDING',
           effectiveFrom: card.effectiveFrom,
           expiresAt: card.expiresAt,
@@ -419,19 +425,19 @@ export class PortalController {
       };
     }
 
-    // Payment provider unconfigured on this server: enrolment is saved & assigned a facility + card ID, pending manual payment.
+    // Payment provider unconfigured on this server: enrolment is saved with chosen facility + card ID, pending manual payment.
     return {
       ok: true,
       step: 'PENDING_PAYMENT',
       paymentRequired: true,
-      assignedFacility: card.primaryFacility || assignedFacility,
-      reason: 'Online payment gateway is being configured. Your Card ID and assigned facility are reserved — complete payment via PLASCHEMA helpline 0700-700-1111.',
+      assignedFacility: card.primaryFacility || finalFacility,
+      reason: 'Online payment gateway is being configured. Your Card ID and chosen healthcare centre are saved — complete payment via PLASCHEMA helpline 0700-700-1111.',
       card: {
         enrolleeId: card.enrolleeId,
         fullName: card.fullName,
         lga: card.lga,
         planType: card.planType,
-        primaryFacility: card.primaryFacility || assignedFacility,
+        primaryFacility: card.primaryFacility || finalFacility,
         coverStatus: 'PENDING',
         effectiveFrom: card.effectiveFrom,
         expiresAt: card.expiresAt,
