@@ -1,6 +1,6 @@
 "use client";
 import React, { useState } from 'react';
-import { Sparkles } from 'lucide-react';
+import { Plus } from 'lucide-react';
 import Link from 'next/link';
 
 import { API_URL } from '@/lib/api';
@@ -36,10 +36,10 @@ export default function ForgotPasswordPage() {
 
   return (
     <div className="flex h-screen w-full items-center justify-center bg-slate-50 dark:bg-slate-50 dark:bg-slate-900/90 border border-slate-200 dark:border-slate-800 shadow-sm p-8">
-      <div className="w-full max-w-md space-y-8 bg-slate-100 dark:bg-slate-800/60 p-8 rounded-2xl border border-slate-200 dark:border-slate-800 shadow-xl backdrop-blur-sm">
+      <div className="w-full max-w-md space-y-8 bg-white dark:bg-surface-card p-8 rounded-2xl border border-paper-300 dark:border-surface-border shadow-sm">
         <div className="flex flex-col items-center text-center">
-          <div className="w-12 h-12 rounded-xl bg-gradient-to-tr from-blue-500 to-blue-600 flex items-center justify-center shadow-lg shadow-blue-500/20 mb-4">
-            <Sparkles className="w-7 h-7 text-slate-900 dark:text-white" />
+          <div className="w-12 h-12 rounded-xl bg-coral-500 flex items-center justify-center shadow-sm mb-4">
+            <Plus className="w-6 h-6 text-white stroke-[2.8]" />
           </div>
           <h1 className="text-3xl font-bold text-slate-900 dark:text-white mb-2">Forgot Password</h1>
           <p className="text-slate-600 dark:text-slate-400 text-sm">Enter your email to receive a password reset link.</p>

@@ -93,13 +93,7 @@ export default function LoginPage() {
   return (
     <div className="min-h-screen w-full grid lg:grid-cols-2 bg-paper-100 dark:bg-surface-canvas">
       {/* Left Column: Clinical Deep-Teal Branding */}
-      <div
-        className="hidden lg:flex flex-col justify-between p-12 relative overflow-hidden bg-brand-950 text-[#dcebe8]"
-        style={{
-          backgroundImage:
-            'radial-gradient(circle at 115% -5%, rgba(238,116,87,0.24), transparent 45%), radial-gradient(circle at -20% 110%, rgba(28,149,139,0.34), transparent 52%)',
-        }}
-      >
+      <div className="hidden lg:flex flex-col justify-between p-12 relative overflow-hidden bg-brand-950 border-r border-brand-900 text-[#dcebe8]">
         <div className="relative z-10 flex items-center gap-3.5">
           <div className="w-11 h-11 rounded-2xl flex items-center justify-center bg-coral-500 shadow-lg">
             <Plus className="w-6 h-6 text-white stroke-[2.8]" />

@@ -11,7 +11,6 @@ import {
   Clock,
   CheckCircle2,
   AlertTriangle,
-  Sparkles,
   X,
   CreditCard,
   Printer,
@@ -273,7 +272,7 @@ export default function EnrolmentsPage() {
             disabled={sweeping}
             className="inline-flex items-center gap-2 px-4 py-2.5 rounded-xl text-xs font-semibold bg-brand-600 hover:bg-brand-700 text-white shadow-sm disabled:opacity-50 transition-colors"
           >
-            <Sparkles className="w-3.5 h-3.5" />
+            <Bell className="w-3.5 h-3.5" />
             {sweeping ? 'Running sweep…' : 'Run Renewal Sweep'}
           </button>
         </div>
@@ -385,7 +384,7 @@ export default function EnrolmentsPage() {
               {tab === 'renewals' ? 'No enrolments expiring within 30 days' : 'No enrolment applications recorded yet'}
             </p>
             <p className="text-xs text-[#556b6d] dark:text-[#94b3b0] mt-1 max-w-md mx-auto">
-              Enrolments created via the AI voice line, WhatsApp, or the self-service portal appear here with automatic renewal tracking.
+              Enrolments created via the helpline, WhatsApp, or the self-service portal appear here with automatic renewal tracking.
             </p>
           </div>
         ) : (
@@ -777,13 +776,7 @@ export default function EnrolmentsPage() {
               </button>
             </div>
 
-            <div
-              className="rounded-[22px] p-6 text-white bg-brand-900 shadow-lg space-y-4"
-              style={{
-                backgroundImage:
-                  'radial-gradient(circle at 95% 110%, rgba(238,116,87,0.28), transparent 45%), radial-gradient(circle at 10% -20%, rgba(28,149,139,0.35), transparent 50%)',
-              }}
-            >
+            <div className="rounded-[20px] p-6 text-white bg-brand-900 border border-brand-800 shadow-sm space-y-4">
               <div className="flex items-start justify-between gap-3">
                 <div className="flex items-center gap-2.5">
                   <div className="w-9 h-9 rounded-xl bg-coral-500 flex items-center justify-center">

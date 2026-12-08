@@ -83,7 +83,7 @@ async function openVoiceTab(
 
   await page.goto('/settings');
   await page.getByRole('button', { name: /^Voice/i }).first().click();
-  await expect(page.getByText('Voice AI Telephony')).toBeVisible({ timeout: 15000 });
+  await expect(page.getByText('Voice Telephony')).toBeVisible({ timeout: 15000 });
   return sent;
 }
 

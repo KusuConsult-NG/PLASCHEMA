@@ -359,13 +359,7 @@ export default function ProviderVerificationPage() {
 
               {/* Visual PLASCHEMA Digital Insurance Card */}
               {result.enrollee && (
-                <div
-                  className="rounded-[22px] p-6 text-white relative overflow-hidden bg-brand-900 shadow-lg"
-                  style={{
-                    backgroundImage:
-                      'radial-gradient(circle at 95% 110%, rgba(238,116,87,0.28), transparent 45%), radial-gradient(circle at 10% -20%, rgba(28,149,139,0.35), transparent 50%)',
-                  }}
-                >
+                <div className="rounded-[20px] p-6 text-white relative overflow-hidden bg-brand-900 border border-brand-800 shadow-sm">
                   <div className="relative z-10 flex items-start justify-between gap-4">
                     <div className="flex items-center gap-3">
                       <div className="w-10 h-10 rounded-xl bg-coral-500 flex items-center justify-center shrink-0">

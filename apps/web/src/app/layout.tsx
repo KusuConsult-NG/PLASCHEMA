@@ -23,7 +23,7 @@ import {
   Moon,
   Landmark,
   Flag,
-  Bot,
+  SlidersHorizontal,
   Activity,
   Headphones,
   Megaphone,
@@ -239,13 +239,9 @@ export default function RootLayout({ children }: { children: React.ReactNode }) 
 
               {/* Clinical Deep-Teal Sidebar */}
               <aside
-                className={`fixed md:relative z-50 w-[256px] h-full flex-shrink-0 flex flex-col justify-between bg-brand-950 text-[#dcebe8] transition-transform duration-300 ${
+                className={`fixed md:relative z-50 w-[256px] h-full flex-shrink-0 flex flex-col justify-between bg-brand-950 border-r border-brand-900 text-[#dcebe8] transition-transform duration-300 ${
                   sidebarOpen ? 'translate-x-0' : '-translate-x-full'
                 } md:translate-x-0`}
-                style={{
-                  backgroundImage:
-                    'radial-gradient(circle at 120% -10%, rgba(238,116,87,0.20), transparent 45%), radial-gradient(circle at -30% 110%, rgba(28,149,139,0.32), transparent 50%)',
-                }}
               >
                 <button
                   className="md:hidden absolute top-4 right-4 text-[#cfe3df] hover:text-white z-50 p-1.5 rounded-lg hover:bg-white/10"
@@ -334,7 +330,7 @@ export default function RootLayout({ children }: { children: React.ReactNode }) 
                             ) : null,
                           ])}
 
-                          {section('Assistant', [
+                          {section('Resources', [
                             link('/knowledge', <BookOpen className="w-4 h-4" />, 'Knowledge Base'),
                             link('/analytics', <BarChart3 className="w-4 h-4" />, 'Insights'),
                           ])}
@@ -356,7 +352,7 @@ export default function RootLayout({ children }: { children: React.ReactNode }) 
 
                           {section('Administration', [
                             link('/telephony', <PhoneCall className="w-4 h-4" />, 'Telephone Service'),
-                            link('/agent-provisioning', <Bot className="w-4 h-4" />, 'Agent Provisioning'),
+                            link('/agent-provisioning', <SlidersHorizontal className="w-4 h-4" />, 'Agent Provisioning'),
                             link('/settings', <Settings className="w-4 h-4" />, 'Settings'),
                             link('/system-health', <Activity className="w-4 h-4" />, 'System Health'),
                           ])}

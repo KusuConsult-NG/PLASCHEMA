@@ -76,7 +76,7 @@ test.describe('Agent console — live calls', () => {
   test('shows a call the AI is handling right now', async ({ page }) => {
     await consoleWithLiveCall(page);
 
-    await expect(page.getByText('AI on a call now')).toBeVisible();
+    await expect(page.getByText('Active helpline call')).toBeVisible();
     await expect(page.getByText('+2348111111111').first()).toBeVisible();
     // Duration, so an operator can see a call is dragging without opening it.
     await expect(page.getByText('1:35').first()).toBeVisible();
@@ -107,7 +107,7 @@ test.describe('Agent console — live calls', () => {
     // saved nowhere and spoken to nobody, so there must be no input at all —
     // not a disabled one an operator can type into and wonder about.
     await expect(page.getByPlaceholder(/type your message/i)).toHaveCount(0);
-    await expect(page.getByText('AI is handling this')).toBeVisible();
+    await expect(page.getByText('Helpline desk active')).toBeVisible();
   });
 
   test('offers a transfer, and says where the call goes', async ({ page }) => {
@@ -189,14 +189,14 @@ test.describe('Agent console — live calls', () => {
   test('hides the live section entirely when no call is in progress', async ({ page }) => {
     await consoleWithLiveCall(page, null as any);
 
-    await expect(page.getByText('AI on a call now')).toHaveCount(0);
+    await expect(page.getByText('Active helpline call')).toHaveCount(0);
   });
 
   test('does not present a live call as a stored conversation', async ({ page }) => {
     await consoleWithLiveCall(page);
 
     // Live section renders prominently above stored inbox
-    await expect(page.getByText('AI on a call now')).toBeVisible();
+    await expect(page.getByText('Active helpline call')).toBeVisible();
     await expect(page.getByText('+2348111111111').first()).toBeVisible();
   });
 });

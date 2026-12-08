@@ -357,13 +357,7 @@ export default function CitizenPortalPage() {
   return (
     <div className="min-h-screen bg-paper-100 text-[#0e2a2d]">
       {/* Public Top Header */}
-      <header
-        className="bg-brand-950 text-white"
-        style={{
-          backgroundImage:
-            'radial-gradient(circle at 95% -15%, rgba(238,116,87,0.24), transparent 40%), radial-gradient(circle at 5% 120%, rgba(28,149,139,0.34), transparent 45%)',
-        }}
-      >
+      <header className="bg-brand-950 border-b border-brand-900 text-white">
         <div className="max-w-6xl mx-auto px-5 py-6 flex flex-wrap items-center justify-between gap-4">
           <div className="flex items-center gap-3">
             <div className="w-10 h-10 rounded-2xl bg-coral-500 flex items-center justify-center shadow-md">
@@ -876,13 +870,7 @@ export default function CitizenPortalPage() {
                   </div>
                 </div>
 
-                <div
-                  className="rounded-[22px] p-6 text-white bg-brand-900 shadow-lg space-y-4"
-                  style={{
-                    backgroundImage:
-                      'radial-gradient(circle at 95% 110%, rgba(238,116,87,0.28), transparent 45%), radial-gradient(circle at 10% -20%, rgba(28,149,139,0.35), transparent 50%)',
-                  }}
-                >
+                <div className="rounded-[20px] p-6 text-white bg-brand-900 border border-brand-800 shadow-sm space-y-4">
                   <div className="flex items-start justify-between gap-3">
                     <div className="flex items-center gap-2.5">
                       <div className="w-10 h-10 rounded-xl bg-coral-500 flex items-center justify-center">

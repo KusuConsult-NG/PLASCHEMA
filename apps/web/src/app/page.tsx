@@ -8,7 +8,6 @@ import {
   BookOpen,
   Clock,
   CheckCircle2,
-  Bot,
   ArrowRight,
   RefreshCw,
   Phone,
@@ -469,13 +468,7 @@ export default function DashboardPage() {
       {/* Hero Bento Row */}
       <div className="grid grid-cols-1 lg:grid-cols-3 gap-5">
         {/* Deep Teal Hero Card */}
-        <div
-          className="lg:col-span-2 rounded-[24px] bg-brand-800 text-white p-7 relative overflow-hidden"
-          style={{
-            backgroundImage:
-              'radial-gradient(circle at 95% 110%, rgba(238,116,87,0.22), transparent 42%), radial-gradient(circle at 80% -20%, rgba(255,255,255,0.08), transparent 40%)',
-          }}
-        >
+        <div className="lg:col-span-2 rounded-[20px] bg-brand-900 border border-brand-800 text-white p-7 relative overflow-hidden">
           <div className="relative z-10 flex flex-col md:flex-row gap-8">
             <div className="flex-1 min-w-0">
               <p className="text-[11px] uppercase tracking-[0.16em] font-semibold text-[#b5dfd8]">
@@ -492,7 +485,7 @@ export default function DashboardPage() {
 
               <div className="grid grid-cols-3 gap-4 mt-6">
                 <div>
-                  <p className="text-[12px] text-[#b5dfd8]">AI reply share</p>
+                  <p className="text-[12px] text-[#b5dfd8]">First-contact replies</p>
                   <p className="text-2xl font-semibold tabular-nums mt-0.5">
                     {aiReplyRate === null ? '—' : `${aiReplyRate}%`}
                   </p>
@@ -741,7 +734,7 @@ export default function DashboardPage() {
               <div className="py-4 space-y-4">
                 <div className="flex items-start gap-3">
                   <div className="w-10 h-10 rounded-xl bg-brand-50 dark:bg-surface-raised flex items-center justify-center shrink-0">
-                    <Bot className="w-5 h-5 text-brand-700 dark:text-brand-300" />
+                    <Headphones className="w-5 h-5 text-brand-700 dark:text-brand-300" />
                   </div>
                   <div>
                     <p className="text-sm font-semibold text-[#0e2a2d] dark:text-white">No calls recorded yet</p>

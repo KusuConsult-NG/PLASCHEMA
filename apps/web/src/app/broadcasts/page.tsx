@@ -15,7 +15,6 @@ import {
   Clock,
   MessageSquare,
   FileText,
-  Sparkles,
   Search,
   Layers,
   ArrowRight,
