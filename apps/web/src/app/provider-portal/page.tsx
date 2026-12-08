@@ -3,6 +3,7 @@
 import React, { useCallback, useEffect, useState } from 'react';
 import { API_URL, api, apiFetch } from '@/lib/api';
 import { RoleNotice } from '@/components/RoleNotice';
+import { PlaschemaLogo } from '@/components/PlaschemaLogo';
 import {
   ShieldCheck,
   ShieldAlert,
@@ -362,9 +363,7 @@ export default function ProviderVerificationPage() {
                 <div className="rounded-[20px] p-6 text-white relative overflow-hidden bg-brand-900 border border-brand-800 shadow-sm">
                   <div className="relative z-10 flex items-start justify-between gap-4">
                     <div className="flex items-center gap-3">
-                      <div className="w-10 h-10 rounded-xl bg-coral-500 flex items-center justify-center shrink-0">
-                        <Plus className="w-5 h-5 text-white stroke-[2.8]" />
-                      </div>
+                      <PlaschemaLogo size="md" surface="crest" />
                       <div>
                         <p className="text-[11px] uppercase tracking-[0.16em] font-semibold text-[#b5dfd8]">
                           PLASCHEMA Enrollee Card

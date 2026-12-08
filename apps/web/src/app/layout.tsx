@@ -40,6 +40,7 @@ import { API_URL, clearSession, refreshSession } from '@/lib/api';
 import { ToastProvider } from '@/components/ui/Toast';
 import { canView, defaultHome, SCREENS, storedRole, type Role } from '@/lib/roles';
 import { AGENCY_FULL_NAME, AGENCY_SHORT_NAME, HELPLINE_NAME } from '@/lib/brand';
+import { PlaschemaLogo } from '@/components/PlaschemaLogo';
 
 /**
  * Routes reachable without a session.
@@ -215,9 +216,7 @@ export default function RootLayout({ children }: { children: React.ReactNode }) 
           {!mounted ? (
             <div className="flex min-h-screen items-center justify-center bg-paper-100 dark:bg-surface-canvas">
               <div className="flex flex-col items-center gap-4">
-                <div className="w-12 h-12 rounded-2xl flex items-center justify-center shadow-lg bg-coral-500 animate-pulse">
-                  <Plus className="w-6 h-6 text-white stroke-[2.8]" />
-                </div>
+                <PlaschemaLogo size="lg" surface="plain" className="animate-pulse" />
                 <div className="w-6 h-6 rounded-full border-2 border-brand-600 dark:border-brand-400 border-t-transparent animate-spin" />
               </div>
             </div>
@@ -254,14 +253,7 @@ export default function RootLayout({ children }: { children: React.ReactNode }) 
                 <div className="flex flex-col h-full">
                   {/* Brand Header */}
                   <div className="flex items-center gap-3 px-5 pt-5 pb-4">
-                    <div className="w-10 h-10 rounded-2xl flex items-center justify-center bg-coral-500 shadow-md shrink-0">
-                      {user?.logoUrl ? (
-                        // eslint-disable-next-line @next/next/no-img-element
-                        <img src={user.logoUrl} alt="" className="w-6 h-6 object-contain" />
-                      ) : (
-                        <Plus className="w-5 h-5 text-white stroke-[2.8]" />
-                      )}
-                    </div>
+                    <PlaschemaLogo src={user?.logoUrl} size="md" surface="crest" />
                     <div className="min-w-0 flex-1 leading-tight">
                       <h1 className="font-semibold text-[15px] tracking-wide text-white truncate">
                         {AGENCY_SHORT_NAME}

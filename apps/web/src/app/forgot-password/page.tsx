@@ -1,6 +1,6 @@
 "use client";
 import React, { useState } from 'react';
-import { Plus } from 'lucide-react';
+import { PlaschemaLogo } from '@/components/PlaschemaLogo';
 import Link from 'next/link';
 
 import { API_URL } from '@/lib/api';
@@ -38,9 +38,7 @@ export default function ForgotPasswordPage() {
     <div className="flex h-screen w-full items-center justify-center bg-slate-50 dark:bg-slate-50 dark:bg-slate-900/90 border border-slate-200 dark:border-slate-800 shadow-sm p-8">
       <div className="w-full max-w-md space-y-8 bg-white dark:bg-surface-card p-8 rounded-2xl border border-paper-300 dark:border-surface-border shadow-sm">
         <div className="flex flex-col items-center text-center">
-          <div className="w-12 h-12 rounded-xl bg-coral-500 flex items-center justify-center shadow-sm mb-4">
-            <Plus className="w-6 h-6 text-white stroke-[2.8]" />
-          </div>
+          <PlaschemaLogo size="lg" surface="plain" className="mb-4" />
           <h1 className="text-3xl font-bold text-slate-900 dark:text-white mb-2">Forgot Password</h1>
           <p className="text-slate-600 dark:text-slate-400 text-sm">Enter your email to receive a password reset link.</p>
         </div>
