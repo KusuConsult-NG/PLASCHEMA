@@ -743,7 +743,7 @@ function LeadsTable({ data, loading, onAdd, onRefresh, onDelete }: { data: any[]
     <SharedEmptyState
       icon={Target}
       title="No leads yet"
-      description="A lead is created when the AI qualifies a customer in conversation, or you can add one yourself."
+      description="An enquiry is created when an enrollee asks about plans or enrolment on the helpline, or you can add one yourself."
       actions={[
         { label: 'Add a lead', primary: true, icon: Plus, onClick: onAdd },
       ]}
@@ -778,7 +778,7 @@ function LeadsTable({ data, loading, onAdd, onRefresh, onDelete }: { data: any[]
               </div>
             </td>
             <td className="px-5 py-4 text-slate-600 dark:text-slate-400 font-mono text-xs">{l.contact?.phoneNumber || '—'}</td>
-            <td className="px-5 py-4 text-xs text-slate-600 dark:text-slate-400 truncate max-w-xs">{l.notes || 'Captured via AI conversation'}</td>
+            <td className="px-5 py-4 text-xs text-slate-600 dark:text-slate-400 truncate max-w-xs">{l.notes || 'Captured via helpline'}</td>
             <td className="px-5 py-4">
               <select
                 value={l.status}
@@ -956,7 +956,7 @@ function TicketsTable({ data, loading, onAdd, onRefresh, onDelete }: { data: any
   const priorityColor: Record<string, string> = {
     LOW: 'bg-slate-100 dark:bg-slate-500/10 text-slate-600 dark:text-slate-400 border-slate-200 dark:border-slate-500/20',
     MEDIUM: 'bg-amber-50 dark:bg-amber-500/10 text-amber-700 dark:text-amber-400 border-amber-200 dark:border-amber-500/20',
-    HIGH: 'bg-orange-50 dark:bg-orange-500/10 text-orange-600 dark:text-orange-400 border-orange-200 dark:border-orange-500/20',
+    HIGH: 'bg-coral-700 text-white border-coral-700',
     URGENT: 'bg-red-50 dark:bg-red-500/10 text-red-700 dark:text-red-400 border-red-200 dark:border-red-500/20',
   };
 
@@ -1336,7 +1336,7 @@ function PreferredLanguageControl({ contact }: { contact: any }) {
     <div className="pt-3 mt-1 border-t border-slate-200/60 dark:border-slate-700/60">
       <div className="flex items-center justify-between gap-3">
         <label className="text-xs font-bold text-slate-600 dark:text-slate-400 uppercase tracking-wider whitespace-nowrap">
-          AI replies in
+          Preferred language
         </label>
         <select
           value={value}
@@ -1495,10 +1495,10 @@ function ContactDetailModal({ contact, onClose, onOpenTicket }: { contact: any; 
         <DataRightsBar contact={contact} onDone={onClose} />
 
         {/* Hero Card Banner */}
-        <div className="p-6 bg-gradient-to-br from-indigo-500/10 via-purple-500/10 to-transparent border-b border-slate-200 dark:border-slate-800 space-y-4">
+        <div className="p-6 bg-paper-50 dark:bg-surface-raised border-b border-paper-200 dark:border-surface-border space-y-4">
           <div className="flex items-start justify-between">
             <div className="flex items-center gap-4">
-              <div className="w-16 h-16 rounded-2xl bg-gradient-to-br from-indigo-500 to-purple-600 text-white font-extrabold text-2xl flex items-center justify-center shadow-lg shadow-indigo-500/25 flex-shrink-0">
+              <div className="w-16 h-16 rounded-2xl bg-brand-800 text-white font-extrabold text-2xl flex items-center justify-center shadow-sm flex-shrink-0">
                 {(contact.fullName || 'U')[0].toUpperCase()}
               </div>
               <div>

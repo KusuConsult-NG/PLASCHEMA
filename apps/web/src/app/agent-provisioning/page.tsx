@@ -36,7 +36,7 @@ import { useCallback, useEffect, useState } from 'react';
 import { api } from '@/lib/api';
 import { copyToClipboard } from '@/lib/clipboard';
 import {
-  Bot, Phone, MessageSquare, KeyRound, AlertTriangle, CheckCircle2, Loader2,
+  Headphones, Phone, MessageSquare, KeyRound, AlertTriangle, CheckCircle2, Loader2,
   RefreshCw, Copy, Info, Link2, Unlink, PauseCircle, PlayCircle, ShieldAlert,
 } from 'lucide-react';
 
@@ -291,7 +291,7 @@ export default function AgentProvisioningPage() {
 
       {/* ── The agent ─────────────────────────────────────────────────────── */}
       <Section
-        icon={<Bot className="w-5 h-5" />}
+        icon={<Headphones className="w-5 h-5" />}
         title="The agent"
         description="Provisioning is generated from this platform's own tool catalogue and prompt, never hand-maintained. Syncing is idempotent and resumable; it reports what it changed."
       >
@@ -361,7 +361,7 @@ export default function AgentProvisioningPage() {
                   disabled={busy !== null}
                   className={btnPrimary}
                 >
-                  {busy === 'create' ? <Loader2 className="w-4 h-4 animate-spin" /> : <Bot className="w-4 h-4" />}
+                  {busy === 'create' ? <Loader2 className="w-4 h-4 animate-spin" /> : <Headphones className="w-4 h-4" />}
                   Create the agent
                 </button>
               ) : (

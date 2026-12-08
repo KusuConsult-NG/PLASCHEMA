@@ -2,6 +2,7 @@
 
 import React, { useEffect, useState } from 'react';
 import { API_URL } from '@/lib/api';
+import { PlaschemaLogo } from '@/components/PlaschemaLogo';
 import Link from 'next/link';
 import {
   Plus,
@@ -357,18 +358,10 @@ export default function CitizenPortalPage() {
   return (
     <div className="min-h-screen bg-paper-100 text-[#0e2a2d]">
       {/* Public Top Header */}
-      <header
-        className="bg-brand-950 text-white"
-        style={{
-          backgroundImage:
-            'radial-gradient(circle at 95% -15%, rgba(238,116,87,0.24), transparent 40%), radial-gradient(circle at 5% 120%, rgba(28,149,139,0.34), transparent 45%)',
-        }}
-      >
+      <header className="bg-brand-950 border-b border-brand-900 text-white">
         <div className="max-w-6xl mx-auto px-5 py-6 flex flex-wrap items-center justify-between gap-4">
           <div className="flex items-center gap-3">
-            <div className="w-10 h-10 rounded-2xl bg-coral-500 flex items-center justify-center shadow-md">
-              <Plus className="w-5 h-5 text-white stroke-[2.8]" />
-            </div>
+            <PlaschemaLogo size="md" surface="crest" />
             <div>
               <p className="font-semibold text-base tracking-wide leading-tight">PLASCHEMA</p>
               <p className="text-xs text-[#99c2bc]">Citizen Self-Service Portal</p>
@@ -376,7 +369,7 @@ export default function CitizenPortalPage() {
           </div>
           <div className="flex items-center gap-4 text-xs">
             <span className="inline-flex items-center gap-1.5 text-[#dcebe8]">
-              <Phone className="w-3.5 h-3.5 text-coral-400" />
+              <Phone className="w-3.5 h-3.5 text-white" />
               24/7 Helpline: <strong>0700-700-1111</strong>
             </span>
             <Link
@@ -876,18 +869,10 @@ export default function CitizenPortalPage() {
                   </div>
                 </div>
 
-                <div
-                  className="rounded-[22px] p-6 text-white bg-brand-900 shadow-lg space-y-4"
-                  style={{
-                    backgroundImage:
-                      'radial-gradient(circle at 95% 110%, rgba(238,116,87,0.28), transparent 45%), radial-gradient(circle at 10% -20%, rgba(28,149,139,0.35), transparent 50%)',
-                  }}
-                >
+                <div className="rounded-[20px] p-6 text-white bg-brand-900 border border-brand-800 shadow-sm space-y-4">
                   <div className="flex items-start justify-between gap-3">
                     <div className="flex items-center gap-2.5">
-                      <div className="w-10 h-10 rounded-xl bg-coral-500 flex items-center justify-center">
-                        <Plus className="w-5 h-5 text-white stroke-[2.8]" />
-                      </div>
+                      <PlaschemaLogo size="md" surface="crest" />
                       <div>
                         <p className="text-[10.5px] uppercase tracking-[0.16em] text-[#b5dfd8] font-semibold">
                           PLASCHEMA Digital Insurance Card

@@ -85,7 +85,7 @@ const HUMAN_INTENTS: Record<string, string> = {
 
 const HUMAN_REASONS: Record<string, string> = {
   CUSTOMER_REQUEST: 'Customer asked for a person', TOOL_FAILURE: 'A tool failed',
-  LOW_CONFIDENCE: 'AI was unsure', SENTIMENT: 'Customer upset', UNSPECIFIED: 'Not recorded',
+  LOW_CONFIDENCE: 'Escalated to desk officer', SENTIMENT: 'Enrollee upset', UNSPECIFIED: 'Not recorded',
 };
 
 const LANGUAGE_NAMES: Record<string, string> = {
@@ -172,7 +172,7 @@ export default function AnalyticsPage() {
       <ServiceStandards card={card} heading={heading} sub={sub} />
       <div className="flex flex-wrap items-end justify-between gap-4">
         <div>
-          <p className="eyebrow">Assistant · Executive Intelligence</p>
+          <p className="eyebrow">Reports · Executive Summary</p>
           <h1 className={`font-editorial text-[32px] leading-tight mt-1 ${heading}`}>
             Analytics
           </h1>
@@ -220,7 +220,7 @@ export default function AnalyticsPage() {
                 note: `${proposalKpis.afterHoursCount} of ${proposalKpis.totalInteractions} outside 8am–4pm`,
               },
               {
-                label: 'AI autonomous resolution',
+                label: 'First-contact resolution',
                 value: proposalKpis.aiResolutionRate === null ? '—' : `${proposalKpis.aiResolutionRate}%`,
                 note: 'Resolved without officer handover',
               },
@@ -304,9 +304,9 @@ export default function AnalyticsPage() {
       </div>
 
       {/* Volume trend */}
-      <ChartCard theme={theme} title="Daily volume" desc="Customer messages, AI replies and calls, day by day."
+      <ChartCard theme={theme} title="Daily volume" desc="Enrollee messages, helpline replies and calls, day by day."
         table={{
-          columns: ['Date', 'Customer messages', 'AI replies', 'Calls', 'Bookings'],
+          columns: ['Date', 'Enrollee messages', 'Helpline replies', 'Calls', 'Bookings'],
           rows: trendRows.map((d) => [d.date, d.customerMessages, d.aiMessages, d.calls, d.bookings]),
         }}>
         <ResponsiveContainer width="100%" height={260}>
@@ -324,8 +324,8 @@ export default function AnalyticsPage() {
               // to be readable.
               formatter={(value) => <span style={{ color: T.inkSecondary }}>{value}</span>}
             />
-            <Line type="monotone" dataKey="customerMessages" name="Customer messages" stroke={T.s1} strokeWidth={2} dot={false} activeDot={{ r: 4 }} />
-            <Line type="monotone" dataKey="aiMessages" name="AI replies" stroke={T.s2} strokeWidth={2} dot={false} activeDot={{ r: 4 }} />
+            <Line type="monotone" dataKey="customerMessages" name="Enrollee messages" stroke={T.s1} strokeWidth={2} dot={false} activeDot={{ r: 4 }} />
+            <Line type="monotone" dataKey="aiMessages" name="Helpline replies" stroke={T.s2} strokeWidth={2} dot={false} activeDot={{ r: 4 }} />
             <Line type="monotone" dataKey="calls" name="Calls" stroke={T.s3} strokeWidth={2} dot={false} activeDot={{ r: 4 }} />
           </LineChart>
         </ResponsiveContainer>
@@ -333,10 +333,10 @@ export default function AnalyticsPage() {
 
       <div className="grid lg:grid-cols-2 gap-6">
         {/* Intent distribution — ranked magnitude, one hue */}
-        <ChartCard theme={theme} title="What customers ask for"
-          desc={`From the intent recorded on every AI reply since ${sinceDate}.`}
+        <ChartCard theme={theme} title="What enrollees ask for"
+          desc={`From the topic recorded on every helpline reply since ${sinceDate}.`}
           empty={data.intentDistribution.length === 0
-            ? 'No labelled traffic in this period yet — intents are recorded on every AI reply from this release onward.' : undefined}
+            ? 'No labelled traffic in this period yet — topics are recorded on every helpline reply.' : undefined}
           table={{
             columns: ['Intent', 'Count'],
             rows: data.intentDistribution.map((i) => [HUMAN_INTENTS[i.intent] ?? i.intent, i.count]),

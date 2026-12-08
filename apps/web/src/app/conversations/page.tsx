@@ -1,6 +1,6 @@
 "use client";
 import React, { useState, useEffect, useRef } from 'react';
-import { Search, Send, MessageCircle, Phone as WhatsAppIcon, User, Bot, AlertTriangle } from 'lucide-react';
+import { Search, Send, MessageCircle, Phone as WhatsAppIcon, User, Headphones, AlertTriangle } from 'lucide-react';
 
 import { API_URL, apiFetch } from '@/lib/api';
 import SharedEmptyState from '@/components/ui/EmptyState';
@@ -208,7 +208,7 @@ export default function ConversationsPage() {
         const body = await res.json().catch(() => null);
         throw new Error(
           (Array.isArray(body?.message) ? body.message.join(' ') : body?.message) ||
-          (handoff ? 'Could not take over this conversation.' : 'Could not return this conversation to the AI.')
+          (handoff ? 'Could not take over this conversation.' : 'Could not return this conversation to the helpline.')
         );
       }
       setConversations(prev => prev.map(c => c.id === selectedId ? { ...c, isHumanHandoffActive: handoff } : c));
@@ -379,7 +379,7 @@ export default function ConversationsPage() {
             {/* Handoff Banner */}
             {selectedConversation?.isHumanHandoffActive && (
               <div className="bg-amber-50 dark:bg-orange-500/10 border-b border-amber-200 dark:border-orange-500/20 px-6 py-2 flex items-center justify-between flex-shrink-0">
-                <div className="flex items-center gap-2 text-amber-700 dark:text-orange-400 text-xs font-bold">
+                <div className="flex items-center gap-2 text-brand-700 dark:text-white text-xs font-bold">
                   <AlertTriangle className="w-4 h-4" />
                   <span>Human Handoff Active</span>
                 </div>
@@ -387,7 +387,7 @@ export default function ConversationsPage() {
                   onClick={handleReturnToAI}
                   className="text-xs px-3 py-1 rounded-lg font-bold transition-colors bg-amber-100 hover:bg-amber-200 text-amber-900 border border-amber-300 dark:bg-amber-500/15 dark:hover:bg-amber-500/25 dark:text-amber-300 dark:border-amber-500/30"
                 >
-                  Return to AI
+                  Return to Helpline
                 </button>
               </div>
             )}
@@ -426,7 +426,7 @@ export default function ConversationsPage() {
                     }`}>
                       {!isCustomer && (
                         <div className="flex items-center gap-1.5 mb-1 text-[10px] opacity-70 font-medium">
-                          {isAI ? <Bot className="w-3 h-3" /> : <User className="w-3 h-3" />}
+                          {isAI ? <Headphones className="w-3 h-3" /> : <User className="w-3 h-3" />}
                           {isAI ? 'AI Agent' : 'Human Agent'}
                         </div>
                       )}

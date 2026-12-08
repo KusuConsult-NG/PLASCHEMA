@@ -6,6 +6,7 @@ import { Eye, EyeOff, Plus, ShieldCheck } from 'lucide-react';
 import { useRouter } from 'next/navigation';
 import Link from 'next/link';
 import { AGENCY_FULL_NAME, AGENCY_SHORT_NAME, HELPLINE_NAME } from '@/lib/brand';
+import { PlaschemaLogo } from '@/components/PlaschemaLogo';
 
 export default function LoginPage() {
   const [email, setEmail] = useState('');
@@ -93,17 +94,9 @@ export default function LoginPage() {
   return (
     <div className="min-h-screen w-full grid lg:grid-cols-2 bg-paper-100 dark:bg-surface-canvas">
       {/* Left Column: Clinical Deep-Teal Branding */}
-      <div
-        className="hidden lg:flex flex-col justify-between p-12 relative overflow-hidden bg-brand-950 text-[#dcebe8]"
-        style={{
-          backgroundImage:
-            'radial-gradient(circle at 115% -5%, rgba(238,116,87,0.24), transparent 45%), radial-gradient(circle at -20% 110%, rgba(28,149,139,0.34), transparent 52%)',
-        }}
-      >
+      <div className="hidden lg:flex flex-col justify-between p-12 relative overflow-hidden bg-brand-950 border-r border-brand-900 text-[#dcebe8]">
         <div className="relative z-10 flex items-center gap-3.5">
-          <div className="w-11 h-11 rounded-2xl flex items-center justify-center bg-coral-500 shadow-lg">
-            <Plus className="w-6 h-6 text-white stroke-[2.8]" />
-          </div>
+          <PlaschemaLogo size="lg" surface="crest" />
           <div>
             <h1 className="font-semibold text-lg tracking-wide text-white leading-tight">
               {AGENCY_SHORT_NAME}
@@ -118,7 +111,7 @@ export default function LoginPage() {
           <h2 className="font-editorial text-5xl text-white leading-[1.1]">
             Every enrollee heard.
             <br />
-            <span className="text-coral-400">Every call answered.</span>
+            <span className="text-white">Every call answered.</span>
           </h2>
           <p className="text-[#b9d3cf] text-sm leading-relaxed">
             The operations console for the {AGENCY_FULL_NAME}: calls, WhatsApp chats, complaints, and callbacks from all 17 LGAs in one place.
@@ -151,9 +144,7 @@ export default function LoginPage() {
         <div className="w-full max-w-sm space-y-7">
           {/* Mobile brand mark */}
           <div className="flex lg:hidden items-center gap-3">
-            <div className="w-10 h-10 rounded-2xl flex items-center justify-center bg-coral-500 shadow-sm">
-              <Plus className="w-5 h-5 text-white stroke-[2.8]" />
-            </div>
+            <PlaschemaLogo size="md" surface="plain" />
             <div>
               <p className="font-semibold text-base text-[#0e2a2d] dark:text-white leading-tight">{AGENCY_SHORT_NAME}</p>
               <p className="text-xs text-[#556b6d] dark:text-[#94b3b0]">Helpline Console</p>

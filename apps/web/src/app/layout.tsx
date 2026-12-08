@@ -23,7 +23,7 @@ import {
   Moon,
   Landmark,
   Flag,
-  Bot,
+  SlidersHorizontal,
   Activity,
   Headphones,
   Megaphone,
@@ -40,6 +40,7 @@ import { API_URL, clearSession, refreshSession } from '@/lib/api';
 import { ToastProvider } from '@/components/ui/Toast';
 import { canView, defaultHome, SCREENS, storedRole, type Role } from '@/lib/roles';
 import { AGENCY_FULL_NAME, AGENCY_SHORT_NAME, HELPLINE_NAME } from '@/lib/brand';
+import { PlaschemaLogo } from '@/components/PlaschemaLogo';
 
 /**
  * Routes reachable without a session.
@@ -215,9 +216,7 @@ export default function RootLayout({ children }: { children: React.ReactNode }) 
           {!mounted ? (
             <div className="flex min-h-screen items-center justify-center bg-paper-100 dark:bg-surface-canvas">
               <div className="flex flex-col items-center gap-4">
-                <div className="w-12 h-12 rounded-2xl flex items-center justify-center shadow-lg bg-coral-500 animate-pulse">
-                  <Plus className="w-6 h-6 text-white stroke-[2.8]" />
-                </div>
+                <PlaschemaLogo size="lg" surface="plain" className="animate-pulse" />
                 <div className="w-6 h-6 rounded-full border-2 border-brand-600 dark:border-brand-400 border-t-transparent animate-spin" />
               </div>
             </div>
@@ -239,13 +238,9 @@ export default function RootLayout({ children }: { children: React.ReactNode }) 
 
               {/* Clinical Deep-Teal Sidebar */}
               <aside
-                className={`fixed md:relative z-50 w-[256px] h-full flex-shrink-0 flex flex-col justify-between bg-brand-950 text-[#dcebe8] transition-transform duration-300 ${
+                className={`fixed md:relative z-50 w-[256px] h-full flex-shrink-0 flex flex-col justify-between bg-brand-950 border-r border-brand-900 text-[#dcebe8] transition-transform duration-300 ${
                   sidebarOpen ? 'translate-x-0' : '-translate-x-full'
                 } md:translate-x-0`}
-                style={{
-                  backgroundImage:
-                    'radial-gradient(circle at 120% -10%, rgba(238,116,87,0.20), transparent 45%), radial-gradient(circle at -30% 110%, rgba(28,149,139,0.32), transparent 50%)',
-                }}
               >
                 <button
                   className="md:hidden absolute top-4 right-4 text-[#cfe3df] hover:text-white z-50 p-1.5 rounded-lg hover:bg-white/10"
@@ -258,14 +253,7 @@ export default function RootLayout({ children }: { children: React.ReactNode }) 
                 <div className="flex flex-col h-full">
                   {/* Brand Header */}
                   <div className="flex items-center gap-3 px-5 pt-5 pb-4">
-                    <div className="w-10 h-10 rounded-2xl flex items-center justify-center bg-coral-500 shadow-md shrink-0">
-                      {user?.logoUrl ? (
-                        // eslint-disable-next-line @next/next/no-img-element
-                        <img src={user.logoUrl} alt="" className="w-6 h-6 object-contain" />
-                      ) : (
-                        <Plus className="w-5 h-5 text-white stroke-[2.8]" />
-                      )}
-                    </div>
+                    <PlaschemaLogo src={user?.logoUrl} size="md" surface="crest" />
                     <div className="min-w-0 flex-1 leading-tight">
                       <h1 className="font-semibold text-[15px] tracking-wide text-white truncate">
                         {AGENCY_SHORT_NAME}
@@ -334,7 +322,7 @@ export default function RootLayout({ children }: { children: React.ReactNode }) 
                             ) : null,
                           ])}
 
-                          {section('Assistant', [
+                          {section('Resources', [
                             link('/knowledge', <BookOpen className="w-4 h-4" />, 'Knowledge Base'),
                             link('/analytics', <BarChart3 className="w-4 h-4" />, 'Insights'),
                           ])}
@@ -356,7 +344,7 @@ export default function RootLayout({ children }: { children: React.ReactNode }) 
 
                           {section('Administration', [
                             link('/telephony', <PhoneCall className="w-4 h-4" />, 'Telephone Service'),
-                            link('/agent-provisioning', <Bot className="w-4 h-4" />, 'Agent Provisioning'),
+                            link('/agent-provisioning', <SlidersHorizontal className="w-4 h-4" />, 'Agent Provisioning'),
                             link('/settings', <Settings className="w-4 h-4" />, 'Settings'),
                             link('/system-health', <Activity className="w-4 h-4" />, 'System Health'),
                           ])}
@@ -532,7 +520,7 @@ function SidebarLink({
           : 'text-[#c4dcd8] hover:text-white hover:bg-white/[0.07] font-medium'
       }`}
     >
-      <span className={isActive ? 'text-coral-600' : 'text-[#8eb8b2]'}>
+      <span className={isActive ? 'text-brand-700' : 'text-[#8eb8b2]'}>
         {icon}
       </span>
       <span className="truncate">{label}</span>

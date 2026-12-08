@@ -287,7 +287,7 @@ export default function PaymentsPage() {
         </div>
         <div className="card-base p-5">
           <p className="eyebrow">Failed / Abandoned</p>
-          <p className="font-editorial text-3xl tabular-nums text-coral-700 dark:text-coral-400 mt-2">
+          <p className="font-editorial text-3xl tabular-nums text-[#0e2a2d] dark:text-white mt-2">
             {summary ? summary.failedCount.toLocaleString() : '—'}
           </p>
           <p className="text-xs text-[#556b6d] dark:text-[#94b3b0] mt-1">Require follow-up</p>

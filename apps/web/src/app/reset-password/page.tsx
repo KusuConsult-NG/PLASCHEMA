@@ -11,7 +11,7 @@
 import React, { Suspense, useState } from 'react';
 import { useRouter, useSearchParams } from 'next/navigation';
 import Link from 'next/link';
-import { CheckCircle2, Eye, EyeOff, Loader2, Lock, Sparkles } from 'lucide-react';
+import { CheckCircle2, Eye, EyeOff, Loader2, Lock } from 'lucide-react';
 import { API_URL } from '@/lib/api';
 
 function ResetPasswordContent() {
@@ -173,7 +173,7 @@ export default function ResetPasswordPage() {
     <Suspense
       fallback={
         <div className="min-h-screen flex items-center justify-center">
-          <Sparkles className="w-6 h-6 animate-pulse text-indigo-500" />
+          <Loader2 className="w-6 h-6 animate-spin text-brand-600" />
         </div>
       }
     >
