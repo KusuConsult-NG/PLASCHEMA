@@ -1,6 +1,7 @@
 "use client";
 import React, { useState } from 'react';
 import { api } from '@/lib/api';
+import { defaultHome } from '@/lib/roles';
 import { Eye, EyeOff, Plus, ShieldCheck } from 'lucide-react';
 import { useRouter } from 'next/navigation';
 import Link from 'next/link';
@@ -29,7 +30,7 @@ export default function LoginPage() {
     localStorage.setItem('ace_token', token);
     if (res.refreshToken) localStorage.setItem('ace_refresh_token', res.refreshToken);
     if (res.user) localStorage.setItem('ace_user', JSON.stringify(res.user));
-    router.push('/');
+    router.push(defaultHome(res.user?.role));
   };
 
   const handleCode = async (e: React.FormEvent) => {
@@ -78,7 +79,7 @@ export default function LoginPage() {
         if (res.user) {
           localStorage.setItem('ace_user', JSON.stringify(res.user));
         }
-        router.push('/');
+        router.push(defaultHome(res.user?.role));
       } else {
         setError('Login failed: Token not returned from server');
       }

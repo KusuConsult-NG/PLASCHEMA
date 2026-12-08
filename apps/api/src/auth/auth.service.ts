@@ -240,6 +240,7 @@ export class AuthService {
         // value, and /api/platform/* re-checks it against the database on every
         // request regardless of what the browser believes.
         isPlatformAdmin: user.isPlatformAdmin,
+        providerFacility: user.providerFacility ?? null,
       },
       ...tokens,
     };
@@ -411,6 +412,7 @@ export class AuthService {
           organizationId: user.organizationId,
           organizationName: user.organization.name,
           isPlatformAdmin: user.isPlatformAdmin,
+          providerFacility: user.providerFacility ?? null,
         },
         ...tokens,
       };
@@ -610,6 +612,7 @@ export class AuthService {
         organizationId: updated.organizationId,
         organizationName: user.organization.name,
         isPlatformAdmin: updated.isPlatformAdmin,
+        providerFacility: updated.providerFacility ?? null,
       },
       ...tokens,
     };

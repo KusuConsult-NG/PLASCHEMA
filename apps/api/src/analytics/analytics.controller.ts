@@ -3,10 +3,13 @@ import { ServiceStandardsService, type ReportPeriod } from './service-standards.
 import { AnalyticsService } from './analytics.service';
 import { AnalyticsInsightsService } from './analytics-insights.service';
 import { JwtAuthGuard } from '../auth/jwt-auth.guard';
+import { RolesGuard } from '../common/guards/roles.guard';
+import { Roles } from '../common/decorators/roles.decorator';
 import { AuthUser } from '@ace/shared-types';
 
 @Controller('api/analytics')
-@UseGuards(JwtAuthGuard)
+@UseGuards(JwtAuthGuard, RolesGuard)
+@Roles('OWNER', 'ADMIN', 'AGENT', 'VIEWER')
 export class AnalyticsController {
   constructor(
     private analyticsService: AnalyticsService,

@@ -265,14 +265,17 @@ export class ProviderVerificationService {
   }
 
   /**
-   * Lists recent provider/pharmacy card verification checks across the agency.
+   * Lists recent provider/pharmacy card verification checks across the agency,
+   * or scoped to a single accredited facility when a PROVIDER account queries.
    */
-  async listRecentVerifications(organizationId: string) {
+  async listRecentVerifications(organizationId: string, facilityFilter?: string) {
     const contacts = await prisma.contact.findMany({
       where: { organizationId },
       orderBy: { updatedAt: 'desc' },
       take: 500,
     });
+
+    const normalizedFilter = facilityFilter?.trim().toLowerCase() || null;
 
     const entries: Array<{
       verificationCode: string;
@@ -290,11 +293,15 @@ export class ProviderVerificationService {
       const m = (c.metadata as Record<string, any>) || {};
       const list = Array.isArray(m.providerVerifications) ? m.providerVerifications : [];
       for (const item of list) {
+        const fac = String(item.facilityName || 'Provider Desk');
+        if (normalizedFilter && fac.trim().toLowerCase() !== normalizedFilter) {
+          continue;
+        }
         entries.push({
           verificationCode: String(item.verificationCode || ''),
           verifiedAt: String(item.verifiedAt || c.updatedAt.toISOString()),
           serviceType: String(item.serviceType || 'consultation'),
-          facilityName: String(item.facilityName || 'Provider Desk'),
+          facilityName: fac,
           verifierName: String(item.verifierName || 'Officer'),
           eligibility: String(item.eligibility || 'ELIGIBLE'),
           enrolleeId: String(item.enrolleeId || m.policyId || '—'),

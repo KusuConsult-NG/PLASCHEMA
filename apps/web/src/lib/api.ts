@@ -515,6 +515,14 @@ export const api = {
       });
       return handleResponse(res);
     },
+    setMemberFacility: async (userId: string, providerFacility: string | null) => {
+      const res = await fetch(`${API_URL}/api/organizations/members/${userId}/facility`, {
+        method: "PATCH",
+        headers: getHeaders(),
+        body: JSON.stringify({ providerFacility }),
+      });
+      return handleResponse(res);
+    },
     updateMemberStatus: async (userId: string, isActive: boolean) => {
       const res = await fetch(`${API_URL}/api/organizations/members/${userId}/status`, {
         method: "PATCH",

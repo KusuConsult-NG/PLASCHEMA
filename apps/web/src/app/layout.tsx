@@ -38,7 +38,7 @@ import { io } from 'socket.io-client';
 
 import { API_URL, clearSession, refreshSession } from '@/lib/api';
 import { ToastProvider } from '@/components/ui/Toast';
-import { canView, SCREENS, storedRole, type Role } from '@/lib/roles';
+import { canView, defaultHome, SCREENS, storedRole, type Role } from '@/lib/roles';
 import { AGENCY_FULL_NAME, AGENCY_SHORT_NAME, HELPLINE_NAME } from '@/lib/brand';
 
 /**
@@ -92,7 +92,9 @@ export default function RootLayout({ children }: { children: React.ReactNode }) 
 
   useEffect(() => {
     const token = localStorage.getItem('ace_token');
-    if (!token) return;
+    const r = storedRole();
+    // Only agency staff (OWNER/ADMIN/AGENT) connect to the live call/ticket feed.
+    if (!token || r === 'PROVIDER' || r === 'VIEWER') return;
 
     const socket = io(`${API_URL}/events`, {
       auth: { token },
@@ -155,7 +157,12 @@ export default function RootLayout({ children }: { children: React.ReactNode }) 
           router.replace('/login');
         }
       } else if (token && pathname === '/login') {
-        router.replace('/');
+        router.replace(defaultHome(storedRole()));
+      } else if (token && !isPublic) {
+        const currentRole = storedRole();
+        if (currentRole && !canView(pathname, currentRole)) {
+          router.replace(defaultHome(currentRole));
+        }
       }
     };
 
@@ -220,7 +227,7 @@ export default function RootLayout({ children }: { children: React.ReactNode }) 
             </div>
           ) : (
             <div className="flex h-screen overflow-hidden relative bg-paper-100 dark:bg-surface-canvas">
-              <OfficerPhone />
+              {(role === 'OWNER' || role === 'ADMIN' || role === 'AGENT') && <OfficerPhone />}
 
               {/* Sidebar Mobile Overlay */}
               {sidebarOpen && (
@@ -315,14 +322,16 @@ export default function RootLayout({ children }: { children: React.ReactNode }) 
                           {section('Network', [
                             link('/services', <Building2 className="w-4 h-4" />, 'Facilities Directory'),
                             link('/provider-portal', <ShieldCheck className="w-4 h-4" />, 'Provider Verification'),
-                            <SidebarLink
-                              key="/portal"
-                              href="/portal"
-                              icon={<Globe className="w-4 h-4" />}
-                              label="Citizen Self-Service"
-                              pathname={pathname}
-                              onClick={() => setSidebarOpen(false)}
-                            />,
+                            (role === 'OWNER' || role === 'ADMIN') ? (
+                              <SidebarLink
+                                key="/portal"
+                                href="/portal"
+                                icon={<Globe className="w-4 h-4" />}
+                                label="Citizen Self-Service"
+                                pathname={pathname}
+                                onClick={() => setSidebarOpen(false)}
+                              />
+                            ) : null,
                           ])}
 
                           {section('Assistant', [
@@ -488,7 +497,7 @@ export default function RootLayout({ children }: { children: React.ReactNode }) 
                 </header>
 
                 <main className="flex-1 overflow-y-auto px-5 md:px-8 py-6 relative">
-                  {children}
+                  {role && !canView(pathname, role) ? null : children}
                 </main>
               </div>
             </div>

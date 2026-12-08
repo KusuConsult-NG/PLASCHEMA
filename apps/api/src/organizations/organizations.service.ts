@@ -488,7 +488,7 @@ export class OrganizationsService {
 
   async addTeamMember(
     organizationId: string,
-    userData: { email: string; fullName: string; role: any },
+    userData: { email: string; fullName: string; role: any; providerFacility?: string | null },
     actor: Actor
   ) {
     /**
@@ -537,12 +537,23 @@ export class OrganizationsService {
 
     const org = await prisma.organization.findUnique({ where: { id: organizationId } });
 
+    const cleanFacility =
+      typeof userData.providerFacility === 'string'
+        ? userData.providerFacility.trim().slice(0, 200) || null
+        : null;
+    if (String(userData.role).toUpperCase() === 'PROVIDER' && !cleanFacility) {
+      throw new BadRequestException(
+        'A provider account must be linked to an accredited healthcare facility or pharmacy.'
+      );
+    }
+
     const user = await prisma.user.create({
       data: {
         organizationId,
         email,
         fullName: userData.fullName?.trim() || email,
         role: userData.role,
+        providerFacility: String(userData.role).toUpperCase() === 'PROVIDER' ? cleanFacility : null,
         passwordHash: unusablePasswordHash,
         passwordResetToken: hashedToken,
         passwordResetExpiresAt: new Date(Date.now() + 7 * 24 * 60 * 60 * 1000),
@@ -1962,6 +1973,7 @@ export class OrganizationsService {
         avatarUrl: true,
         createdAt: true,
         mdaName: true,
+        providerFacility: true,
       },
       orderBy: { createdAt: 'asc' },
     });
@@ -2012,6 +2024,33 @@ export class OrganizationsService {
     return updated;
   }
 
+  async setTeamMemberFacility(
+    organizationId: string,
+    userId: string,
+    providerFacility: string | null,
+    actor: Actor
+  ) {
+    const user = await prisma.user.findFirst({ where: { id: userId, organizationId } });
+    if (!user) throw new NotFoundException('User not found');
+    const clean = typeof providerFacility === 'string' ? providerFacility.trim().slice(0, 200) || null : null;
+    if (user.role === 'PROVIDER' && !clean) {
+      throw new BadRequestException('A provider account must stay linked to an accredited facility.');
+    }
+    const updated = await prisma.user.update({
+      where: { id: userId },
+      data: { providerFacility: clean },
+      select: { id: true, email: true, fullName: true, role: true, isActive: true, providerFacility: true },
+    });
+    await this.auditAgency(actor, organizationId, {
+      action: 'agency.member.facility_changed',
+      targetType: 'User',
+      targetId: user.id,
+      previousValue: { providerFacility: user.providerFacility },
+      newValue: { providerFacility: clean },
+    });
+    return updated;
+  }
+
   async updateTeamMemberStatus(organizationId: string, userId: string, isActive: boolean, actor: Actor) {
     const user = await prisma.user.findFirst({ where: { id: userId, organizationId } });
     if (!user) throw new NotFoundException('User not found');
@@ -2038,60 +2077,52 @@ export class OrganizationsService {
   getPermissionsMatrix() {
     return [
       {
-        module: 'Dashboard Analytics',
+        module: 'Provider Card Verification Desk',
         OWNER: 'Full Access',
         ADMIN: 'Full Access',
-        AGENT: 'View Only',
-        VIEWER: 'View Only',
+        AGENT: 'No Access',
+        VIEWER: 'No Access',
+        PROVIDER: 'Own Facility Only',
       },
       {
-        module: 'CRM & Contacts',
+        module: 'Dashboard Analytics & Insights',
         OWNER: 'Full Access',
         ADMIN: 'Full Access',
-        AGENT: 'View & Edit',
+        AGENT: 'No Access',
         VIEWER: 'View Only',
+        PROVIDER: 'No Access',
       },
       {
-        module: 'Agent Console & Live Handoff',
+        module: 'Calls, Conversations, Callbacks & Complaints',
         OWNER: 'Full Access',
         ADMIN: 'Full Access',
         AGENT: 'Full Access',
-        VIEWER: 'View Only',
-      },
-      {
-        module: 'Telephony & Outbound Calls',
-        OWNER: 'Full Access',
-        ADMIN: 'Full Access',
-        AGENT: 'Make Calls Only',
         VIEWER: 'No Access',
+        PROVIDER: 'No Access',
       },
       {
-        module: 'Knowledge Base',
+        module: 'Enrolments & Individual Review',
         OWNER: 'Full Access',
         ADMIN: 'Full Access',
-        AGENT: 'View & Search',
+        AGENT: 'Review & Reminders',
         VIEWER: 'View Only',
+        PROVIDER: 'No Access',
       },
       {
-        module: 'Scheduling & Refund Approvals',
+        module: 'Payments, Facilities & Knowledge Base',
         OWNER: 'Full Access',
         ADMIN: 'Full Access',
-        AGENT: 'View & Reschedule',
-        VIEWER: 'View Only',
-      },
-      {
-        module: 'Organization & Team Settings',
-        OWNER: 'Full Access',
-        ADMIN: 'Manage Team',
         AGENT: 'No Access',
-        VIEWER: 'No Access',
+        VIEWER: 'View Only',
+        PROVIDER: 'No Access',
       },
       {
-        module: 'API Keys & Webhooks',
+        module: 'Organization, Team & System Settings',
         OWNER: 'Full Access',
         ADMIN: 'Full Access',
         AGENT: 'No Access',
         VIEWER: 'No Access',
+        PROVIDER: 'No Access',
       },
     ];
   }

@@ -62,7 +62,7 @@ export class EnrolmentController {
   }
 
   @Patch(':contactId/review')
-  @Roles('OWNER', 'ADMIN')
+  @Roles('OWNER', 'ADMIN', 'AGENT')
   async reviewEnrolment(
     @Req() req: { user: AuthUser },
     @Param('contactId') contactId: string,

@@ -17,6 +17,7 @@ import type { Request } from 'express';
 import { AuthUser } from '@ace/shared-types';
 import { JwtAuthGuard } from '../auth/jwt-auth.guard';
 import { RolesGuard } from '../common/guards/roles.guard';
+import { Roles } from '../common/decorators/roles.decorator';
 import { PaymentsService } from './payments.service';
 
 /**
@@ -48,6 +49,7 @@ export class PaymentsController {
   constructor(private readonly payments: PaymentsService) {}
 
   @Get()
+  @Roles('OWNER', 'ADMIN', 'VIEWER')
   async list(
     @Req() req: { user: AuthUser },
     @Query('status') status?: string,
@@ -57,6 +59,7 @@ export class PaymentsController {
   }
 
   @Post('initiate')
+  @Roles('OWNER', 'ADMIN')
   async initiate(
     @Req() req: { user: AuthUser },
     @Body()
@@ -79,6 +82,7 @@ export class PaymentsController {
   }
 
   @Get('status/:reference')
+  @Roles('OWNER', 'ADMIN', 'VIEWER')
   async status(@Req() req: { user: AuthUser }, @Param('reference') reference: string) {
     return this.payments.verifyAndProcessPayment(reference, {
       organizationId: req.user.organizationId,
@@ -86,6 +90,7 @@ export class PaymentsController {
   }
 
   @Get(':reference/receipt')
+  @Roles('OWNER', 'ADMIN', 'VIEWER')
   async receipt(@Req() req: { user: AuthUser }, @Param('reference') reference: string) {
     return this.payments.getReceipt(req.user.organizationId, reference);
   }

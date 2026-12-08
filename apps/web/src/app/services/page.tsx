@@ -256,10 +256,19 @@ export default function ServiceCataloguePage() {
                         .filter((r) => r.name && r.lga);
                     }
 
+                    if (rows.length === 0) {
+                      setImportSummary(
+                        'No facility rows detected. Ensure you uploaded a .csv/.tsv file (not raw .xlsx binary) with Name and LGA columns.'
+                      );
+                      return;
+                    }
                     const res = await api.catalogue.bulkImportLocations(rows);
                     setImportSummary(
                       `Imported: ${res.created} added, ${res.updated} updated${res.failed ? `, ${res.failed} failed` : ''}.`
                     );
+                    if (res.created > 0 || res.updated > 0) {
+                      setTab('locations');
+                    }
                     if (res.failed === 0) setCsvText('');
                   })
                 }

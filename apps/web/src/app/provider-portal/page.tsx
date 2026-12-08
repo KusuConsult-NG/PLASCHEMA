@@ -76,6 +76,7 @@ const SERVICE_TYPES = [
 export default function ProviderVerificationPage() {
   const [query, setQuery] = useState('');
   const [facilityName, setFacilityName] = useState('');
+  const [lockedFacility, setLockedFacility] = useState<string | null>(null);
   const [serviceType, setServiceType] = useState('consultation');
   const [facilities, setFacilities] = useState<Array<{ id: string; name: string; lga: string }>>([]);
   const [checking, setChecking] = useState(false);
@@ -105,6 +106,17 @@ export default function ProviderVerificationPage() {
 
   useEffect(() => {
     void loadLog();
+    try {
+      const u = JSON.parse(localStorage.getItem('ace_user') || '{}');
+      if (u?.role === 'PROVIDER') {
+        const fac = u.providerFacility || 'Accredited Provider Desk';
+        setLockedFacility(fac);
+        setFacilityName(fac);
+        return;
+      }
+    } catch {
+      /* ignore */
+    }
     api.catalogue
       .listLocations()
       .then((locs) => {
@@ -262,21 +274,26 @@ export default function ProviderVerificationPage() {
 
             <div>
               <label htmlFor="provider-facility" className="block text-xs font-semibold text-[#3e5759] dark:text-[#b9d3cf] mb-1.5">
-                Accredited Facility / Pharmacy
+                Accredited Facility / Pharmacy {lockedFacility ? '(Assigned)' : ''}
               </label>
               <input
                 id="provider-facility"
-                list="accredited-facilities-list"
+                list={lockedFacility ? undefined : 'accredited-facilities-list'}
                 value={facilityName}
-                onChange={(e) => setFacilityName(e.target.value)}
+                readOnly={Boolean(lockedFacility)}
+                onChange={(e) => {
+                  if (!lockedFacility) setFacilityName(e.target.value);
+                }}
                 placeholder="Select or enter your hospital / pharmacy…"
-                className="input-base"
+                className={`input-base ${lockedFacility ? 'opacity-80 cursor-not-allowed' : ''}`}
               />
-              <datalist id="accredited-facilities-list">
-                {facilities.map((f) => (
-                  <option key={f.id} value={`${f.name} (${f.lga})`} />
-                ))}
-              </datalist>
+              {!lockedFacility && (
+                <datalist id="accredited-facilities-list">
+                  {facilities.map((f) => (
+                    <option key={f.id} value={`${f.name} (${f.lga})`} />
+                  ))}
+                </datalist>
+              )}
             </div>
 
             <button
