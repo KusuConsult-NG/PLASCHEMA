@@ -96,11 +96,10 @@ test.describe('Settings — Hosted Agent workspace', () => {
     await expect(key).toHaveValue('');
   });
 
-  test('offers no credential change form to viewers', async ({ page }) => {
-    // The Hosted Agent tab is admin-only (settings/page.tsx `adminOnly`), so a
-    // viewer is not offered it at all — stronger than the in-tab notice this
-    // test used to read. The API still refuses the write regardless; hiding
-    // the tab is cosmetic, not the control.
+  test('redirects viewers away from settings and offers no credential change form', async ({ page }) => {
+    // Under strict role separation, /settings is admin-only: a VIEWER who opens
+    // /settings directly is redirected to /analytics and never sees any settings
+    // or credential controls.
     const { token, user } = await getAuth();
     await page.addInitScript(
       ([t, u]) => {
@@ -110,11 +109,8 @@ test.describe('Settings — Hosted Agent workspace', () => {
       [token, { ...user, role: 'VIEWER' }]
     );
     await page.goto('/settings');
-    await page.waitForLoadState('networkidle');
+    await page.waitForURL('**/analytics', { timeout: 15000 });
 
-    // Anchor on something a viewer IS shown, so the absence checks below
-    // cannot pass against a page that never rendered.
-    await expect(page.getByRole('button', { name: 'Profile & Security' })).toBeVisible({ timeout: 10000 });
     await expect(page.getByRole('button', { name: 'Hosted Agent' })).toHaveCount(0);
     await expect(page.getByRole('button', { name: 'Save Credentials' })).toHaveCount(0);
     await expect(page.getByPlaceholder(/Replace the current key/i)).toHaveCount(0);

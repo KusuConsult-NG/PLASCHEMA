@@ -285,12 +285,12 @@ test.describe('Agent provisioning — the agent key', () => {
     await expect(page.getByText('ace_live_pk_e2e_rotated')).toHaveCount(0);
   });
 
-  test('tells a member they cannot change how the agency is connected', async ({ page }) => {
-    // The stored role is a CONVENIENCE for the wording; the API is what
-    // refuses. This asserts the screen states the limit rather than leaving
-    // somebody to find it by clicking.
+  test('redirects an agent away from agent provisioning to their own desk', async ({ page }) => {
+    // Under strict role separation, AGENT accounts are redirected straight to
+    // /agent-console and never shown provisioning controls.
     await openPage(page, { role: 'AGENT' });
 
-    await expect(page.getByText(/restricted to an OWNER or ADMIN/)).toBeVisible();
+    await page.waitForURL('**/agent-console', { timeout: 15000 });
+    await expect(page.getByRole('button', { name: /Rotate key/i })).toHaveCount(0);
   });
 });
