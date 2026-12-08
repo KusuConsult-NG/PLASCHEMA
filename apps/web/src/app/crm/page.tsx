@@ -956,7 +956,7 @@ function TicketsTable({ data, loading, onAdd, onRefresh, onDelete }: { data: any
   const priorityColor: Record<string, string> = {
     LOW: 'bg-slate-100 dark:bg-slate-500/10 text-slate-600 dark:text-slate-400 border-slate-200 dark:border-slate-500/20',
     MEDIUM: 'bg-amber-50 dark:bg-amber-500/10 text-amber-700 dark:text-amber-400 border-amber-200 dark:border-amber-500/20',
-    HIGH: 'bg-orange-50 dark:bg-orange-500/10 text-orange-600 dark:text-orange-400 border-orange-200 dark:border-orange-500/20',
+    HIGH: 'bg-coral-700 text-white border-coral-700',
     URGENT: 'bg-red-50 dark:bg-red-500/10 text-red-700 dark:text-red-400 border-red-200 dark:border-red-500/20',
   };
 

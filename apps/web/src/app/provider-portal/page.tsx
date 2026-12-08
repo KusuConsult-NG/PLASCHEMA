@@ -203,7 +203,7 @@ export default function ProviderVerificationPage() {
         </div>
         <div className="card-base p-5">
           <p className="eyebrow">Expired / Declined</p>
-          <p className="font-editorial text-3xl tabular-nums text-coral-700 dark:text-coral-400 mt-2">
+          <p className="font-editorial text-3xl tabular-nums text-[#0e2a2d] dark:text-white mt-2">
             {summary ? summary.rejectedToday.toLocaleString() : '—'}
           </p>
           <p className="text-xs text-[#556b6d] dark:text-[#94b3b0] mt-1">Not eligible for billing</p>
@@ -411,7 +411,7 @@ export default function ProviderVerificationPage() {
 
                   <div className="relative z-10 mt-5 pt-4 border-t border-white/15 flex flex-wrap items-center justify-between gap-2 text-xs text-[#cfe3df]">
                     <span className="inline-flex items-center gap-1.5">
-                      <Building2 className="w-3.5 h-3.5 text-coral-400" />
+                      <Building2 className="w-3.5 h-3.5 text-white" />
                       Primary Facility: <strong className="text-white">{result.enrollee.primaryFacility || 'Any Accredited PHC'}</strong>
                     </span>
                     <span className="inline-flex items-center gap-1.5">

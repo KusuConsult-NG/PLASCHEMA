@@ -111,7 +111,7 @@ export default function LoginPage() {
           <h2 className="font-editorial text-5xl text-white leading-[1.1]">
             Every enrollee heard.
             <br />
-            <span className="text-coral-400">Every call answered.</span>
+            <span className="text-white">Every call answered.</span>
           </h2>
           <p className="text-[#b9d3cf] text-sm leading-relaxed">
             The operations console for the {AGENCY_FULL_NAME}: calls, WhatsApp chats, complaints, and callbacks from all 17 LGAs in one place.

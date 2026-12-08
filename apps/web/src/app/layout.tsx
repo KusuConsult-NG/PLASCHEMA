@@ -520,7 +520,7 @@ function SidebarLink({
           : 'text-[#c4dcd8] hover:text-white hover:bg-white/[0.07] font-medium'
       }`}
     >
-      <span className={isActive ? 'text-coral-600' : 'text-[#8eb8b2]'}>
+      <span className={isActive ? 'text-brand-700' : 'text-[#8eb8b2]'}>
         {icon}
       </span>
       <span className="truncate">{label}</span>

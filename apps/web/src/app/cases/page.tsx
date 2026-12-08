@@ -130,7 +130,7 @@ export default function CasesPage() {
           ].map(([k, v]) => (
             <div key={k as string} className={`${card} p-5`}>
               <p className="eyebrow">{k}</p>
-              <p className={`font-editorial text-3xl tabular-nums mt-2 ${k === 'Overdue' && Number(v) > 0 ? 'text-coral-700 dark:text-coral-400' : 'text-[#0e2a2d] dark:text-white'}`}>{v as number}</p>
+              <p className={`font-editorial text-3xl tabular-nums mt-2 ${k === 'Overdue' && Number(v) > 0 ? 'text-red-700 dark:text-white' : 'text-[#0e2a2d] dark:text-white'}`}>{v as number}</p>
             </div>
           ))}
         </section>

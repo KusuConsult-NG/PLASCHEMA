@@ -683,7 +683,7 @@ export default function DashboardPage() {
           href="/conversations"
           value={num(stats.conversations)}
           subtitle="Voice & WhatsApp threads"
-          icon={<MessageSquareText className="w-4 h-4 text-coral-700 dark:text-coral-400" />}
+          icon={<MessageSquareText className="w-4 h-4 text-brand-700 dark:text-white" />}
         />
         <KpiCard
           title="Knowledge Articles"

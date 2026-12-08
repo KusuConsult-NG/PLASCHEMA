@@ -379,7 +379,7 @@ export default function ConversationsPage() {
             {/* Handoff Banner */}
             {selectedConversation?.isHumanHandoffActive && (
               <div className="bg-amber-50 dark:bg-orange-500/10 border-b border-amber-200 dark:border-orange-500/20 px-6 py-2 flex items-center justify-between flex-shrink-0">
-                <div className="flex items-center gap-2 text-amber-700 dark:text-orange-400 text-xs font-bold">
+                <div className="flex items-center gap-2 text-brand-700 dark:text-white text-xs font-bold">
                   <AlertTriangle className="w-4 h-4" />
                   <span>Human Handoff Active</span>
                 </div>

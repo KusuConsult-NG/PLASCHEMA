@@ -369,7 +369,7 @@ export default function CitizenPortalPage() {
           </div>
           <div className="flex items-center gap-4 text-xs">
             <span className="inline-flex items-center gap-1.5 text-[#dcebe8]">
-              <Phone className="w-3.5 h-3.5 text-coral-400" />
+              <Phone className="w-3.5 h-3.5 text-white" />
               24/7 Helpline: <strong>0700-700-1111</strong>
             </span>
             <Link
