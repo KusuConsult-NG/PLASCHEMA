@@ -13,18 +13,31 @@ export class RolesGuard implements CanActivate {
       context.getClass(),
     ]);
 
+    const request = context.switchToHttp().getRequest();
+    const user = request.user as AuthUser;
+    const userRoleStr = user?.role ? String(user.role).toUpperCase() : '';
+
+    // Strict PROVIDER isolation: a healthcare centre / pharmacy account may ONLY
+    // reach routes that explicitly include 'PROVIDER' in @Roles(...). Every other
+    // RolesGuard-protected endpoint in the API refuses PROVIDER by default.
+    if (userRoleStr === 'PROVIDER') {
+      const allowedForProvider =
+        Array.isArray(requiredRoles) &&
+        requiredRoles.some((r) => String(r).toUpperCase() === 'PROVIDER');
+      if (!allowedForProvider) {
+        throw new ForbiddenException('Insufficient permissions for provider account');
+      }
+      return true;
+    }
+
     if (!requiredRoles || requiredRoles.length === 0) {
       return true;
     }
 
-    const request = context.switchToHttp().getRequest();
-    const user = request.user as AuthUser;
-
-    if (!user || !user.role) {
+    if (!user || !userRoleStr) {
       throw new ForbiddenException('Insufficient permissions');
     }
 
-    const userRoleStr = String(user.role).toUpperCase();
     const allowed = requiredRoles.some((r) => String(r).toUpperCase() === userRoleStr);
 
     if (!allowed) {

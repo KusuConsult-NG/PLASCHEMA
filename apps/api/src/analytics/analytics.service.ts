@@ -259,4 +259,119 @@ export class AnalyticsService {
       calls: calls === null ? null : callsPerDay,
     };
   }
+
+  /**
+   * Executive KPIs defined in the PLASCHEMA proposal (§4.8 & §8):
+   * after-hours accessibility, AI autonomous resolution, digital enrolments,
+   * renewal compliance, payment volume & value, average complaint resolution
+   * time, and proactive notifications delivered. Never fabricates figures —
+   * returns null when a denominator is zero.
+   */
+  async getProposalKpis(organizationId: string, period: '7d' | '30d' | '90d' = '30d') {
+    const days = period === '7d' ? 7 : period === '30d' ? 30 : 90;
+    const since = new Date(Date.now() - days * 24 * 60 * 60 * 1000);
+
+    const [conversations, calls, contacts, resolvedTickets, broadcasts] = await Promise.all([
+      prisma.conversation.findMany({
+        where: { organizationId, createdAt: { gte: since } },
+        select: { createdAt: true, isHumanHandoffActive: true },
+      }),
+      prisma.callLog.findMany({
+        where: { organizationId, startedAt: { gte: since } },
+        select: { startedAt: true },
+      }),
+      prisma.contact.findMany({
+        where: { organizationId },
+        select: { metadata: true },
+        take: 2000,
+      }),
+      prisma.ticket.findMany({
+        where: { organizationId, resolvedAt: { gte: since } },
+        select: { createdAt: true, resolvedAt: true },
+      }),
+      prisma.broadcastCampaign.aggregate({
+        where: { organizationId, createdAt: { gte: since } },
+        _sum: { sentCount: true },
+      }),
+    ]);
+
+    // 1. After-hours enquiries % (outside Mon–Fri 08:00–16:00 WAT = UTC+1)
+    const isAfterHoursWat = (d: Date) => {
+      const wat = new Date(d.getTime() + 60 * 60 * 1000);
+      const day = wat.getUTCDay(); // 0 = Sun, 6 = Sat
+      const hour = wat.getUTCHours();
+      return day === 0 || day === 6 || hour < 8 || hour >= 16;
+    };
+    const timestamps = [
+      ...conversations.map((c) => c.createdAt),
+      ...calls.map((c) => c.startedAt),
+    ];
+    const afterHoursCount = timestamps.filter(isAfterHoursWat).length;
+    const afterHoursRate =
+      timestamps.length > 0 ? Math.round((afterHoursCount / timestamps.length) * 100) : null;
+
+    // 2. AI autonomous resolution rate % (no human handover)
+    const aiAutonomousCount = conversations.filter((c) => !c.isHumanHandoffActive).length;
+    const aiResolutionRate =
+      conversations.length > 0 ? Math.round((aiAutonomousCount / conversations.length) * 100) : null;
+
+    // 3, 4, 5. Digital enrolments, renewal compliance, payment volume & value, renewal reminders
+    const nowMs = Date.now();
+    let digitalEnrolments = 0;
+    let eligibleRenewals = 0;
+    let expiredCount = 0;
+    let paidCount = 0;
+    let totalPaymentNaira = 0;
+    let renewalRemindersSent = 0;
+
+    for (const c of contacts) {
+      const m = (c.metadata as Record<string, any>) || {};
+      if (m.enrollmentStatus || m.policyId || m.coverStatus) {
+        digitalEnrolments++;
+      }
+      if (typeof m.expiresAt === 'string' && m.expiresAt) {
+        const expMs = Date.parse(m.expiresAt);
+        if (Number.isFinite(expMs)) {
+          eligibleRenewals++;
+          if (expMs < nowMs) expiredCount++;
+        }
+      }
+      if (String(m.paymentStatus || '').toUpperCase() === 'PAID') {
+        paidCount++;
+        totalPaymentNaira += Number(m.paymentAmountNaira ?? 0);
+      }
+      renewalRemindersSent += Number(m.renewalRemindersSent ?? 0);
+    }
+
+    const renewalComplianceRate =
+      eligibleRenewals > 0
+        ? Math.round(((eligibleRenewals - expiredCount) / eligibleRenewals) * 100)
+        : null;
+
+    // 6. Average complaint resolution time (hours)
+    const resolutionHours = resolvedTickets
+      .filter((t) => t.resolvedAt)
+      .map((t) => Math.max(0, (t.resolvedAt!.getTime() - t.createdAt.getTime()) / (1000 * 60 * 60)));
+    const avgComplaintResolutionHours =
+      resolutionHours.length > 0
+        ? Math.round((resolutionHours.reduce((a, b) => a + b, 0) / resolutionHours.length) * 10) / 10
+        : null;
+
+    // 7. Proactive notices & reminders delivered
+    const noticesDelivered = (broadcasts._sum.sentCount ?? 0) + renewalRemindersSent;
+
+    return {
+      period,
+      afterHoursRate,
+      afterHoursCount,
+      totalInteractions: timestamps.length,
+      aiResolutionRate,
+      digitalEnrolments,
+      renewalComplianceRate,
+      paymentsCount: paidCount,
+      paymentsTotalNaira: totalPaymentNaira,
+      avgComplaintResolutionHours,
+      noticesDelivered,
+    };
+  }
 }

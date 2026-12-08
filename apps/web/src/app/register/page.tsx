@@ -1,6 +1,6 @@
 "use client";
 import React, { useState } from 'react';
-import { Sparkles, Eye, EyeOff, Landmark } from 'lucide-react';
+import { Plus, Eye, EyeOff, Landmark } from 'lucide-react';
 import { useRouter } from 'next/navigation';
 import Link from 'next/link';
 
@@ -108,10 +108,9 @@ export default function RegisterPage() {
 
   return (
     <div className="flex min-h-screen w-full bg-slate-50 dark:bg-slate-900">
-      <div className="hidden lg:flex w-1/2 flex-col justify-between p-12 relative overflow-hidden bg-gradient-to-br from-surface-card via-surface-border to-surface-card sticky top-0 h-screen">
-        <div className="absolute inset-0 bg-gradient-to-tr from-brand-500/20 via-transparent to-brand-600/20 opacity-40"></div>
+      <div className="hidden lg:flex w-1/2 flex-col justify-between p-12 relative overflow-hidden bg-brand-950 border-r border-brand-900 sticky top-0 h-screen">
         <div className="relative z-10 flex items-center gap-3">
-          <div className="w-12 h-12 rounded-xl flex items-center justify-center shadow-lg" style={{ background: 'linear-gradient(135deg, #3b6102, #4d7d02)' }}>
+          <div className="w-12 h-12 rounded-xl flex items-center justify-center shadow-lg bg-brand-600">
             {/* A neutral mark. This was a medical cross, which is a claim
                 about what the agency does — wrong for a lands registry or a
                 revenue board, and the same reason the sidebar dropped it. */}
@@ -138,7 +137,7 @@ export default function RegisterPage() {
             </li>
             <li className="flex items-center gap-3">
               <span className="w-6 h-6 rounded-full bg-brand-500/20 text-brand-400 flex items-center justify-center text-sm font-bold">✓</span>
-              AI-assisted helpline on WhatsApp and by phone, around the clock
+              24/7 helpline on WhatsApp and by phone across Plateau State
             </li>
             <li className="flex items-center gap-3">
               <span className="w-6 h-6 rounded-full bg-brand-500/20 text-brand-400 flex items-center justify-center text-sm font-bold">✓</span>

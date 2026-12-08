@@ -4,6 +4,7 @@ export enum UserRole {
   ADMIN = 'ADMIN',
   AGENT = 'AGENT',
   VIEWER = 'VIEWER',
+  PROVIDER = 'PROVIDER',
 }
 
 export enum IndustryType {
@@ -312,6 +313,8 @@ export interface AuthUser {
    * referred to this MDA, whatever their role. Null/absent for State staff.
    */
   mdaName?: string | null;
+  /** Accredited facility linked to a PROVIDER account (null for non-providers). */
+  providerFacility?: string | null;
 }
 
 // ── Outbound webhook events ─────────────────────────────────────────────────

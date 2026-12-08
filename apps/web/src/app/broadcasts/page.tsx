@@ -15,7 +15,6 @@ import {
   Clock,
   MessageSquare,
   FileText,
-  Sparkles,
   Search,
   Layers,
   ArrowRight,
@@ -64,10 +63,10 @@ export default function BroadcastsPage() {
 
   // Template Form
   const [tplName, setTplName] = useState('');
-  const [tplCategory, setTplCategory] = useState('MARKETING');
+  const [tplCategory, setTplCategory] = useState('UTILITY');
   const [tplLanguage, setTplLanguage] = useState('en_US');
-  const [tplBody, setTplBody] = useState('Hello {{1}}, thank you for choosing us! We have an exclusive offer for you.');
-  const [tplFooter, setTplFooter] = useState('Reply STOP to unsubscribe');
+  const [tplBody, setTplBody] = useState('Hello {{1}}, this is a reminder from PLASCHEMA regarding your contributory healthcare coverage.');
+  const [tplFooter, setTplFooter] = useState('Reply STOP to opt out');
   const [creatingTemplate, setCreatingTemplate] = useState(false);
 
   // Broadcast Form
@@ -76,7 +75,7 @@ export default function BroadcastsPage() {
   const [recipientsText, setRecipientsText] = useState('');
   const [useAllContacts, setUseAllContacts] = useState(false);
   const [contactTotal, setContactTotal] = useState<number | null>(null);
-  const [varValue1, setVarValue1] = useState('Valued Customer');
+  const [varValue1, setVarValue1] = useState('Enrollee');
   const [sendingBroadcast, setSendingBroadcast] = useState(false);
   const [statusNotice, setStatusNotice] = useState<{ type: 'success' | 'error'; text: string } | null>(null);
 
@@ -254,26 +253,26 @@ export default function BroadcastsPage() {
     <div className="space-y-6 max-w-7xl pb-12">
       <RoleNotice path="/broadcasts" />
       {/* Header */}
-      <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-4">
+      <div className="flex flex-col sm:flex-row sm:items-end justify-between gap-4">
         <div>
-          <h1 className="text-2xl font-bold text-slate-900 dark:text-white flex items-center gap-2">
-            <Send className="w-6 h-6 text-brand-700 dark:text-brand-300" /> WhatsApp Broadcasts
+          <p className="eyebrow">Enrollees · Proactive Outreach</p>
+          <h1 className="font-editorial text-[32px] leading-tight text-[#0e2a2d] dark:text-white mt-1">
+            Enrollee Notices
           </h1>
-          <p className="text-sm text-slate-600 dark:text-slate-400 mt-1">
-            Send service updates, deadline reminders, and office announcements to the enrollees on your agency's list.
+          <p className="text-sm text-[#3e5759] dark:text-[#94b3b0] mt-1">
+            Send renewal reminders, public health advisories, and accredited facility updates via WhatsApp.
           </p>
         </div>
         <div className="flex gap-2">
           <button
             onClick={() => setShowTemplateModal(true)}
-            className="flex items-center gap-2 px-3.5 py-2.5 rounded-xl bg-slate-50 dark:bg-slate-800/60 border border-slate-200 dark:border-slate-700 text-slate-700 dark:text-slate-300 hover:text-slate-900 dark:hover:text-white text-sm font-semibold transition-all"
+            className="flex items-center gap-2 px-3.5 py-2.5 rounded-xl bg-white dark:bg-surface-card border border-paper-300 dark:border-surface-border text-[#0e2a2d] dark:text-[#dcebe8] hover:border-brand-300 dark:hover:border-brand-600 text-xs font-semibold transition-colors"
           >
             <Plus className="w-4 h-4" /> Create Template
           </button>
           <button
             onClick={() => setShowBroadcastModal(true)}
-            className="flex items-center gap-2 px-4 py-2.5 rounded-xl text-white font-semibold transition-all text-sm shadow-md"
-            style={{ background: 'linear-gradient(135deg, #3b6102, #4d7d02)' }}
+            className="flex items-center gap-2 px-4 py-2.5 rounded-xl bg-brand-600 hover:bg-brand-700 text-white font-semibold transition-colors text-xs shadow-sm"
           >
             <Send className="w-4 h-4" /> New Broadcast
           </button>

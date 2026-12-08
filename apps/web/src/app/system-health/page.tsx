@@ -134,10 +134,11 @@ export default function SystemHealthPage() {
   return (
     <div className="max-w-6xl mx-auto px-4 py-6 space-y-5">
       <RoleNotice path="/system-health" />
-      <div className="flex items-center justify-between gap-3">
+      <div className="flex flex-wrap items-end justify-between gap-3">
         <div>
-          <h1 className="flex items-center gap-2 text-xl font-bold text-slate-900 dark:text-white">
-            <Activity className="w-5 h-5" /> System Health
+          <p className="eyebrow">Administration · Reliability</p>
+          <h1 className="font-editorial text-[32px] leading-tight text-[#0e2a2d] dark:text-white mt-1">
+            System Health
           </h1>
           <p className="text-sm text-slate-500 dark:text-slate-400">
             Checked by this server and by the monitor outside it, which opens a GitHub issue when something fails.

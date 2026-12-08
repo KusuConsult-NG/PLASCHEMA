@@ -71,6 +71,12 @@ export class CatalogueController {
   }
 
   @Roles('OWNER', 'ADMIN')
+  @Post('locations/bulk-import')
+  bulkImportLocations(@Req() req: { user: AuthUser }, @Body() body: { rows: LocationInput[] }) {
+    return this.catalogue.bulkImportLocations(req.user.organizationId, body?.rows ?? []);
+  }
+
+  @Roles('OWNER', 'ADMIN')
   @Patch('locations/:id')
   updateLocation(
     @Req() req: { user: AuthUser },

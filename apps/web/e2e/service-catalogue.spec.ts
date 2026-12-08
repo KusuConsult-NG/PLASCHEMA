@@ -40,7 +40,7 @@ async function open(page: Page) {
     [token, user]
   );
   await page.goto('/services');
-  await expect(page.locator('h1').filter({ hasText: 'Services & Locations' })).toBeVisible({
+  await expect(page.locator('h1').filter({ hasText: 'Facilities & Services Directory' })).toBeVisible({
     timeout: 15000,
   });
   await page.waitForLoadState('networkidle');

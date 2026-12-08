@@ -459,12 +459,13 @@ export default function SchedulingPage() {
       )}
 
       {/* Header */}
-      <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-4">
+      <div className="flex flex-col sm:flex-row sm:items-end justify-between gap-4">
         <div>
-          <h1 className="text-2xl font-bold text-slate-900 dark:text-white flex items-center gap-2">
-            <CalendarIcon className="w-6 h-6 text-brand-700 dark:text-brand-300" /> Appointments &amp; Reservations
+          <p className="eyebrow">Enrollees · Biometric &amp; Verification</p>
+          <h1 className="font-editorial text-[32px] leading-tight text-[#0e2a2d] dark:text-white mt-1">
+            Appointments &amp; Reservations
           </h1>
-          <p className="text-slate-600 dark:text-slate-400 text-sm mt-1">Schedule enrollee appointments and reservations, and inspect the AI booking audit trail.</p>
+          <p className="text-slate-600 dark:text-slate-400 text-sm mt-1">Schedule enrollee appointments and reservations, and inspect the booking audit trail.</p>
         </div>
         {activeTab !== 'refunds' && (
           <button
@@ -914,11 +915,11 @@ export default function SchedulingPage() {
 
             {/* System Channel Audit Trail */}
             <div className="space-y-3">
-              <h4 className="text-xs font-bold text-slate-600 dark:text-slate-400 uppercase tracking-wider">Channel & AI Orchestration Audit</h4>
+              <h4 className="text-xs font-bold text-slate-600 dark:text-slate-400 uppercase tracking-wider">Channel &amp; Booking Audit</h4>
               <div className="p-4 rounded-xl bg-blue-500/[0.05] border border-blue-200 dark:border-blue-500/20 space-y-2 text-xs">
                 <div className="flex items-center justify-between text-slate-600 dark:text-slate-400">
                   <span>Channel Source:</span>
-                  <span className="font-semibold text-blue-700 dark:text-blue-400">WhatsApp AI Engine</span>
+                  <span className="font-semibold text-blue-700 dark:text-blue-400">WhatsApp Helpline</span>
                 </div>
                 <div className="flex items-center justify-between text-slate-600 dark:text-slate-400">
                   <span>Intent Classifier:</span>
@@ -942,7 +943,7 @@ export default function SchedulingPage() {
                 <div className="p-3 rounded-xl bg-white dark:bg-slate-900/80 border border-slate-200 dark:border-slate-800 flex items-start gap-3">
                   <Clock className="w-4 h-4 text-blue-700 dark:text-blue-400 flex-shrink-0 mt-0.5" />
                   <div>
-                    <p className="font-semibold text-slate-800 dark:text-slate-200">Booking Confirmed by AI Orchestrator</p>
+                    <p className="font-semibold text-slate-800 dark:text-slate-200">Booking Confirmed Automatically</p>
                     <p className="text-[10px] text-slate-500 dark:text-slate-400 mt-0.5">{new Date(selectedBooking.startTime).toLocaleString()}</p>
                   </div>
                 </div>
@@ -1074,7 +1075,7 @@ export default function SchedulingPage() {
               <div className="p-4 rounded-xl bg-purple-500/[0.05] border border-purple-200 dark:border-purple-500/20 space-y-2 text-xs">
                 <div className="flex items-center justify-between text-slate-600 dark:text-slate-400">
                   <span>Channel Origin:</span>
-                  <span className="font-semibold text-purple-700 dark:text-purple-400">Voice AI Telephony Call</span>
+                  <span className="font-semibold text-purple-700 dark:text-purple-400">Helpline Phone Call</span>
                 </div>
                 <div className="flex items-center justify-between text-slate-600 dark:text-slate-400">
                   <span>Capacity Engine:</span>

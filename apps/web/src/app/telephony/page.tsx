@@ -6,7 +6,7 @@ import { api, API_URL, apiFetch } from '@/lib/api';
 import { CallRecordingPlayer } from '@/components/CallRecordingPlayer';
 import { RoleNotice } from '@/components/RoleNotice';
 import {
-  PhoneCall, Sparkles, Phone, CheckCircle, AlertCircle, Radio, ShieldCheck,
+  PhoneCall, Phone, CheckCircle, AlertCircle, Radio, ShieldCheck,
   Play, Pause, FileText, Clock, User, Volume2, RefreshCw, X, ArrowUpRight, ArrowDownLeft, PhoneOff,
   Lock,
 } from 'lucide-react';
@@ -383,10 +383,11 @@ export default function TelephonyPage() {
     <div className="space-y-6 max-w-7xl pb-12">
       <RoleNotice path="/telephony" />
       {/* Header */}
-      <div className="flex items-center justify-between">
+      <div className="flex flex-wrap items-end justify-between gap-4">
         <div>
-          <h1 className="text-2xl font-extrabold text-slate-900 dark:text-white flex items-center gap-2">
-            <PhoneCall className="w-6 h-6 text-brand-700 dark:text-brand-300" /> Telephone Service &amp; Voice AI
+          <p className="eyebrow">Administration · Voice Pipeline</p>
+          <h1 className="font-editorial text-[32px] leading-tight text-[#0e2a2d] dark:text-white mt-1">
+            Telephone Service
           </h1>
           <p className="text-sm text-slate-600 dark:text-slate-400 mt-1">Manage telephony carriers, place test calls, and inspect call logs and transcripts.</p>
         </div>
@@ -428,7 +429,7 @@ export default function TelephonyPage() {
             disabled={callLoading}
             className="px-6 py-3 rounded-xl bg-brand-600 hover:bg-brand-700 text-white font-semibold text-sm transition-all shadow-md shadow-brand-600/25 flex items-center justify-center gap-2 disabled:opacity-50"
           >
-            <Sparkles className="w-4 h-4" /> {callLoading ? 'Initiating Call...' : 'Trigger Phone Call'}
+            <PhoneCall className="w-4 h-4" /> {callLoading ? 'Initiating Call...' : 'Trigger Phone Call'}
           </button>
         </form>
 
@@ -601,7 +602,7 @@ export default function TelephonyPage() {
                         Handoff goes to{' '}
                         {l.forwardingNumber
                           ? <span className="font-mono">{l.forwardingNumber}</span>
-                          : <span className="text-amber-700 dark:text-amber-400">nobody — the AI files a ticket instead of transferring</span>}
+                          : <span className="text-amber-700 dark:text-amber-400">nobody — a callback ticket is filed instead of transferring</span>}
                       </p>
                     </li>
                   ))}

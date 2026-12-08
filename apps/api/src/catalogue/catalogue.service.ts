@@ -211,6 +211,59 @@ export class CatalogueService {
     if (dto.isActive !== undefined) out.isActive = Boolean(dto.isActive);
     return out as any;
   }
+
+  async bulkImportLocations(organizationId: string, rows: LocationInput[]) {
+    if (!Array.isArray(rows) || rows.length === 0) {
+      throw new BadRequestException('Provide at least one facility row to import.');
+    }
+    if (rows.length > 1000) {
+      throw new BadRequestException('A single import is limited to 1,000 facilities.');
+    }
+    let created = 0;
+    let updated = 0;
+    const errors: Array<{ row: number; reason: string }> = [];
+
+    for (let i = 0; i < rows.length; i++) {
+      try {
+        const cleaned = this.cleanLocation(rows[i]);
+        const existing = await prisma.serviceLocation.findUnique({
+          where: {
+            organizationId_lga_name: {
+              organizationId,
+              lga: cleaned.lga,
+              name: cleaned.name,
+            },
+          },
+        });
+        if (existing) {
+          await prisma.serviceLocation.update({
+            where: { id: existing.id },
+            data: {
+              kind: cleaned.kind ?? existing.kind,
+              address: cleaned.address ?? existing.address,
+              isActive: cleaned.isActive ?? true,
+            },
+          });
+          updated++;
+        } else {
+          await prisma.serviceLocation.create({
+            data: {
+              organizationId,
+              name: cleaned.name,
+              lga: cleaned.lga,
+              kind: cleaned.kind ?? 'Primary Health Centre',
+              address: cleaned.address ?? null,
+              isActive: cleaned.isActive ?? true,
+            },
+          });
+          created++;
+        }
+      } catch (e: any) {
+        errors.push({ row: i + 1, reason: String(e?.message ?? e) });
+      }
+    }
+    return { created, updated, failed: errors.length, errors: errors.slice(0, 20) };
+  }
 }
 
 export interface OptionInput {

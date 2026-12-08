@@ -85,7 +85,7 @@ const HUMAN_INTENTS: Record<string, string> = {
 
 const HUMAN_REASONS: Record<string, string> = {
   CUSTOMER_REQUEST: 'Customer asked for a person', TOOL_FAILURE: 'A tool failed',
-  LOW_CONFIDENCE: 'AI was unsure', SENTIMENT: 'Customer upset', UNSPECIFIED: 'Not recorded',
+  LOW_CONFIDENCE: 'Escalated to desk officer', SENTIMENT: 'Enrollee upset', UNSPECIFIED: 'Not recorded',
 };
 
 const LANGUAGE_NAMES: Record<string, string> = {
@@ -95,12 +95,24 @@ const LANGUAGE_NAMES: Record<string, string> = {
 export default function AnalyticsPage() {
   // Same source of truth as the shell; the shell re-renders us when it flips.
   const theme = typeof window !== 'undefined'
-    ? ((localStorage.getItem('ace_theme') as 'light' | 'dark') ?? 'dark')
-    : 'dark';
+    ? ((localStorage.getItem('ace_theme') as 'light' | 'dark') ?? 'light')
+    : 'light';
   const T = TOKENS[theme];
 
   const [period, setPeriod] = useState<Period>('7d');
   const [data, setData] = useState<Insights | null>(null);
+  const [proposalKpis, setProposalKpis] = useState<{
+    afterHoursRate: number | null;
+    afterHoursCount: number;
+    totalInteractions: number;
+    aiResolutionRate: number | null;
+    digitalEnrolments: number;
+    renewalComplianceRate: number | null;
+    paymentsCount: number;
+    paymentsTotalNaira: number;
+    avgComplaintResolutionHours: number | null;
+    noticesDelivered: number;
+  } | null>(null);
   const [error, setError] = useState<string | null>(null);
   const [loading, setLoading] = useState(true);
 
@@ -108,7 +120,12 @@ export default function AnalyticsPage() {
     setLoading(true);
     setError(null);
     try {
-      setData(await authFetch(`/api/analytics/insights?period=${p}`));
+      const [insightsRes, kpisRes] = await Promise.all([
+        authFetch(`/api/analytics/insights?period=${p}`),
+        authFetch(`/api/analytics/proposal-kpis?period=${p}`).catch(() => null),
+      ]);
+      setData(insightsRes);
+      if (kpisRes) setProposalKpis(kpisRes);
     } catch (e: any) {
       setError(e?.message || 'Could not load analytics');
     } finally {
@@ -155,8 +172,9 @@ export default function AnalyticsPage() {
       <ServiceStandards card={card} heading={heading} sub={sub} />
       <div className="flex flex-wrap items-end justify-between gap-4">
         <div>
-          <h1 className={`text-2xl font-bold flex items-center gap-2 ${heading}`}>
-            <BarChart3 className="w-6 h-6 text-blue-500" /> Analytics
+          <p className="eyebrow">Reports · Executive Summary</p>
+          <h1 className={`font-editorial text-[32px] leading-tight mt-1 ${heading}`}>
+            Analytics
           </h1>
           <p className={`text-sm mt-1 ${sub}`}>What customers ask for, why threads reach your team, and when the demand arrives.</p>
         </div>
@@ -179,6 +197,86 @@ export default function AnalyticsPage() {
         <StatTile theme={theme} label="Refund requests" value={data.ticketFlow.refundRequests} note={`since ${sinceDate}`} />
         <StatTile theme={theme} label="Waiting on a person" value={totalHandoffs} note="open handoffs now" />
       </div>
+
+      {/* PLASCHEMA Proposal Executive KPI Scorecard */}
+      {proposalKpis && (
+        <section aria-label="PLASCHEMA Executive KPIs" className="card-base p-6 space-y-4">
+          <div className="flex flex-wrap items-end justify-between gap-2">
+            <div>
+              <p className="eyebrow">Executive Scorecard</p>
+              <h2 className="font-editorial text-xl text-[#0e2a2d] dark:text-white mt-0.5">
+                PLASCHEMA Service Delivery KPIs
+              </h2>
+            </div>
+            <span className="text-xs text-[#556b6d] dark:text-[#94b3b0]">
+              Live platform metrics · {period === '7d' ? 'Last 7 days' : period === '30d' ? 'Last 30 days' : 'Last 90 days'}
+            </span>
+          </div>
+          <div className="grid grid-cols-2 md:grid-cols-4 gap-4">
+            {[
+              {
+                label: 'After-hours accessibility',
+                value: proposalKpis.afterHoursRate === null ? '—' : `${proposalKpis.afterHoursRate}%`,
+                note: `${proposalKpis.afterHoursCount} of ${proposalKpis.totalInteractions} outside 8am–4pm`,
+              },
+              {
+                label: 'First-contact resolution',
+                value: proposalKpis.aiResolutionRate === null ? '—' : `${proposalKpis.aiResolutionRate}%`,
+                note: 'Resolved without officer handover',
+              },
+              {
+                label: 'Digital enrolments',
+                value: proposalKpis.digitalEnrolments.toLocaleString(),
+                note: 'Enrollee records on platform',
+              },
+              {
+                label: 'Renewal compliance',
+                value: proposalKpis.renewalComplianceRate === null ? '—' : `${proposalKpis.renewalComplianceRate}%`,
+                note: 'Active coverage before expiry',
+              },
+              {
+                label: 'Digital payments value',
+                value: `₦${proposalKpis.paymentsTotalNaira.toLocaleString()}`,
+                note: `${proposalKpis.paymentsCount} confirmed transaction(s)`,
+              },
+              {
+                label: 'Avg complaint resolution',
+                value: proposalKpis.avgComplaintResolutionHours === null ? '—' : `${proposalKpis.avgComplaintResolutionHours}h`,
+                note: 'Time from logged to resolved',
+              },
+              {
+                label: 'Notices & reminders sent',
+                value: proposalKpis.noticesDelivered.toLocaleString(),
+                note: 'Broadcasts + renewal reminders',
+              },
+              {
+                label: 'Portal & self-service',
+                value: 'Active',
+                note: '24/7 citizen portal enabled',
+                href: '/portal',
+              },
+            ].map((kpi) => (
+              <div key={kpi.label} className="p-4 rounded-2xl bg-paper-100 dark:bg-surface-raised border border-paper-300 dark:border-surface-border">
+                <p className="text-[11px] font-semibold uppercase tracking-wider text-[#556b6d] dark:text-[#94b3b0]">
+                  {kpi.label}
+                </p>
+                <p className="font-editorial text-2xl tabular-nums text-[#0e2a2d] dark:text-white mt-1.5">
+                  {kpi.value}
+                </p>
+                <p className="text-[11px] text-[#556b6d] dark:text-[#94b3b0] mt-1">
+                  {kpi.href ? (
+                    <Link href={kpi.href} className="text-brand-700 dark:text-brand-300 font-semibold hover:underline">
+                      {kpi.note} →
+                    </Link>
+                  ) : (
+                    kpi.note
+                  )}
+                </p>
+              </div>
+            ))}
+          </div>
+        </section>
+      )}
 
       {/* Callers who could not be connected.
           Given a row of its own rather than a fifth tile: it is the only figure
@@ -206,9 +304,9 @@ export default function AnalyticsPage() {
       </div>
 
       {/* Volume trend */}
-      <ChartCard theme={theme} title="Daily volume" desc="Customer messages, AI replies and calls, day by day."
+      <ChartCard theme={theme} title="Daily volume" desc="Enrollee messages, helpline replies and calls, day by day."
         table={{
-          columns: ['Date', 'Customer messages', 'AI replies', 'Calls', 'Bookings'],
+          columns: ['Date', 'Enrollee messages', 'Helpline replies', 'Calls', 'Bookings'],
           rows: trendRows.map((d) => [d.date, d.customerMessages, d.aiMessages, d.calls, d.bookings]),
         }}>
         <ResponsiveContainer width="100%" height={260}>
@@ -226,8 +324,8 @@ export default function AnalyticsPage() {
               // to be readable.
               formatter={(value) => <span style={{ color: T.inkSecondary }}>{value}</span>}
             />
-            <Line type="monotone" dataKey="customerMessages" name="Customer messages" stroke={T.s1} strokeWidth={2} dot={false} activeDot={{ r: 4 }} />
-            <Line type="monotone" dataKey="aiMessages" name="AI replies" stroke={T.s2} strokeWidth={2} dot={false} activeDot={{ r: 4 }} />
+            <Line type="monotone" dataKey="customerMessages" name="Enrollee messages" stroke={T.s1} strokeWidth={2} dot={false} activeDot={{ r: 4 }} />
+            <Line type="monotone" dataKey="aiMessages" name="Helpline replies" stroke={T.s2} strokeWidth={2} dot={false} activeDot={{ r: 4 }} />
             <Line type="monotone" dataKey="calls" name="Calls" stroke={T.s3} strokeWidth={2} dot={false} activeDot={{ r: 4 }} />
           </LineChart>
         </ResponsiveContainer>
@@ -235,10 +333,10 @@ export default function AnalyticsPage() {
 
       <div className="grid lg:grid-cols-2 gap-6">
         {/* Intent distribution — ranked magnitude, one hue */}
-        <ChartCard theme={theme} title="What customers ask for"
-          desc={`From the intent recorded on every AI reply since ${sinceDate}.`}
+        <ChartCard theme={theme} title="What enrollees ask for"
+          desc={`From the topic recorded on every helpline reply since ${sinceDate}.`}
           empty={data.intentDistribution.length === 0
-            ? 'No labelled traffic in this period yet — intents are recorded on every AI reply from this release onward.' : undefined}
+            ? 'No labelled traffic in this period yet — topics are recorded on every helpline reply.' : undefined}
           table={{
             columns: ['Intent', 'Count'],
             rows: data.intentDistribution.map((i) => [HUMAN_INTENTS[i.intent] ?? i.intent, i.count]),

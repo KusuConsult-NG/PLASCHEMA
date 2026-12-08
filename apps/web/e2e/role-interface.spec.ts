@@ -23,7 +23,10 @@ const createdOrgIds: string[] = [];
 
 type Member = { token: string; role: string };
 
-async function seedMember(role: 'OWNER' | 'ADMIN' | 'AGENT' | 'VIEWER'): Promise<Member> {
+async function seedMember(
+  role: 'OWNER' | 'ADMIN' | 'AGENT' | 'VIEWER' | 'PROVIDER',
+  providerFacility?: string,
+): Promise<Member & { providerFacility?: string | null }> {
   // eslint-disable-next-line @typescript-eslint/no-var-requires
   const { prisma } = require('@ace/database');
   // eslint-disable-next-line @typescript-eslint/no-var-requires
@@ -43,6 +46,7 @@ async function seedMember(role: 'OWNER' | 'ADMIN' | 'AGENT' | 'VIEWER'): Promise
       passwordHash: 'x',
       fullName: `${role} Member`,
       role,
+      providerFacility: role === 'PROVIDER' ? (providerFacility || 'Focus Hospital (Jos North)') : null,
     },
   });
   // `userId`, not `sub`: JwtStrategy.validate refuses a payload without it,
@@ -61,7 +65,7 @@ async function seedMember(role: 'OWNER' | 'ADMIN' | 'AGENT' | 'VIEWER'): Promise
     secret,
     { expiresIn: '1h' }
   );
-  return { token, role };
+  return { token, role, providerFacility: user.providerFacility ?? null };
 }
 
 test.afterAll(async () => {
@@ -74,55 +78,74 @@ test.afterAll(async () => {
   await prisma.$disconnect();
 });
 
-async function openAs(page: Page, member: Member, path = '/') {
+async function openAs(page: Page, member: Member & { providerFacility?: string | null }, path = '/') {
   await page.addInitScript(
-    ([t, r]) => {
+    ([t, r, fac]) => {
       window.localStorage.setItem('ace_token', t as string);
       window.localStorage.setItem(
         'ace_user',
-        JSON.stringify({ fullName: 'E2E Member', email: 'e2e@mda.test', role: r, organizationName: 'E2E' })
+        JSON.stringify({
+          fullName: 'E2E Member',
+          email: 'e2e@mda.test',
+          role: r,
+          organizationName: 'E2E',
+          providerFacility: fac || null,
+        })
       );
     },
-    [member.token, member.role]
+    [member.token, member.role, member.providerFacility ?? null]
   );
   await page.goto(path);
   await page.waitForLoadState('networkidle');
 }
 
-const ADMIN_ONLY = ['Automation Workflows', 'WhatsApp Broadcasts', 'Agent Provisioning', 'Branding & White Label'];
+const ADMIN_ONLY = ['Enrollee Notices', 'Agent Provisioning', 'System Health'];
 
 test('an administrator still sees the whole dashboard', async ({ page }) => {
   await openAs(page, await seedMember('ADMIN'));
   const nav = page.locator('nav');
-  for (const label of [...ADMIN_ONLY, 'Appointments', 'Callback Queue', 'Enrollees & Contacts']) {
+  for (const label of [...ADMIN_ONLY, 'Enrolment Appointments', 'Callbacks', 'Enrollees']) {
     await expect(nav.getByText(label, { exact: false }).first()).toBeVisible({ timeout: 15000 });
   }
 });
 
-test('a front-desk officer is not offered the agency administration screens', async ({ page }) => {
-  await openAs(page, await seedMember('AGENT'));
+test('a front-desk officer is not offered the agency administration or provider screens', async ({ page }) => {
+  await openAs(page, await seedMember('AGENT'), '/agent-console');
   const nav = page.locator('nav');
 
   // Their own work is there.
-  await expect(nav.getByText('Callback Queue', { exact: false }).first()).toBeVisible({ timeout: 15000 });
-  await expect(nav.getByText('Appointments', { exact: false }).first()).toBeVisible();
+  await expect(nav.getByText('Callbacks', { exact: false }).first()).toBeVisible({ timeout: 15000 });
+  await expect(nav.getByText('Enrolment Appointments', { exact: false }).first()).toBeVisible();
 
-  // The administration surface is not.
-  for (const label of ADMIN_ONLY) {
+  // The administration and provider surfaces are not.
+  for (const label of [...ADMIN_ONLY, 'Provider Verification', 'Settings']) {
     await expect(nav.getByText(label, { exact: false })).toHaveCount(0);
   }
 });
 
-test('a read-only member is told the screen is read-only rather than left to guess', async ({ page }) => {
-  await openAs(page, await seedMember('VIEWER'), '/callbacks');
+test('a read-only viewer sees reports read-only and is redirected from operational desks', async ({ page }) => {
+  const viewer = await seedMember('VIEWER');
+  await openAs(page, viewer, '/enrolments');
   await expect(page.getByText(/read-only for you/i)).toBeVisible({ timeout: 15000 });
+
+  await page.goto('/callbacks');
+  await page.waitForURL('**/analytics', { timeout: 15000 });
 });
 
-test('hiding a link is cosmetic: forcing the URL still explains and still refuses', async ({ page }) => {
-  // The officer edits localStorage, or simply types the path. The screen must
-  // say what is happening — not render the admin UI and fail on click.
-  await openAs(page, await seedMember('AGENT'), '/workflows');
-  await expect(page.getByText(/not available to you/i)).toBeVisible({ timeout: 15000 });
-  // And nothing from the real screen is drawn behind it.
-  await expect(page.getByRole('button', { name: /new workflow/i })).toHaveCount(0);
+test('forcing an unauthorized admin URL redirects an agent to their own desk', async ({ page }) => {
+  await openAs(page, await seedMember('AGENT'), '/broadcasts');
+  await page.waitForURL('**/agent-console', { timeout: 15000 });
+  await expect(page.getByRole('button', { name: /new broadcast/i })).toHaveCount(0);
+});
+
+test('a provider account is isolated to the card verification desk and locked to their facility', async ({ page }) => {
+  const provider = await seedMember('PROVIDER', 'Focus Hospital (Jos North)');
+  await openAs(page, provider, '/settings');
+  await page.waitForURL('**/provider-portal', { timeout: 15000 });
+
+  const nav = page.locator('nav');
+  await expect(nav.getByText('Provider Verification', { exact: false }).first()).toBeVisible({ timeout: 15000 });
+  await expect(nav.getByText('Callbacks', { exact: false })).toHaveCount(0);
+  await expect(nav.getByText('Settings', { exact: false })).toHaveCount(0);
+  await expect(page.locator('#provider-facility')).toHaveValue('Focus Hospital (Jos North)');
 });

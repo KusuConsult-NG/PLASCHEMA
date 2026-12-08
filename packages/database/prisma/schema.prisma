@@ -15,6 +15,9 @@ enum UserRole {
   ADMIN
   AGENT
   VIEWER
+  /// A healthcare centre or pharmacy. Reaches ONLY the card verification desk,
+  /// and only its own facility's checks (User.providerFacility).
+  PROVIDER
 }
 
 enum IndustryType {
@@ -323,6 +326,12 @@ model User {
   // Nothing in the HTTP API sets this. It is granted at the database by
   // `npm run platform:grant`, which requires direct database access.
   isPlatformAdmin        Boolean      @default(false)
+  // ─── Provider facility link ──────────────────────────────────────────────
+  // The accredited facility (from the directory) a PROVIDER account verifies
+  // cards for. Set by an owner/administrator, never by the provider. Every
+  // verification the account makes is stamped with it, and it sees only its
+  // own facility's history.
+  providerFacility       String?
   createdAt              DateTime     @default(now())
   updatedAt              DateTime     @updatedAt
 

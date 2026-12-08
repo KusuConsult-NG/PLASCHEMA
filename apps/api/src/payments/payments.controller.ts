@@ -7,6 +7,7 @@ import {
   HttpCode,
   Param,
   Post,
+  Query,
   RawBodyRequest,
   Req,
   UseGuards,
@@ -16,6 +17,7 @@ import type { Request } from 'express';
 import { AuthUser } from '@ace/shared-types';
 import { JwtAuthGuard } from '../auth/jwt-auth.guard';
 import { RolesGuard } from '../common/guards/roles.guard';
+import { Roles } from '../common/decorators/roles.decorator';
 import { PaymentsService } from './payments.service';
 
 /**
@@ -46,7 +48,18 @@ export class PaymentWebhookController {
 export class PaymentsController {
   constructor(private readonly payments: PaymentsService) {}
 
+  @Get()
+  @Roles('OWNER', 'ADMIN', 'VIEWER')
+  async list(
+    @Req() req: { user: AuthUser },
+    @Query('status') status?: string,
+    @Query('search') search?: string,
+  ) {
+    return this.payments.listPayments(req.user.organizationId, { status, search });
+  }
+
   @Post('initiate')
+  @Roles('OWNER', 'ADMIN')
   async initiate(
     @Req() req: { user: AuthUser },
     @Body()
@@ -69,10 +82,17 @@ export class PaymentsController {
   }
 
   @Get('status/:reference')
+  @Roles('OWNER', 'ADMIN', 'VIEWER')
   async status(@Req() req: { user: AuthUser }, @Param('reference') reference: string) {
     return this.payments.verifyAndProcessPayment(reference, {
       organizationId: req.user.organizationId,
     });
+  }
+
+  @Get(':reference/receipt')
+  @Roles('OWNER', 'ADMIN', 'VIEWER')
+  async receipt(@Req() req: { user: AuthUser }, @Param('reference') reference: string) {
+    return this.payments.getReceipt(req.user.organizationId, reference);
   }
 }
 
@@ -88,13 +108,29 @@ export class PublicPaymentsController {
   @Get('verify/:reference')
   async verifyPublic(@Param('reference') reference: string) {
     const result = await this.payments.verifyAndProcessPayment(reference);
+    let receipt: any = null;
+    if (result.contactId) {
+      try {
+        const contact = await this.payments.getPublicCardSummary(reference);
+        receipt = contact;
+      } catch {
+        /* non-fatal */
+      }
+    }
     return {
       ok: result.ok,
       reference: result.reference,
       status: result.status,
-      enrolleeId: result.enrolment?.enrolleeId ?? null,
-      coverStatus: result.enrolment?.coverStatus ?? null,
+      enrolleeId: receipt?.enrolleeId ?? result.enrolment?.enrolleeId ?? null,
+      coverStatus: receipt?.coverStatus ?? result.enrolment?.coverStatus ?? null,
       enrollmentStatus: result.enrolment?.enrollmentStatus ?? null,
+      receiptNumber: receipt?.receiptNumber ?? null,
+      planType: receipt?.planType ?? null,
+      primaryFacility: receipt?.primaryFacility ?? null,
+      lga: receipt?.lga ?? null,
+      effectiveFrom: receipt?.effectiveFrom ?? null,
+      expiresAt: receipt?.expiresAt ?? null,
+      amountNaira: result.amountNaira ?? receipt?.amountNaira ?? null,
     };
   }
 }

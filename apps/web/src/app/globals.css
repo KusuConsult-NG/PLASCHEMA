@@ -4,21 +4,21 @@
 
 @layer base {
   :root {
-    --bg-main: #f8fafc;
+    --bg-main: #fbf9f6;
     --bg-card: #ffffff;
-    --bg-subtle: #f1f5f9;
-    --text-main: #0f172a;
-    --text-muted: #64748b;
-    --border-main: #e2e8f0;
+    --bg-subtle: #ede8e0;
+    --text-main: #0e2a2d;
+    --text-muted: #556b6d;
+    --border-main: #e8e2d8;
   }
 
   .dark {
-    --bg-main: #070d04;
-    --bg-card: #0d1708;
-    --bg-subtle: #14240c;
-    --text-main: #f8fafc;
-    --text-muted: #94a3b8;
-    --border-main: #1c3310;
+    --bg-main: #061a1b;
+    --bg-card: #0a2224;
+    --bg-subtle: #0f2d30;
+    --text-main: #f1f7f6;
+    --text-muted: #94b3b0;
+    --border-main: #173e42;
   }
 
   /* Force correct body background in both modes */
@@ -35,7 +35,7 @@
 
   /* Checkbox readable in both modes */
   input[type="checkbox"] {
-    accent-color: #4d7d02;
+    accent-color: #157a74;
   }
 }
 
@@ -46,35 +46,52 @@ html, body {
   transition: background-color 0.2s ease, color 0.2s ease;
 }
 
-/* Card Utilities — guaranteed readable in both modes */
-.card-base {
-  @apply bg-white dark:bg-slate-900/80 border border-slate-200 dark:border-slate-800/80 rounded-2xl shadow-sm hover:shadow-md transition-all;
+.font-editorial {
+  font-family: 'Iowan Old Style', 'Palatino Linotype', Palatino, 'Book Antiqua', Georgia, serif;
+  letter-spacing: -0.01em;
 }
 
-.text-title {
-  @apply text-slate-900 dark:text-white font-bold;
+.tabular-nums {
+  font-variant-numeric: tabular-nums;
 }
 
-.text-subtitle {
-  @apply text-slate-500 dark:text-slate-400 text-xs;
-}
+@layer components {
+  /* Card Utilities — warm paper in light mode, deep clinical teal in dark mode */
+  .card-base {
+    @apply bg-white dark:bg-surface-card border border-paper-300/90 dark:border-surface-border rounded-[20px] shadow-[0_1px_2px_rgba(14,42,45,0.04),0_10px_28px_-14px_rgba(14,42,45,0.09)] dark:shadow-none transition-all;
+  }
 
-/* Badge system — solid bg in light mode so it's visible, transparent in dark mode */
-.badge-blue   { @apply bg-blue-50   dark:bg-blue-500/15   text-blue-700   dark:text-blue-300   border border-blue-200   dark:border-blue-500/20   rounded-full px-2.5 py-0.5 text-xs font-bold; }
-.badge-indigo { @apply bg-indigo-50 dark:bg-indigo-500/15 text-indigo-700 dark:text-indigo-300 border border-indigo-200 dark:border-indigo-500/20 rounded-full px-2.5 py-0.5 text-xs font-bold; }
-.badge-green  { @apply bg-emerald-50 dark:bg-emerald-500/15 text-emerald-700 dark:text-emerald-300 border border-emerald-200 dark:border-emerald-500/20 rounded-full px-2.5 py-0.5 text-xs font-bold; }
-.badge-amber  { @apply bg-amber-50  dark:bg-amber-500/15  text-amber-700  dark:text-amber-300  border border-amber-200  dark:border-amber-500/20  rounded-full px-2.5 py-0.5 text-xs font-bold; }
-.badge-red    { @apply bg-red-50    dark:bg-red-500/15    text-red-700    dark:text-red-300    border border-red-200    dark:border-red-500/20    rounded-full px-2.5 py-0.5 text-xs font-bold; }
-.badge-purple { @apply bg-purple-50 dark:bg-purple-500/15 text-purple-700 dark:text-purple-300 border border-purple-200 dark:border-purple-500/20 rounded-full px-2.5 py-0.5 text-xs font-bold; }
-.badge-gray   { @apply bg-slate-100 dark:bg-slate-500/15  text-slate-600  dark:text-slate-400  border border-slate-200  dark:border-slate-500/20  rounded-full px-2.5 py-0.5 text-xs font-bold; }
+  .text-title {
+    @apply text-[#0e2a2d] dark:text-white font-bold;
+  }
 
-/* Form input — always readable */
-.input-base {
-  @apply w-full px-4 py-2.5 rounded-xl bg-white dark:bg-slate-800/60 border border-slate-300 dark:border-slate-700 text-slate-900 dark:text-white placeholder-slate-400 dark:placeholder-slate-500 text-sm focus:outline-none focus:ring-2 focus:ring-brand-500/40 focus:border-brand-600 dark:border-brand-400 transition-all shadow-sm;
-}
+  .text-subtitle {
+    @apply text-[#556b6d] dark:text-[#94b3b0] text-xs;
+  }
 
-.select-base {
-  @apply w-full px-4 py-2.5 rounded-xl bg-white dark:bg-slate-800/60 border border-slate-300 dark:border-slate-700 text-slate-900 dark:text-white text-sm focus:outline-none focus:ring-2 focus:ring-brand-500/40 focus:border-brand-600 dark:border-brand-400 transition-all shadow-sm;
+  .eyebrow {
+    @apply text-[11px] font-semibold uppercase tracking-[0.14em] text-[#556b6d] dark:text-[#8fb5b0];
+  }
+
+  /* Badge system — inline-flex + whitespace-nowrap so icons and labels never wrap or split pills */
+  .badge-blue   { @apply inline-flex items-center gap-1 whitespace-nowrap bg-blue-50   dark:bg-blue-500/15   text-blue-700   dark:text-blue-300   border border-blue-200   dark:border-blue-500/20   rounded-full px-2.5 py-0.5 text-xs font-semibold; }
+  .badge-indigo { @apply inline-flex items-center gap-1 whitespace-nowrap bg-indigo-50 dark:bg-indigo-500/15 text-indigo-700 dark:text-indigo-300 border border-indigo-200 dark:border-indigo-500/20 rounded-full px-2.5 py-0.5 text-xs font-semibold; }
+  .badge-green  { @apply inline-flex items-center gap-1 whitespace-nowrap bg-emerald-50 dark:bg-emerald-500/15 text-emerald-700 dark:text-emerald-300 border border-emerald-200 dark:border-emerald-500/20 rounded-full px-2.5 py-0.5 text-xs font-semibold; }
+  .badge-amber  { @apply inline-flex items-center gap-1 whitespace-nowrap bg-amber-50  dark:bg-amber-500/15  text-amber-700  dark:text-amber-300  border border-amber-200  dark:border-amber-500/20  rounded-full px-2.5 py-0.5 text-xs font-semibold; }
+  .badge-red    { @apply inline-flex items-center gap-1 whitespace-nowrap bg-red-50    dark:bg-red-500/15    text-red-700    dark:text-red-300    border border-red-200    dark:border-red-500/20    rounded-full px-2.5 py-0.5 text-xs font-semibold; }
+  .badge-coral  { @apply inline-flex items-center gap-1 whitespace-nowrap bg-coral-700 text-white border border-coral-700 rounded-full px-2.5 py-0.5 text-xs font-semibold; }
+  .badge-teal   { @apply inline-flex items-center gap-1 whitespace-nowrap bg-brand-100 dark:bg-brand-500/20  text-brand-800  dark:text-brand-200  border border-brand-200  dark:border-brand-500/30  rounded-full px-2.5 py-0.5 text-xs font-semibold; }
+  .badge-purple { @apply inline-flex items-center gap-1 whitespace-nowrap bg-purple-50 dark:bg-purple-500/15 text-purple-700 dark:text-purple-300 border border-purple-200 dark:border-purple-500/20 rounded-full px-2.5 py-0.5 text-xs font-semibold; }
+  .badge-gray   { @apply inline-flex items-center gap-1 whitespace-nowrap bg-paper-200 dark:bg-surface-raised text-[#3e5759] dark:text-[#94b3b0] border border-paper-300 dark:border-surface-border rounded-full px-2.5 py-0.5 text-xs font-semibold; }
+
+  /* Form input — always readable, overridable by utility classes like pl-10 / pr-11 */
+  .input-base {
+    @apply w-full px-4 py-2.5 rounded-xl bg-white dark:bg-surface-raised border border-paper-300 dark:border-surface-border text-[#0e2a2d] dark:text-white placeholder-[#6b7f80] dark:placeholder-[#7da39f] text-sm focus:outline-none focus:ring-2 focus:ring-brand-500/30 focus:border-brand-600 dark:focus:border-brand-400 transition-all shadow-sm;
+  }
+
+  .select-base {
+    @apply w-full px-4 py-2.5 rounded-xl bg-white dark:bg-surface-raised border border-paper-300 dark:border-surface-border text-[#0e2a2d] dark:text-white text-sm focus:outline-none focus:ring-2 focus:ring-brand-500/30 focus:border-brand-600 dark:focus:border-brand-400 transition-all shadow-sm;
+  }
 }
 
 /* Custom Scrollbars */
@@ -86,11 +103,11 @@ html, body {
   background: transparent;
 }
 ::-webkit-scrollbar-thumb {
-  background: rgba(148, 163, 184, 0.3);
+  background: rgba(15, 95, 91, 0.25);
   border-radius: 4px;
 }
 ::-webkit-scrollbar-thumb:hover {
-  background: rgba(148, 163, 184, 0.5);
+  background: rgba(15, 95, 91, 0.45);
 }
 
 /* Mobile touch optimization */

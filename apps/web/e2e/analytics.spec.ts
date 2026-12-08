@@ -60,7 +60,7 @@ test.describe('Analytics — staff insights', () => {
   test('shows what customers ask for, under human labels', async ({ page }) => {
     await openAnalytics(page);
 
-    const intents = card(page, 'What customers ask for');
+    const intents = card(page, 'What enrollees ask for');
     await expect(intents).toBeVisible();
     // The seed labels AI replies REQUEST_QUOTATION and BOOK_APPOINTMENT — the
     // page must render the human names, not the enum values.
@@ -87,7 +87,7 @@ test.describe('Analytics — staff insights', () => {
   test('every populated chart offers the table view (the relief rule)', async ({ page }) => {
     await openAnalytics(page);
 
-    const intents = card(page, 'What customers ask for');
+    const intents = card(page, 'What enrollees ask for');
     await intents.getByRole('button', { name: 'Show as table' }).click();
 
     const table = intents.locator('table');
@@ -122,7 +122,7 @@ test.describe('Analytics — staff insights', () => {
     // the bar's label ("Price / quote" twice: CI failure on main 001c4c5, 29 Nov
     // 2026). Move it off the chart and check the chart's own label.
     await page.mouse.move(0, 0);
-    await expect(card(page, 'What customers ask for').locator('.recharts-cartesian-axis-tick').getByText('Price / quote', { exact: true })).toBeVisible({ timeout: 10000 });
+    await expect(card(page, 'What enrollees ask for').locator('.recharts-cartesian-axis-tick').getByText('Price / quote', { exact: true })).toBeVisible({ timeout: 10000 });
   });
 
   test('daily volume is present with its own table view', async ({ page }) => {
@@ -131,6 +131,6 @@ test.describe('Analytics — staff insights', () => {
     const volume = card(page, 'Daily volume');
     await expect(volume).toBeVisible();
     await volume.getByRole('button', { name: 'Show as table' }).click();
-    await expect(volume.locator('table th').filter({ hasText: 'Customer' })).toBeVisible();
+    await expect(volume.locator('table th').filter({ hasText: 'Enrollee' })).toBeVisible();
   });
 });

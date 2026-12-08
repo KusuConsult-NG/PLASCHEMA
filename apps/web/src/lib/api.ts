@@ -439,6 +439,12 @@ export const api = {
       });
       return handleResponse(res);
     },
+    bulkImportLocations: async (rows: Array<{ name: string; lga: string; kind?: string; address?: string }>) => {
+      const res = await fetch(`${API_URL}/api/catalogue/locations/bulk-import`, {
+        method: "POST", headers: getHeaders(), body: JSON.stringify({ rows }),
+      });
+      return handleResponse(res);
+    },
     updateLocation: async (id: string, body: Record<string, unknown>) => {
       const res = await fetch(`${API_URL}/api/catalogue/locations/${id}`, {
         method: "PATCH", headers: getHeaders(), body: JSON.stringify(body),
@@ -506,6 +512,14 @@ export const api = {
         method: "PATCH",
         headers: getHeaders(),
         body: JSON.stringify({ mdaName }),
+      });
+      return handleResponse(res);
+    },
+    setMemberFacility: async (userId: string, providerFacility: string | null) => {
+      const res = await fetch(`${API_URL}/api/organizations/members/${userId}/facility`, {
+        method: "PATCH",
+        headers: getHeaders(),
+        body: JSON.stringify({ providerFacility }),
       });
       return handleResponse(res);
     },

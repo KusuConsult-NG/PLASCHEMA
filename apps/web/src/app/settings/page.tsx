@@ -5,7 +5,7 @@ import { api, API_URL, apiFetch } from '@/lib/api';
 import { copyToClipboard } from '@/lib/clipboard';
 import { RoleNotice } from '@/components/RoleNotice';
 import {
-  Settings, Building2, Bot, Phone, MessageSquare, Users, User,
+  Settings, Building2, SlidersHorizontal, Phone, MessageSquare, Users, User,
   Save, CheckCircle2, AlertCircle, AlertTriangle, Eye, EyeOff, Copy, Plus,
   Globe, Zap, Shield, X, Loader2, ChevronDown, KeyRound, ScrollText, Landmark
 } from 'lucide-react';
@@ -116,7 +116,7 @@ export default function SettingsPage() {
     { id: 'general' as Tab, label: 'General', icon: <Building2 className="w-4 h-4" />, adminOnly: true },
     { id: 'whatsapp' as Tab, label: 'WhatsApp', icon: <MessageSquare className="w-4 h-4" />, adminOnly: true },
     { id: 'voice' as Tab, label: 'Voice / Telephony', icon: <Phone className="w-4 h-4" />, adminOnly: true },
-    { id: 'agent' as Tab, label: 'Hosted Agent', icon: <Bot className="w-4 h-4" />, adminOnly: true },
+    { id: 'agent' as Tab, label: 'Hosted Agent', icon: <SlidersHorizontal className="w-4 h-4" />, adminOnly: true },
     { id: 'team' as Tab, label: 'Team Members', icon: <Users className="w-4 h-4" />, adminOnly: true },
     { id: 'apikeys' as Tab, label: 'API Key', icon: <KeyRound className="w-4 h-4" />, adminOnly: true },
     { id: 'activity' as Tab, label: 'Activity Log', icon: <ScrollText className="w-4 h-4" />, adminOnly: true },
@@ -224,13 +224,13 @@ function TwoStepPanel({ org, authHeaders, showToast, onSaved }: any) {
           <a href={setup.otpauthUrl} className="text-xs text-blue-700 dark:text-blue-400 underline">Open in an authenticator app on this device</a>
           <div className="flex gap-2">
             <input className="px-3 py-2 rounded-xl border border-slate-200 dark:border-slate-700 bg-white dark:bg-slate-950 text-sm font-mono" value={code} onChange={(e) => setCode(e.target.value)} placeholder="123456" inputMode="numeric" autoComplete="one-time-code" aria-label="Code from the app" required />
-            <button className="px-3 py-2 rounded-xl text-white bg-[#3b6102] text-xs font-bold" disabled={busy}>Turn on</button>
+            <button className="px-3 py-2 rounded-xl text-white bg-brand-600 hover:bg-brand-700 text-xs font-bold" disabled={busy}>Turn on</button>
           </div>
         </form>
       ) : (
         <div className="flex flex-wrap items-center gap-3">
           <p className="text-sm text-slate-700 dark:text-slate-300">Off. Anyone with your password can sign in as you.</p>
-          <button className="px-3 py-2 rounded-xl text-white bg-[#3b6102] text-xs font-bold" disabled={busy} onClick={() => run(async () => setSetup(await api.auth.mfaSetup()))}>Set up</button>
+          <button className="px-3 py-2 rounded-xl text-white bg-brand-600 hover:bg-brand-700 text-xs font-bold" disabled={busy} onClick={() => run(async () => setSetup(await api.auth.mfaSetup()))}>Set up</button>
         </div>
       )}
       {codes.length > 0 && (
@@ -446,9 +446,9 @@ function GeneralTab({ org, authHeaders, showToast, onSaved }: any) {
         </div>
       </Section>
 
-      <Section title="AI Agent Personality" description="Control how your AI assistant speaks to customers">
+      <Section title="Helpline Tone & Greeting" description="Control how the PLASCHEMA helpline greets and responds to enrollees">
         <div>
-          <label className={labelCls}>AI Persona Prompt</label>
+          <label className={labelCls}>Helpline Script &amp; Tone</label>
           <textarea
             rows={5}
             value={aiPersonaPrompt}
@@ -456,7 +456,7 @@ function GeneralTab({ org, authHeaders, showToast, onSaved }: any) {
             className={inputCls}
             placeholder="You are the information officer for [Agency Name]. People reach you on WhatsApp or by phone, and most just want to know what to do next. Talk like a helpful person, not a form — short sentences, plain Nigerian English, no jargon. Lead with the part they need. Never invent a service, a fee, an office or an opening time: say you do not know and ask one question that would narrow it down..."
           />
-          <p className="text-xs text-slate-500 dark:text-slate-400 mt-1.5">This is the instruction your AI agent follows in every conversation. Be specific about tone, capabilities, and boundaries.</p>
+          <p className="text-xs text-slate-500 dark:text-slate-400 mt-1.5">This is the script and tone guidance the helpline follows in every conversation. Be specific about tone, scope, and handover rules.</p>
         </div>
         <div>
           <label className={labelCls}>Welcome Message</label>
@@ -465,7 +465,7 @@ function GeneralTab({ org, authHeaders, showToast, onSaved }: any) {
             value={welcomeMessage}
             onChange={e => setWelcomeMessage(e.target.value)}
             className={inputCls}
-            placeholder="Hello! 👋 Welcome to [Company]. I'm your AI assistant. How can I help you today?"
+            placeholder="Good day, thank you for contacting PLASCHEMA Helpline. How may we assist you today?"
           />
           <p className="text-xs text-slate-500 dark:text-slate-400 mt-1.5">First message sent to every new customer conversation.</p>
         </div>
@@ -1681,7 +1681,7 @@ function VoiceTab({ org, authHeaders, showToast, onSaved }: any) {
 
   return (
     <form onSubmit={save} className="space-y-5">
-      <Section title="Voice AI Telephony" description="How enrollees' calls reach this agency">
+      <Section title="Voice Telephony" description="How enrollees' calls reach this agency">
         <UnreadableCredentials fields={tc.unreadableCredentials} what="voice line" />
         {/* Say so, rather than letting the form imply the agency has one line.
             The other lines keep answering calls and are edited from whichever
@@ -2661,6 +2661,9 @@ function TeamTab({ org, authHeaders, showToast, onSaved }: any) {
   const [email, setEmail] = useState('');
   const [fullName, setFullName] = useState('');
   const [role, setRole] = useState('AGENT');
+  const [providerFacility, setProviderFacility] = useState('');
+  const [facilities, setFacilities] = useState<Array<{ id: string; name: string; lga: string }>>([]);
+  const [inviteLink, setInviteLink] = useState<string | null>(null);
   const [saving, setSaving] = useState(false);
   const [members, setMembers] = useState<any[]>(org?.users || []);
   const [matrix, setMatrix] = useState<any[]>([]);
@@ -2685,15 +2688,35 @@ function TeamTab({ org, authHeaders, showToast, onSaved }: any) {
 
   useEffect(() => {
     fetchTeamAndMatrix();
+    api.catalogue
+      .listLocations()
+      .then((locs) => {
+        if (Array.isArray(locs)) setFacilities(locs);
+      })
+      .catch(() => {});
   }, [fetchTeamAndMatrix]);
 
   const addMember = async (e: React.FormEvent) => {
     e.preventDefault();
+    if (role === 'PROVIDER' && !providerFacility.trim()) {
+      showToast('Select or enter the accredited facility for this provider account.', 'error');
+      return;
+    }
     setSaving(true);
+    setInviteLink(null);
     try {
-      await api.organizations.addTeamMember({ email, fullName, role });
-      showToast('Team member invited successfully!');
-      setShowForm(false); setEmail(''); setFullName('');
+      const created = await api.organizations.addTeamMember({
+        email,
+        fullName,
+        role,
+        providerFacility: role === 'PROVIDER' ? providerFacility.trim() : undefined,
+      });
+      showToast('Account created and invite prepared!');
+      if (created?.inviteUrl) setInviteLink(created.inviteUrl);
+      setShowForm(false);
+      setEmail('');
+      setFullName('');
+      setProviderFacility('');
       fetchTeamAndMatrix();
     } catch (err: any) { showToast(err.message || 'Failed to invite', 'error'); }
     finally { setSaving(false); }
@@ -2723,6 +2746,22 @@ function TeamTab({ org, authHeaders, showToast, onSaved }: any) {
       fetchTeamAndMatrix();
     } catch (err: any) {
       showToast(err.message || 'Failed to update the team scope', 'error');
+    }
+  };
+
+  const handleFacilityLink = async (userId: string, current: string | null, name: string) => {
+    const next = window.prompt(
+      `Link ${name} to an accredited PLASCHEMA facility or pharmacy.\n` +
+        'They will only see card verification checks for this facility.',
+      current ?? '',
+    );
+    if (next === null) return;
+    try {
+      await api.organizations.setMemberFacility(userId, next.trim() || null);
+      showToast(`Linked ${name} to ${next.trim()}`);
+      fetchTeamAndMatrix();
+    } catch (err: any) {
+      showToast(err.message || 'Failed to update provider facility', 'error');
     }
   };
 
@@ -2768,7 +2807,7 @@ function TeamTab({ org, authHeaders, showToast, onSaved }: any) {
             {members.map((m: any) => (
               <div key={m.id} className="flex flex-col md:flex-row md:items-center justify-between p-4 rounded-xl bg-white dark:bg-slate-900/80 border border-slate-200 dark:border-slate-800 shadow-sm hover:bg-slate-50 dark:hover:bg-slate-800/60 transition-all gap-4">
                 <div className="flex items-center gap-3">
-                  <div className="w-10 h-10 rounded-full bg-gradient-to-br from-blue-500 to-indigo-600 text-slate-900 dark:text-white font-bold text-sm flex items-center justify-center flex-shrink-0">
+                  <div className="w-10 h-10 rounded-full bg-brand-800 text-white font-bold text-sm flex items-center justify-center flex-shrink-0">
                     {(m.fullName || m.email || 'U')[0].toUpperCase()}
                   </div>
                   <div>
@@ -2780,11 +2819,24 @@ function TeamTab({ org, authHeaders, showToast, onSaved }: any) {
                     </div>
                     <p className="text-xs text-slate-500 dark:text-slate-400">{m.email}</p>
                     {m.mdaName && <p className="text-[11px] text-slate-600 dark:text-slate-300">Liaison for {m.mdaName}</p>}
+                    {m.role === 'PROVIDER' && (
+                      <p className="text-[11px] font-medium text-brand-700 dark:text-brand-300">
+                        Facility: {m.providerFacility || 'Not linked'}
+                      </p>
+                    )}
                   </div>
                 </div>
 
                 <div className="flex items-center gap-3">
-                  {m.role !== 'OWNER' && m.role !== 'ADMIN' && (
+                  {m.role === 'PROVIDER' && (
+                    <button
+                      onClick={() => handleFacilityLink(m.id, m.providerFacility ?? null, m.fullName || m.email)}
+                      className="text-xs px-2.5 py-1.5 rounded-lg border border-brand-200 dark:border-brand-700 font-semibold text-brand-700 dark:text-brand-300"
+                    >
+                      {m.providerFacility ? 'Change facility' : 'Link facility…'}
+                    </button>
+                  )}
+                  {m.role !== 'OWNER' && m.role !== 'ADMIN' && m.role !== 'PROVIDER' && (
                     <button
                       onClick={() => handleMdaScope(m.id, m.mdaName ?? null, m.fullName || m.email)}
                       className="text-xs px-2.5 py-1.5 rounded-lg border border-slate-200 dark:border-slate-700 font-semibold text-slate-700 dark:text-slate-200"
@@ -2802,6 +2854,7 @@ function TeamTab({ org, authHeaders, showToast, onSaved }: any) {
                     <option value="ADMIN">ADMIN</option>
                     <option value="AGENT">AGENT</option>
                     <option value="VIEWER">VIEWER</option>
+                    <option value="PROVIDER">PROVIDER</option>
                   </select>
 
                   {/* Status Toggle */}
@@ -2830,24 +2883,63 @@ function TeamTab({ org, authHeaders, showToast, onSaved }: any) {
         )}
       </Section>
 
+      {inviteLink && (
+        <div className="p-4 rounded-xl border border-brand-200 dark:border-brand-700 bg-brand-50/70 dark:bg-brand-950/30 space-y-2 text-xs">
+          <p className="font-semibold text-brand-900 dark:text-brand-200">
+            Account setup link (share directly if email delivery is not configured):
+          </p>
+          <input
+            readOnly
+            value={inviteLink}
+            onClick={(e) => (e.target as HTMLInputElement).select()}
+            className="input-base font-mono text-[11px]"
+          />
+        </div>
+      )}
+
       {/* Invite Member Form */}
       {showForm ? (
-        <Section title="Invite Team Member">
+        <Section title="Invite Staff or Accredited Provider Account">
           <form onSubmit={addMember} className="space-y-4">
             <div>
               <label className={labelCls}>Full Name</label>
-              <input required type="text" value={fullName} onChange={e => setFullName(e.target.value)} className={inputCls} placeholder="e.g. Chidi Okeke" />
+              <input required type="text" value={fullName} onChange={e => setFullName(e.target.value)} className={inputCls} placeholder="e.g. Chidi Okeke or Focus Hospital Desk" />
             </div>
             <div>
               <label className={labelCls}>Email Address</label>
-              <input required type="email" value={email} onChange={e => setEmail(e.target.value)} className={inputCls} placeholder="agent@yourcompany.com" />
+              <input required type="email" value={email} onChange={e => setEmail(e.target.value)} className={inputCls} placeholder="desk@facility.org" />
             </div>
             <div>
               <label className={labelCls}>Role</label>
               <select value={role} onChange={e => setRole(e.target.value)} className={selectCls}>
-                {['ADMIN', 'AGENT', 'VIEWER'].map(r => <option key={r} value={r}>{r}</option>)}
+                <option value="ADMIN">ADMIN (Full access to all consoles)</option>
+                <option value="AGENT">AGENT (Desk officer — calls, chats, complaints, enrolment review)</option>
+                <option value="PROVIDER">PROVIDER (Hospital / Pharmacy — card verification desk only)</option>
+                <option value="VIEWER">VIEWER (Auditor — read-only insights &amp; reports)</option>
               </select>
             </div>
+            {role === 'PROVIDER' && (
+              <div>
+                <label className={labelCls}>Accredited Facility / Pharmacy *</label>
+                <input
+                  required
+                  list="settings-provider-facilities"
+                  type="text"
+                  value={providerFacility}
+                  onChange={e => setProviderFacility(e.target.value)}
+                  className={inputCls}
+                  placeholder="Select from accredited facilities directory…"
+                />
+                <datalist id="settings-provider-facilities">
+                  {facilities.map((f) => (
+                    <option key={f.id} value={`${f.name} (${f.lga})`} />
+                  ))}
+                </datalist>
+                <p className="text-[11px] text-slate-500 dark:text-slate-400 mt-1">
+                  This account will be locked to this facility and can only access the Provider Card Verification Desk.
+                </p>
+              </div>
+            )}
             <div className="flex gap-3">
               <button type="submit" disabled={saving} className="flex-1 py-2.5 rounded-xl bg-brand-600 hover:bg-brand-700 text-white font-semibold text-sm disabled:opacity-50 transition-all flex items-center justify-center gap-2">
                 {saving ? <Loader2 className="w-4 h-4 animate-spin" /> : <Plus className="w-4 h-4" />}
@@ -2879,6 +2971,7 @@ function TeamTab({ org, authHeaders, showToast, onSaved }: any) {
                 <th className="px-4 py-3 text-blue-700 dark:text-blue-400">ADMIN</th>
                 <th className="px-4 py-3 text-emerald-700 dark:text-emerald-400">AGENT</th>
                 <th className="px-4 py-3 text-slate-600 dark:text-slate-400">VIEWER</th>
+                <th className="px-4 py-3 text-brand-700 dark:text-brand-300">PROVIDER</th>
               </tr>
             </thead>
             <tbody className="divide-y divide-white/[0.04] text-slate-700 dark:text-slate-300">
@@ -2889,6 +2982,7 @@ function TeamTab({ org, authHeaders, showToast, onSaved }: any) {
                   <td className="px-4 py-3 font-semibold text-blue-700 dark:text-blue-300">{row.ADMIN}</td>
                   <td className="px-4 py-3 font-semibold text-emerald-700 dark:text-emerald-300">{row.AGENT}</td>
                   <td className="px-4 py-3 font-semibold text-slate-600 dark:text-slate-400">{row.VIEWER}</td>
+                  <td className="px-4 py-3 font-semibold text-brand-700 dark:text-brand-300">{row.PROVIDER || 'No Access'}</td>
                 </tr>
               ))}
             </tbody>
