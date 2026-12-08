@@ -498,6 +498,8 @@ export class VoiceSession {
   private turnPrebuffer: Array<{ audio: Buffer; text: string; cached: boolean; clause: boolean }> = [];
   private turnPrebufferMs = 0;
   private prebufferTimer: NodeJS.Timeout | null = null;
+  /** In-flight speculative search-knowledge prefetch reused if the LLM invokes search-knowledge after timeout. */
+  private inFlightPrefetch: { query: string; promise: Promise<any> } | null = null;
   private turnStartedAt = 0;
   private turnFirstText = 0;
   /** When the reply's first sentence was handed to the voice, and when its audio came back. */
@@ -1421,17 +1423,27 @@ export class VoiceSession {
           this.deps.log('voice_local_hausa_yes', { heard: lastMsg.content.slice(0, 20) });
         }
       }
+      this.inFlightPrefetch = null;
       if (!searched && prefetchSearchEnabled() && this.messages[this.messages.length - 1]?.role === 'user') {
         const words = lastCallerWords(this.messages);
         if (asksForInformation(words)) {
           const started = this.now();
+          const prefetchPromise = this.deps.runTool('search-knowledge', { query: words }).catch(() => null);
+          this.inFlightPrefetch = { query: words, promise: prefetchPromise };
+          let timedOut = false;
           const result: any = await Promise.race([
-            this.deps.runTool('search-knowledge', { query: words }).catch(() => null),
-            new Promise((r) => setTimeout(() => r(null), PREFETCH_MAX_MS)),
+            prefetchPromise,
+            new Promise((r) =>
+              setTimeout(() => {
+                timedOut = true;
+                r(null);
+              }, PREFETCH_MAX_MS),
+            ),
           ]);
+          if (!timedOut) this.inFlightPrefetch = null;
           if (abort.signal.aborted || this.outcome) return;
           const found = !!result && result.ok !== false && result?.data?.found !== false && String(result?.speak ?? '').trim() !== '';
-          this.deps.log('voice_local_prefetched_search', { ms: this.now() - started, found });
+          this.deps.log('voice_local_prefetched_search', { ms: this.now() - started, found, timedOut });
           if (found) {
             const content = JSON.stringify({ ...result, howToSpeakIt: knowledgeGuidance(result, { prefetched: true }) }).slice(0, 12_000);
             this.messages.push({ role: 'user', content: `${PREFETCHED_SEARCH_NOTE}\n${content}` });
@@ -1799,7 +1811,19 @@ export class VoiceSession {
       const started = this.now();
       let result: unknown;
       try {
-        result = await this.deps.runTool(call.function.name, args);
+        if (call.function.name === 'search-knowledge' && this.inFlightPrefetch) {
+          const pending = this.inFlightPrefetch;
+          this.inFlightPrefetch = null;
+          const reused = await pending.promise.catch(() => null);
+          if (reused && reused.ok !== false && reused?.data?.found !== false && String(reused?.speak ?? '').trim() !== '') {
+            result = reused;
+            this.deps.log('voice_local_prefetch_reused', { ms: this.now() - started });
+          } else {
+            result = await this.deps.runTool(call.function.name, args);
+          }
+        } else {
+          result = await this.deps.runTool(call.function.name, args);
+        }
         if (call.function.name === 'search-knowledge') searched = true;
       } finally {
         if (filler) clearTimeout(filler);
@@ -2641,8 +2665,8 @@ export function asksForInformation(said: string): boolean {
   return (/\?\s*$/.test(t) && t.split(/\s+/).length >= 3) || INFO_WORDS.test(t);
 }
 
-/** The search the line makes before the model answers is given up after this long (the model then searches itself). */
-export const PREFETCH_MAX_MS = 1_500;
+/** The search the line makes before the model answers is given up after this long (the in-flight promise is kept and reused if the model invokes search-knowledge). */
+export const PREFETCH_MAX_MS = 900;
 /** LOCAL_VOICE_PREFETCH_SEARCH=0 turns the line's own search off. */
 export function prefetchSearchEnabled(): boolean {
   return !/^(0|off|false|no)$/i.test(process.env.LOCAL_VOICE_PREFETCH_SEARCH?.trim() ?? '');

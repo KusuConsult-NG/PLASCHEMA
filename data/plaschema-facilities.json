@@ -1,0 +1,2205 @@
+{
+  "source": "COMPREHENSIVE_FACILITY_DATA.xlsx",
+  "count": 187,
+  "facilities": [
+    {
+      "name": "NASARAWA MEDICAL CENTRE",
+      "lga": "Jos North",
+      "ward": null,
+      "address": "No. 4B, Dogon Dutse, Jos",
+      "phone": "08036134454, 07038579592",
+      "services": [
+        "PRIMARY"
+      ]
+    },
+    {
+      "name": "FOCUS HOSPITAL",
+      "lga": "Jos North",
+      "ward": null,
+      "address": "No.7 Nepa Close, T/Wada Layout Gra",
+      "phone": "08035981540",
+      "services": [
+        "PRIMARY"
+      ]
+    },
+    {
+      "name": "VICTORY CLINIC",
+      "lga": "Jos North",
+      "ward": null,
+      "address": "Vio Maichibi Streert, Jos",
+      "phone": "08034087741",
+      "services": [
+        "PRIMARY"
+      ]
+    },
+    {
+      "name": "M& B MEDICAL CENTRE",
+      "lga": "Jos South",
+      "ward": null,
+      "address": "Dawhol Dangwom, Zawan",
+      "phone": "07032317151, 08054333939",
+      "services": [
+        "PRIMARY"
+      ]
+    },
+    {
+      "name": "LAWRAK HOSPITAL LTD",
+      "lga": "Jos South",
+      "ward": null,
+      "address": "21, Temple Road, Off Miango Road, Jos",
+      "phone": "08142289683, 08039733948",
+      "services": [
+        "PRIMARY"
+      ]
+    },
+    {
+      "name": "LUNA HOSPITAL HEIPANG (HEIPANG MEDICAL CENTER)",
+      "lga": "Barkin Ladi",
+      "ward": null,
+      "address": null,
+      "phone": "08160157373",
+      "services": [
+        "PRIMARY"
+      ]
+    },
+    {
+      "name": "LUNA HOSPITAL KABONG (KABONG MEDCAL CENTER)",
+      "lga": "Jos North",
+      "ward": null,
+      "address": "Kabong, Gada Biyu",
+      "phone": "08160157373",
+      "services": [
+        "PRIMARY"
+      ]
+    },
+    {
+      "name": "PEMARK HOSPITAL",
+      "lga": "Bassa",
+      "ward": null,
+      "address": "Along Lafia Rd.Shendam",
+      "phone": "08036002144",
+      "services": [
+        "PRIMARY"
+      ]
+    },
+    {
+      "name": "DASTU FOUNDATION",
+      "lga": "Jos South",
+      "ward": null,
+      "address": null,
+      "phone": "08035872783",
+      "services": [
+        "PRIMARY"
+      ]
+    },
+    {
+      "name": "NIMG MEDICAL CENTRE",
+      "lga": "Jos North",
+      "ward": null,
+      "address": "Nimg Centre, No 1 Metropolitan Avenue Jos, Plateau State",
+      "phone": "08155176612, 08092777919",
+      "services": [
+        "PRIMARY"
+      ]
+    },
+    {
+      "name": "SALI CLINIC & MATERNITY",
+      "lga": "Shendam",
+      "ward": null,
+      "address": "Pangtumu Tunkus Road, Behind Primary Education, Shendam",
+      "phone": "08069241499",
+      "services": [
+        "PRIMARY"
+      ]
+    },
+    {
+      "name": "RITNEN CLINIC & MATERNITY",
+      "lga": "Bassa",
+      "ward": null,
+      "address": "No 4 Dutsen Kura Road Agindi, Bassa L G A",
+      "phone": "08115946132",
+      "services": [
+        "PRIMARY"
+      ]
+    },
+    {
+      "name": "GOVERNMENT HOUSE CLINIC",
+      "lga": "Jos South",
+      "ward": null,
+      "address": "Government House New Rayfield",
+      "phone": "08037910802",
+      "services": [
+        "PRIMARY"
+      ]
+    },
+    {
+      "name": "COLLEGE OF HEALTH DEMONSTRATION CLINIC PANKSHIN",
+      "lga": "Pankshin",
+      "ward": null,
+      "address": "Pankshin",
+      "phone": "08036459696, 08039711061",
+      "services": [
+        "PRIMARY"
+      ]
+    },
+    {
+      "name": "EDOCH MEDICAL SERVICES",
+      "lga": "Jos South",
+      "ward": "ZAWAN A",
+      "address": "Dorowa, Zawan",
+      "phone": "08161286272",
+      "services": [
+        "PRIMARY"
+      ]
+    },
+    {
+      "name": "JAMA\u2019A MEDICAL CENTER",
+      "lga": "Jos North",
+      "ward": null,
+      "address": "No 25 Tafawa Balewa Street",
+      "phone": "08039733822",
+      "services": [
+        "PRIMARY"
+      ]
+    },
+    {
+      "name": "VICTORIA VESTIGE MEMORIAL HOSPITAL",
+      "lga": "Jos North",
+      "ward": null,
+      "address": "No 26. D.B Zang Way (Formerly Ibrahim Taiwo Road)",
+      "phone": "08036097476",
+      "services": [
+        "PRIMARY"
+      ]
+    },
+    {
+      "name": "ANWAR SPECIALIST HOSPITAL",
+      "lga": "Jos North",
+      "ward": "ALI KAZAURE",
+      "address": "A6 Monido Street Ali Kazaure",
+      "phone": "08065541052",
+      "services": [
+        "PRIMARY"
+      ]
+    },
+    {
+      "name": "COLLEGE OF EDUCATION GINDIRI MEDICAL CENTRE",
+      "lga": "Mangu",
+      "ward": null,
+      "address": "College of Education Gindiri",
+      "phone": "08050965721",
+      "services": [
+        "PRIMARY"
+      ]
+    },
+    {
+      "name": "CARING HANDS CLINIC",
+      "lga": "Jos North",
+      "ward": "LAMINGO",
+      "address": null,
+      "phone": "08063146551",
+      "services": [
+        "PRIMARY"
+      ]
+    },
+    {
+      "name": "PULSE MEDICARE",
+      "lga": "Jos North",
+      "ward": "NARAGUTA B",
+      "address": "Opposite Unijos Perm site gate",
+      "phone": "07037679718, 07047723009",
+      "services": [
+        "PRIMARY"
+      ]
+    },
+    {
+      "name": "SALAM PRIVATE CLINIC",
+      "lga": "Wase",
+      "ward": "MALLAM ADAMA",
+      "address": null,
+      "phone": "08065398085",
+      "services": [
+        "PRIMARY"
+      ]
+    },
+    {
+      "name": "ALHERI NURSING HOME",
+      "lga": "Bokkos",
+      "ward": null,
+      "address": "Bokkos Local Government, Bokkos",
+      "phone": "08188590652",
+      "services": [
+        "PRIMARY",
+        "FAMILY MEDICINE",
+        "SURGERY"
+      ]
+    },
+    {
+      "name": "MUSHET NURSING HOME",
+      "lga": "Jos South",
+      "ward": "BUKURU",
+      "address": "No16 Owerri Street Bukuru",
+      "phone": "08033867775",
+      "services": [
+        "PRIMARY",
+        "LABORATORY",
+        "INTERNAL MEDICINE",
+        "GENERAL SURGERY"
+      ]
+    },
+    {
+      "name": "BUKURU SPECIALIST HOSPITAL",
+      "lga": "Jos South",
+      "ward": "BUKURU",
+      "address": "Bukuru Express Way By Gyero Road Junction",
+      "phone": "08037012895, 08106421797",
+      "services": [
+        "PRIMARY",
+        "PAEDIATRICS",
+        "LABORATORY"
+      ]
+    },
+    {
+      "name": "SAMANTHA LUCIL HOSPITAL, JOS",
+      "lga": "Jos North",
+      "ward": null,
+      "address": "16 Enugwu Agidi Street, Jos North",
+      "phone": "08037032868, 08039594766",
+      "services": [
+        "PRIMARY",
+        "GENERAL SURGERY"
+      ]
+    },
+    {
+      "name": "NISI DIMINUS MEDICAL CENTRE",
+      "lga": "Mangu",
+      "ward": "CHICHIM",
+      "address": "Adjacent INEC office, Along Jos Road, Mangu",
+      "phone": "08062769341, 07030698150",
+      "services": [
+        "PRIMARY",
+        "OBSTETRICS & GYNAECOLOGY"
+      ]
+    },
+    {
+      "name": "MAY HOSPITAL SHENDAM",
+      "lga": "Shendam",
+      "ward": null,
+      "address": "Yelwa Road, P.O Box 181, Shendam",
+      "phone": "08037033217",
+      "services": [
+        "PRIMARY",
+        "OBSTETRICS & GYNAECOLOGY",
+        "GENERAL SURGERY",
+        "FAMILY MEDICINE",
+        "LABORATORY",
+        "RADIOLOGY",
+        "PAEDIATRICS"
+      ]
+    },
+    {
+      "name": "PLATEAU STATE SPECIALIST HOSPITAL JOS",
+      "lga": "Jos North",
+      "ward": null,
+      "address": "P.M.B 2113, John Samchi Road",
+      "phone": "07036120895",
+      "services": [
+        "PRIMARY",
+        "PSYCHIATRY",
+        "PHYSIOTHERAPY",
+        "OPHTHALMOLOGY",
+        "OBSTETRICS & GYNAECOLOGY",
+        "PAEDIATRICS",
+        "GENERAL SURGERY",
+        "ORTHOPAEDIC",
+        "INTERNAL MEDICINE",
+        "FAMILY MEDICINE",
+        "LABORATORY",
+        "RADIOLOGY",
+        "ENT",
+        "PHARMACY"
+      ]
+    },
+    {
+      "name": "ALSHUKURA CLINIC DENGI",
+      "lga": "Kanam",
+      "ward": null,
+      "address": "Behind Emir\u2019S Palace Deng-Kanam LGA",
+      "phone": "08028174002, 07036449494",
+      "services": [
+        "PRIMARY",
+        "OBSTETRICS & GYNAECOLOGY",
+        "LABORATORY",
+        "FAMILY MEDICINE",
+        "GENERAL SURGERY"
+      ]
+    },
+    {
+      "name": "NEW ERA CLINIC",
+      "lga": "Jos North",
+      "ward": "JENTA APATA",
+      "address": "Jk 27 Chollom Street Genta Apata Jos",
+      "phone": "08034026595, 07034646834",
+      "services": [
+        "PRIMARY",
+        "FAMILY MEDICINE"
+      ]
+    },
+    {
+      "name": "MERCY SEAT SPECIALIST HOSPITAL",
+      "lga": "Jos South",
+      "ward": "ZAWAN A",
+      "address": "Anguldi, Zawan Before Wilno Filling Station",
+      "phone": "08162550277",
+      "services": [
+        "PRIMARY",
+        "OBSTETRICS & GYNAECOLOGY",
+        "FAMILY MEDICINE",
+        "LABORATORY"
+      ]
+    },
+    {
+      "name": "PARKVIEW FAMILY MEDICINE ROYAL HOSPITAL",
+      "lga": "Jos South",
+      "ward": "ZAWAN B",
+      "address": "No 1 Domkat Bali Road, by Solomon Lar Amusement Park, Jos",
+      "phone": "08037200667",
+      "services": [
+        "PRIMARY",
+        "OBSTETRICS & GYNAECOLOGY",
+        "PAEDIATRICS",
+        "GENERAL SURGERY",
+        "INTERNAL MEDICINE",
+        "LABORATORY",
+        "PHARMACY"
+      ]
+    },
+    {
+      "name": "SAUKI CLINIC & HOSPITAL",
+      "lga": "Jos North",
+      "ward": null,
+      "address": "1 Joseph Gomwalk Rd, Jos",
+      "phone": "09060001956",
+      "services": [
+        "PRIMARY",
+        "FAMILY MEDICINE",
+        "RADIOLOGY"
+      ]
+    },
+    {
+      "name": "PROWELL SPECIALIST HOSPITAL",
+      "lga": "Jos South",
+      "ward": null,
+      "address": "Opposite Cocin Church, Giring, Abbatoir",
+      "phone": "08035887472",
+      "services": [
+        "PRIMARY",
+        "GENERAL SURGERY",
+        "FAMILY MEDICINE"
+      ]
+    },
+    {
+      "name": "COMFORT CLINIC YELWA",
+      "lga": "Shendam",
+      "ward": null,
+      "address": "Ibi-Road, Yelwa Shendam, Plateau State",
+      "phone": "07031991040",
+      "services": [
+        "PRIMARY",
+        "GENERAL SURGERY",
+        "FAMILY MEDICINE",
+        "LABORATORY",
+        "RADIOLOGY"
+      ]
+    },
+    {
+      "name": "ENOS HOSPITAL BASSA",
+      "lga": "Bassa",
+      "ward": null,
+      "address": "Kpacha Miango, Bassa Lga, Plateau State",
+      "phone": "08035887472",
+      "services": [
+        "PRIMARY",
+        "GENERAL SURGERY",
+        "INTERNAL MEDICINE"
+      ]
+    },
+    {
+      "name": "JANIK SPECIALIST HOSPITAL",
+      "lga": "Jos South",
+      "ward": null,
+      "address": "T78 Tudun Wada Ring Road Besides Comex",
+      "phone": "07047970096, 08034926602",
+      "services": [
+        "PRIMARY",
+        "OBSTETRICS & GYNAECOLOGY",
+        "PAEDIATRICS",
+        "LABORATORY",
+        "PHARMACY",
+        "INTERNAL MEDICINE",
+        "GENERAL SURGERY"
+      ]
+    },
+    {
+      "name": "MEMORIAL MEDICAL CENTRE",
+      "lga": "Pankshin",
+      "ward": null,
+      "address": "22 Special Site, Pankshin, Plateau State",
+      "phone": "07069025221, 08035954926",
+      "services": [
+        "PRIMARY",
+        "PAEDIATRICS",
+        "GENERAL SURGERY",
+        "ORTHOPAEDIC",
+        "INTERNAL MEDICINE",
+        "FAMILY MEDICINE"
+      ]
+    },
+    {
+      "name": "SOLAT WOMEN HOSPITAL, JOS",
+      "lga": "Jos North",
+      "ward": null,
+      "address": "4A Kashim Ibrahim Street, Jos",
+      "phone": "08032852515, 08034519740",
+      "services": [
+        "PRIMARY",
+        "OBSTETRICS & GYNAECOLOGY"
+      ]
+    },
+    {
+      "name": "HOPEHILL SPECIALIST MEDICAL CENTRE",
+      "lga": "Jos North",
+      "ward": null,
+      "address": "N07C Hospital place",
+      "phone": "08032854065",
+      "services": [
+        "PRIMARY",
+        "OBSTETRICS & GYNAECOLOGY",
+        "GENERAL SURGERY",
+        "FAMILY MEDICINE"
+      ]
+    },
+    {
+      "name": "MANDELA HOSPITAL K-VOM",
+      "lga": "Jos North",
+      "ward": null,
+      "address": "After Police Station K/Vom",
+      "phone": "08065500234, 08059988503",
+      "services": [
+        "PRIMARY",
+        "LABORATORY"
+      ]
+    },
+    {
+      "name": "DES-SUMI MEMORIAL HOSPITAL & MATERNITY",
+      "lga": "Mangu",
+      "ward": null,
+      "address": "Sabon-Barki Gindiri Mangu LGA",
+      "phone": "09077357944",
+      "services": [
+        "PRIMARY",
+        "GENERAL SURGERY",
+        "FAMILY MEDICINE"
+      ]
+    },
+    {
+      "name": "HWOLSHE MEDICAL CENTRE",
+      "lga": "Jos North",
+      "ward": "Hwolshe",
+      "address": "Gofwen Close, Off T/Wada Ring Road Jos",
+      "phone": "08033960493",
+      "services": [
+        "PRIMARY",
+        "GENERAL SURGERY"
+      ]
+    },
+    {
+      "name": "KATAMEYA FIRSTCALL HOSPITAL",
+      "lga": "Jos North",
+      "ward": null,
+      "address": "No 2, New Rikkos Layout",
+      "phone": "08098522785, 07038102362",
+      "services": [
+        "PRIMARY",
+        "OBSTETRICS & GYNAECOLOGY",
+        "GENERAL SURGERY",
+        "FAMILY MEDICINE",
+        "LABORATORY"
+      ]
+    },
+    {
+      "name": "BINGHAM UNIVERSITY TEACHING HOSPITAL",
+      "lga": "Jos North",
+      "ward": "KABONG",
+      "address": "No 23, Zaria By-Pass, Behind Polo Field, Jos",
+      "phone": "08181600465",
+      "services": [
+        "PRIMARY",
+        "DENTAL",
+        "PSYCHIATRY",
+        "PHYSIOTHERAPY",
+        "OPHTHALMOLOGY",
+        "OBSTETRICS & GYNAECOLOGY",
+        "PAEDIATRICS",
+        "GENERAL SURGERY",
+        "ORTHOPAEDIC",
+        "INTERNAL MEDICINE",
+        "FAMILY MEDICINE",
+        "LABORATORY",
+        "RADIOLOGY",
+        "ENT",
+        "PHARMACY"
+      ]
+    },
+    {
+      "name": "OUR LADY OF APOSTLE HOSPITAL, JOS",
+      "lga": "Jos North",
+      "ward": null,
+      "address": "1 Zaria Bye-Pass Jos, Plateau State",
+      "phone": "08032892566, 08036262999",
+      "services": [
+        "PRIMARY",
+        "DENTAL",
+        "PSYCHIATRY",
+        "PHYSIOTHERAPY",
+        "OPHTHALMOLOGY",
+        "OBSTETRICS & GYNAECOLOGY",
+        "PAEDIATRICS",
+        "GENERAL SURGERY",
+        "ORTHOPAEDIC",
+        "INTERNAL MEDICINE",
+        "FAMILY MEDICINE",
+        "LABORATORY",
+        "RADIOLOGY",
+        "ENT",
+        "PHARMACY"
+      ]
+    },
+    {
+      "name": "LUNA MEDICAL CENTRE, NAMU(DIP NAMU HOSPITAL)",
+      "lga": "Qua'an Pan",
+      "ward": null,
+      "address": null,
+      "phone": "08160157373",
+      "services": [
+        "PRIMARY",
+        "OBSTETRICS & GYNAECOLOGY",
+        "LABORATORY",
+        "FAMILY MEDICINE",
+        "PAEDIATRICS"
+      ]
+    },
+    {
+      "name": "LUNA HOSPITAL BOKKOS",
+      "lga": "Bokkos",
+      "ward": null,
+      "address": "Mangu Road, Bokkos",
+      "phone": "08160157373",
+      "services": [
+        "PRIMARY",
+        "OBSTETRICS & GYNAECOLOGY",
+        "LABORATORY",
+        "FAMILY MEDICINE",
+        "PAEDIATRICS"
+      ]
+    },
+    {
+      "name": "LUNA HOSPITAL (BARKIN LADIBARKIN LADI MEDICAL CENTRE)",
+      "lga": "Barkin Ladi",
+      "ward": null,
+      "address": null,
+      "phone": "08160157373",
+      "services": [
+        "PRIMARY",
+        "OBSTETRICS & GYNAECOLOGY",
+        "LABORATORY",
+        "FAMILY MEDICINE",
+        "PAEDIATRICS"
+      ]
+    },
+    {
+      "name": "LUNA UNION ANGWAN RUKUBA",
+      "lga": "Jos North",
+      "ward": "NARAGUTA A",
+      "address": "Angwan Rukuba, New Layout Road",
+      "phone": "08160157373",
+      "services": [
+        "PRIMARY",
+        "OBSTETRICS & GYNAECOLOGY",
+        "LABORATORY",
+        "FAMILY MEDICINE",
+        "PAEDIATRICS",
+        "HEMATOLOGY"
+      ]
+    },
+    {
+      "name": "LUNA HOSPITAL MANGU",
+      "lga": "Mangu",
+      "ward": "BUNGHA",
+      "address": "Opposite Lga Secretariat, Mangu",
+      "phone": "08160157373",
+      "services": [
+        "PRIMARY",
+        "OBSTETRICS & GYNAECOLOGY",
+        "LABORATORY",
+        "FAMILY MEDICINE",
+        "PAEDIATRICS"
+      ]
+    },
+    {
+      "name": "VIGILUS MEMORIAL HOSPITAL NAMU",
+      "lga": "Qua'an Pan",
+      "ward": null,
+      "address": "Virgilus Memorial Hosp.Namu",
+      "phone": "08065806090",
+      "services": [
+        "PRIMARY",
+        "PHARMACY",
+        "LABORATORY",
+        "INTERNAL MEDICINE"
+      ]
+    },
+    {
+      "name": "PLATEAU STATE POLYTECHNIC MEDICAL CENTRE",
+      "lga": "Barkin Ladi",
+      "ward": null,
+      "address": "Pla.Poly Heipang Barkin Ladi",
+      "phone": "08036182855",
+      "services": [
+        "PRIMARY",
+        "FAMILY MEDICINE"
+      ]
+    },
+    {
+      "name": "COMPREHENSIVE MEDICAL CENTER DADIN KOWA",
+      "lga": "Jos South",
+      "ward": null,
+      "address": null,
+      "phone": "08035039526",
+      "services": [
+        "PRIMARY",
+        "OBSTETRICS & GYNAECOLOGY",
+        "GENERAL SURGERY",
+        "FAMILY MEDICINE",
+        "LABORATORY",
+        "PHARMACY"
+      ]
+    },
+    {
+      "name": "GENERAL HOSPITAL BARKIN LADI",
+      "lga": "Barkin Ladi",
+      "ward": null,
+      "address": "Last gate, Dadin kowa Jos",
+      "phone": "08035039526",
+      "services": [
+        "PRIMARY",
+        "OBSTETRICS & GYNAECOLOGY",
+        "GENERAL SURGERY",
+        "FAMILY MEDICINE",
+        "LABORATORY",
+        "PHARMACY"
+      ]
+    },
+    {
+      "name": "COTTAGE HOSPITAL BOKKOS",
+      "lga": "Bokkos",
+      "ward": null,
+      "address": null,
+      "phone": "08035039526",
+      "services": [
+        "PRIMARY",
+        "OBSTETRICS & GYNAECOLOGY",
+        "GENERAL SURGERY",
+        "FAMILY MEDICINE",
+        "LABORATORY",
+        "PHARMACY"
+      ]
+    },
+    {
+      "name": "COTTAGE HOSPTAL BASSA",
+      "lga": "Bassa",
+      "ward": null,
+      "address": null,
+      "phone": "08035039526",
+      "services": [
+        "PRIMARY",
+        "OBSTETRICS & GYNAECOLOGY",
+        "GENERAL SURGERY",
+        "FAMILY MEDICINE",
+        "LABORATORY",
+        "PHARMACY"
+      ]
+    },
+    {
+      "name": "GENERAL HOSPITAL ANGWARE",
+      "lga": "Jos East",
+      "ward": null,
+      "address": null,
+      "phone": "08035039526",
+      "services": [
+        "PRIMARY",
+        "OBSTETRICS & GYNAECOLOGY",
+        "GENERAL SURGERY",
+        "FAMILY MEDICINE",
+        "LABORATORY",
+        "PHARMACY"
+      ]
+    },
+    {
+      "name": "GENERAL HOSPITAL MANGU",
+      "lga": "Mangu",
+      "ward": "MANGU WARD 2",
+      "address": "Along Panyam Road, Mangu",
+      "phone": "08035039526",
+      "services": [
+        "PRIMARY",
+        "OBSTETRICS & GYNAECOLOGY",
+        "GENERAL SURGERY",
+        "FAMILY MEDICINE",
+        "LABORATORY",
+        "PHARMACY"
+      ]
+    },
+    {
+      "name": "GENERAL HOSPITAL PANKSHIN",
+      "lga": "Pankshin",
+      "ward": null,
+      "address": null,
+      "phone": "08035039526",
+      "services": [
+        "PRIMARY",
+        "OBSTETRICS & GYNAECOLOGY",
+        "GENERAL SURGERY",
+        "FAMILY MEDICINE",
+        "LABORATORY",
+        "PHARMACY"
+      ]
+    },
+    {
+      "name": "COTTAGE HOSPITAL DYEROK",
+      "lga": "Pankshin",
+      "ward": null,
+      "address": null,
+      "phone": "08035039526",
+      "services": [
+        "PRIMARY",
+        "OBSTETRICS & GYNAECOLOGY",
+        "GENERAL SURGERY",
+        "FAMILY MEDICINE",
+        "LABORATORY",
+        "PHARMACY"
+      ]
+    },
+    {
+      "name": "GENERAL HOSPITAL LANGTANG",
+      "lga": "Langtang North",
+      "ward": "Tabbat",
+      "address": "Along Solomon Lar Road, Langtang north",
+      "phone": "08035039526",
+      "services": [
+        "PRIMARY",
+        "OBSTETRICS & GYNAECOLOGY",
+        "GENERAL SURGERY",
+        "FAMILY MEDICINE",
+        "LABORATORY",
+        "PHARMACY"
+      ]
+    },
+    {
+      "name": "GENERAL HOSPITAL DENGI",
+      "lga": "Kanam",
+      "ward": null,
+      "address": null,
+      "phone": "08035039526",
+      "services": [
+        "PRIMARY",
+        "OBSTETRICS & GYNAECOLOGY",
+        "GENERAL SURGERY",
+        "FAMILY MEDICINE",
+        "LABORATORY",
+        "PHARMACY"
+      ]
+    },
+    {
+      "name": "GENERAL HOSPITAL WASE",
+      "lga": "Wase",
+      "ward": "GARKUWA",
+      "address": "Along Mavo road, Wase",
+      "phone": "08035039526",
+      "services": [
+        "PRIMARY",
+        "OBSTETRICS & GYNAECOLOGY",
+        "GENERAL SURGERY",
+        "FAMILY MEDICINE",
+        "LABORATORY",
+        "PHARMACY"
+      ]
+    },
+    {
+      "name": "GENERAL HOSPITAL SHENDAM",
+      "lga": "Shendam",
+      "ward": "Shendam Ward A",
+      "address": "Beside COCIN Central church, along Yelwa road, Shendam",
+      "phone": "08035039526",
+      "services": [
+        "PRIMARY",
+        "OBSTETRICS & GYNAECOLOGY",
+        "GENERAL SURGERY",
+        "FAMILY MEDICINE",
+        "LABORATORY",
+        "PHARMACY"
+      ]
+    },
+    {
+      "name": "GENERAL HOSPITAL TUNKUS",
+      "lga": "Mikang",
+      "ward": null,
+      "address": "Opp Police station Tunkus",
+      "phone": "08035039526",
+      "services": [
+        "PRIMARY",
+        "OBSTETRICS & GYNAECOLOGY",
+        "GENERAL SURGERY",
+        "FAMILY MEDICINE",
+        "LABORATORY",
+        "PHARMACY"
+      ]
+    },
+    {
+      "name": "COTTAGE HOSPITAL KWALLA",
+      "lga": "Qua'an Pan",
+      "ward": null,
+      "address": null,
+      "phone": "08035039526",
+      "services": [
+        "PRIMARY",
+        "OBSTETRICS & GYNAECOLOGY",
+        "GENERAL SURGERY",
+        "FAMILY MEDICINE",
+        "LABORATORY",
+        "PHARMACY"
+      ]
+    },
+    {
+      "name": "G-MEDICAL",
+      "lga": "Jos North",
+      "ward": null,
+      "address": "Tina Junction Jos",
+      "phone": "08036011956",
+      "services": [
+        "PRIMARY",
+        "OBSTETRICS & GYNAECOLOGY",
+        "FAMILY MEDICINE"
+      ]
+    },
+    {
+      "name": "WAYEP SPECIALIST HOSPITAL",
+      "lga": "Langtang South",
+      "ward": null,
+      "address": "Mabudi",
+      "phone": "08038123438",
+      "services": [
+        "PRIMARY",
+        "OBSTETRICS & GYNAECOLOGY",
+        "GENERAL SURGERY",
+        "INTERNAL MEDICINE",
+        "LABORATORY"
+      ]
+    },
+    {
+      "name": "SEVENTH DAY ADVENTIST JENGRE",
+      "lga": "Bassa",
+      "ward": null,
+      "address": "Sda Hospital Jengre",
+      "phone": "08036263544",
+      "services": [
+        "PRIMARY",
+        "GENERAL SURGERY"
+      ]
+    },
+    {
+      "name": "GILEAD MEDICAL CENTRE",
+      "lga": "Riyom",
+      "ward": null,
+      "address": "Kwakwi-Ganawuri",
+      "phone": "08033588456",
+      "services": [
+        "PRIMARY",
+        "GENERAL SURGERY",
+        "FAMILY MEDICINE"
+      ]
+    },
+    {
+      "name": "ACHILLES SPECIALIST HOSPITAL",
+      "lga": "Jos South",
+      "ward": "ZAWAN B",
+      "address": "No. 8, Dalyop Zongo Street Bukuru Lowcost, Jos, Plateau State",
+      "phone": "08065756190",
+      "services": [
+        "PRIMARY",
+        "OPHTHALMOLOGY",
+        "OBSTETRICS & GYNAECOLOGY",
+        "GENERAL SURGERY",
+        "DENTAL"
+      ]
+    },
+    {
+      "name": "FEDERAL LOWCOST CLINIC & MATERNITY",
+      "lga": "Jos South",
+      "ward": "GYEL B",
+      "address": "Federal Low Cost Housing Estate Miango Road Jos",
+      "phone": "08058886091",
+      "services": [
+        "PRIMARY",
+        "FAMILY MEDICINE",
+        "LABORATORY"
+      ]
+    },
+    {
+      "name": "SEVENTH DAY ADVENTIST JOS",
+      "lga": "Jos North",
+      "ward": null,
+      "address": "Adventist Medical Centre Nabor Gwong Adjacent Govt.Pri,School Gwong",
+      "phone": "08063098670",
+      "services": [
+        "PRIMARY",
+        "GENERAL SURGERY",
+        "FAMILY MEDICINE"
+      ]
+    },
+    {
+      "name": "CHILAS SPECIALIST HOSPITAL",
+      "lga": "Jos North",
+      "ward": null,
+      "address": "No. 2 Zaria Bye Pass",
+      "phone": "08033200635",
+      "services": [
+        "PRIMARY",
+        "FAMILY MEDICINE"
+      ]
+    },
+    {
+      "name": "COTTAGE SPECIALIST HOSPITAL POLICE STAFF COLLEGE",
+      "lga": "Jos South",
+      "ward": null,
+      "address": "Police Staff College, Jos",
+      "phone": "07065932034",
+      "services": [
+        "PRIMARY",
+        "FAMILY MEDICINE"
+      ]
+    },
+    {
+      "name": "CLUSTER 4 KIDZ SCHOOL CLINIC",
+      "lga": "Jos South",
+      "ward": null,
+      "address": "#8 Dangana Street",
+      "phone": "08102903701",
+      "services": [
+        "PRIMARY",
+        "FAMILY MEDICINE",
+        "SURGERY"
+      ]
+    },
+    {
+      "name": "MESSIAH MEDICAL CENTRE",
+      "lga": "Jos North",
+      "ward": null,
+      "address": "Beside Faith Dome, Opp New Stadium, Zaria Road",
+      "phone": "07032257475, 08037030885",
+      "services": [
+        "PRIMARY",
+        "OBSTETRICS & GYNAECOLOGY",
+        "LABORATORY"
+      ]
+    },
+    {
+      "name": "COCIN AND REHAB MANGU",
+      "lga": "Mangu",
+      "ward": "MANGU WARD 11",
+      "address": "Ligitliban Community",
+      "phone": "07038896600",
+      "services": [
+        "PRIMARY",
+        "PHYSIOTHERAPY",
+        "OPHTHALMOLOGY",
+        "LABORATORY",
+        "PHARMACY"
+      ]
+    },
+    {
+      "name": "COCIN HOSPITAL PANYAM",
+      "lga": "Mangu",
+      "ward": "PANYAM NORTH",
+      "address": "Off Fish Farm Road Panyam",
+      "phone": "703427998807036000000",
+      "services": [
+        "PRIMARY",
+        "LABORATORY",
+        "ENT",
+        "RADIOLOGY"
+      ]
+    },
+    {
+      "name": "ABUNDANT GRACE MED. CENTER",
+      "lga": "Jos South",
+      "ward": null,
+      "address": "Nyango-Gyel, Road, Bukuru Low Cost Housing",
+      "phone": "08064738147",
+      "services": [
+        "PRIMARY",
+        "FAMILY MEDICINE",
+        "GENERAL SURGERY"
+      ]
+    },
+    {
+      "name": "VOM CHRISTIAN HOSPITAL",
+      "lga": "Jos South",
+      "ward": null,
+      "address": "Vom Jos South",
+      "phone": "07036789065",
+      "services": [
+        "PRIMARY",
+        "OPHTHALMOLOGY",
+        "GENERAL SURGERY",
+        "LABORATORY"
+      ]
+    },
+    {
+      "name": "STAHEALTH SPECIALIST HOSPITAL",
+      "lga": "Jos North",
+      "ward": "Tafawa balewa",
+      "address": "No 23 New Zaria Terrace, Jos",
+      "phone": "08140002080, 08140002070",
+      "services": [
+        "PRIMARY",
+        "OBSTETRICS & GYNAECOLOGY",
+        "GENERAL SURGERY"
+      ]
+    },
+    {
+      "name": "OLA CATHOLIC HOSPITAL & ORPHANAGE",
+      "lga": "Jos South",
+      "ward": null,
+      "address": "Zawan",
+      "phone": "08108558392, 08035778730",
+      "services": [
+        "PRIMARY",
+        "OBSTETRICS & GYNAECOLOGY",
+        "LABORATORY",
+        "FAMILY MEDICINE"
+      ]
+    },
+    {
+      "name": "LAMINGO MEDICAL CENTER",
+      "lga": "Jos South",
+      "ward": null,
+      "address": "Lamingo Road, Jos",
+      "phone": "09020111757",
+      "services": [
+        "PRIMARY",
+        "PAEDIATRICS",
+        "GENERAL SURGERY",
+        "FAMILY MEDICINE",
+        "PHARMACY"
+      ]
+    },
+    {
+      "name": "V-MAX HOSPITAL",
+      "lga": "Jos South",
+      "ward": null,
+      "address": "Adjacent Zawan Youth Club , Anguldi-Zawan",
+      "phone": "08065360052",
+      "services": [
+        "PRIMARY",
+        "OBSTETRICS & GYNAECOLOGY",
+        "GENERAL SURGERY"
+      ]
+    },
+    {
+      "name": "FIRSTCARE MULTISPECIALIST HOSPITAL",
+      "lga": "Jos South",
+      "ward": null,
+      "address": "Rayfield",
+      "phone": "08036183940",
+      "services": [
+        "PRIMARY",
+        "OPHTHALMOLOGY",
+        "OBSTETRICS & GYNAECOLOGY",
+        "PAEDIATRICS",
+        "GENERAL SURGERY",
+        "INTERNAL MEDICINE",
+        "LABORATORY",
+        "RADIOLOGY",
+        "PHARMACY"
+      ]
+    },
+    {
+      "name": "SOLOMON LAR MEMORIAL HOSPITAL",
+      "lga": "Langtang North",
+      "ward": null,
+      "address": "Palang, Langtang",
+      "phone": "08036513812",
+      "services": [
+        "PRIMARY",
+        "FAMILY MEDICINE",
+        "LABORATORY"
+      ]
+    },
+    {
+      "name": "AMINCI HOSPITAL",
+      "lga": "Jos South",
+      "ward": "DU B",
+      "address": "Along Rayfield-Zarmaganda Road",
+      "phone": "08063084554",
+      "services": [
+        "PRIMARY",
+        "GENERAL SURGERY",
+        "OBSTETRICS & GYNAECOLOGY",
+        "LABORATORY"
+      ]
+    },
+    {
+      "name": "P0TTERS SPECIALIST HOSPITAL",
+      "lga": "Jos South",
+      "ward": "DASHONG",
+      "address": "Opposite Maranatha Baptist Church, Kufang",
+      "phone": "08035892695",
+      "services": [
+        "PRIMARY",
+        "PHYSIOTHERAPY",
+        "OBSTETRICS & GYNAECOLOGY",
+        "PAEDIATRICS",
+        "GENERAL SURGERY",
+        "OPHTHALMOLOGY",
+        "INTERNAL MEDICINE",
+        "LABORATORY",
+        "ENT",
+        "PHARMACY"
+      ]
+    },
+    {
+      "name": "COCIN HEALTH CENTRE GINDIRI",
+      "lga": "Mangu",
+      "ward": null,
+      "address": "Gindiri,Mangu",
+      "phone": "08065868852",
+      "services": [
+        "PRIMARY",
+        "FAMILY MEDICINE",
+        "PHARMACY",
+        "LABORATORY"
+      ]
+    },
+    {
+      "name": "UNIQUE CARE CONSULTANTS",
+      "lga": "Jos North",
+      "ward": null,
+      "address": "No 10, Apollo Crescent, Gboko Road Jos",
+      "phone": "08060139554",
+      "services": [
+        "PRIMARY",
+        "INTERNAL MEDICINE",
+        "LABORATORY"
+      ]
+    },
+    {
+      "name": "GODIYA HOSPITAL",
+      "lga": "Bassa",
+      "ward": "BUHIT",
+      "address": null,
+      "phone": "09037499879",
+      "services": [
+        "PRIMARY",
+        "FAMILY MEDICINE",
+        "GENERAL SURGERY"
+      ]
+    },
+    {
+      "name": "JKG5 MEDICAL CENTRE",
+      "lga": "Jos North",
+      "ward": "NARAGUTA B",
+      "address": null,
+      "phone": "07081577944",
+      "services": [
+        "PRIMARY",
+        "GENERAL SURGERY",
+        "FAMILY MEDICINE",
+        "LABORATORY"
+      ]
+    },
+    {
+      "name": "ANUNA AMINCI HOSPITAL",
+      "lga": "Jos South",
+      "ward": "BUKURU",
+      "address": "Bwandang opposite COCIN Bukuru Jos South",
+      "phone": "08036342652",
+      "services": [
+        "PRIMARY",
+        "GENERAL SURGERY",
+        "FAMILY MEDICINE",
+        "LABORATORY",
+        "OBSTETRICS & GYNAECOLOGY"
+      ]
+    },
+    {
+      "name": "FOUNDATION MEDICAL CENTER",
+      "lga": "Jos South",
+      "ward": "GYEL B",
+      "address": "Rantya Lowcost, Jos",
+      "phone": "07035188138",
+      "services": [
+        "PRIMARY",
+        "CARDIOLOGY",
+        "OBSTETRICS & GYNAECOLOGY"
+      ]
+    },
+    {
+      "name": "ARFAT CLINIC AND MATERNITY",
+      "lga": "Jos North",
+      "ward": "ABBA NA SHEHU",
+      "address": "Bauchi Road",
+      "phone": "08039138089",
+      "services": [
+        "PRIMARY",
+        "OBSTETRICS & GYNAECOLOGY",
+        "GENERAL SURGERY"
+      ]
+    },
+    {
+      "name": "DIVINE MERCY CATHOLIC HOSPITAL",
+      "lga": "Shendam",
+      "ward": "PANGWASA",
+      "address": "St Charles Luwanga, Total-Luwokur, Shendam",
+      "phone": "08069781037",
+      "services": [
+        "PRIMARY",
+        "OBSTETRICS & GYNAECOLOGY",
+        "FAMILY MEDICINE"
+      ]
+    },
+    {
+      "name": "LONGBAB MEMORIAL SPECIALIST HOSPITAL AND DIAGNOSTIC CENTER",
+      "lga": "Langtang North",
+      "ward": "KUFFEN A",
+      "address": null,
+      "phone": "08039711062",
+      "services": [
+        "PRIMARY",
+        "FAMILY MEDICINE"
+      ]
+    },
+    {
+      "name": "QUINTESSENTIAL HEALTH CENTRE",
+      "lga": "Jos South",
+      "ward": "DU B",
+      "address": "After Gold and Base round about, Along Rayfield road",
+      "phone": "08030771981, 08061000000",
+      "services": [
+        "PRIMARY",
+        "PSYCHIATRY",
+        "REHABILITATION",
+        "GENERAL SURGERY"
+      ]
+    },
+    {
+      "name": "NA ALLAH NA KOWA HOSPITAL",
+      "lga": "Mangu",
+      "ward": null,
+      "address": "Gindiri Road, Mangu",
+      "phone": "07039108632",
+      "services": [
+        "PRIMARY",
+        "SURGERY",
+        "PHARMACY",
+        "LABORATORY",
+        "OBSTETRICS & GYNAECOLOGY",
+        "INTERNAL MEDICINE",
+        "PAEDIATRICS"
+      ]
+    },
+    {
+      "name": "AG MEDICAL SERVICES",
+      "lga": "Bassa",
+      "ward": null,
+      "address": "Mista Ali",
+      "phone": "08039668569, 08137812885",
+      "services": [
+        "PRIMARY",
+        "OBSTETRICS & GYNAECOLOGY",
+        "SURGERY",
+        "PHARMACY",
+        "LABORATORY",
+        "PAEDIATRICS",
+        "RADIOLOGY",
+        "FAMILY MEDICINE"
+      ]
+    },
+    {
+      "name": "FORESIGHT DIAGNOSTICS & MED. SERVICES",
+      "lga": "Jos North",
+      "ward": null,
+      "address": "Millionaires Quarters",
+      "phone": "08035768750, 08102247577",
+      "services": [
+        "PRIMARY",
+        "LABORATORY"
+      ]
+    },
+    {
+      "name": "EL-NATHSON SPECIALIST HOSPITAL",
+      "lga": "Jos South",
+      "ward": "GYEL B",
+      "address": null,
+      "phone": "08068047967, 07069661950",
+      "services": [
+        "PRIMARY",
+        "PAEDIATRICS",
+        "OBSTETRICS & GYNAECOLOGY",
+        "LABORATORY"
+      ]
+    },
+    {
+      "name": "BOMKAM CLINIC AND MATERNITY",
+      "lga": "Jos North",
+      "ward": "NARAGUTA B",
+      "address": "Opp Filling Sukuwa second gate, After Matrix filling station Bauchi Ring road",
+      "phone": "07068768486",
+      "services": [
+        "PRIMARY",
+        "OBSTETRICS & GYNAECOLOGY",
+        "LABORATORY"
+      ]
+    },
+    {
+      "name": "ZURIEL HOSPITAL",
+      "lga": "Langtang North",
+      "ward": "TABAT",
+      "address": "Pajat, Langtang",
+      "phone": null,
+      "services": [
+        "PRIMARY",
+        "LABORATORY"
+      ]
+    },
+    {
+      "name": "PEBAM HOSPITAL",
+      "lga": "Mangu",
+      "ward": "KERANG",
+      "address": "Along Panyam Road, Kerang",
+      "phone": "08060336471",
+      "services": [
+        "PRIMARY",
+        "FAMILY MEDICINE"
+      ]
+    },
+    {
+      "name": "BUNDI'S GRACE OF GOD CLINIC",
+      "lga": "Pankshin",
+      "ward": "PANKSHIN CENTRAL",
+      "address": "Adjacent LGA Secretariat Pankshin",
+      "phone": "07061223787",
+      "services": [
+        "PRIMARY",
+        "FAMILY MEDICINE"
+      ]
+    },
+    {
+      "name": "JUDIACIARY CLINIC",
+      "lga": "Jos North",
+      "ward": null,
+      "address": "21, club road Near Plateau State Court of Appeal Jos Plateau State",
+      "phone": "08060922825, 07031659381",
+      "services": [
+        "PRIMARY"
+      ]
+    },
+    {
+      "name": "JINKAI INTEGRATED HEALTH",
+      "lga": "Jos North",
+      "ward": "KABONG",
+      "address": "Rukuba Road",
+      "phone": "08061982419, 09131000000",
+      "services": [
+        "PRIMARY",
+        "FAMILY MEDICINE",
+        "LABORATORY"
+      ]
+    },
+    {
+      "name": "ANDE HOSPITAL",
+      "lga": "Jos North",
+      "ward": "JENTA ADAMU",
+      "address": "Bishop's Court,",
+      "phone": "08144111006",
+      "services": [
+        "PRIMARY",
+        "FAMILY MEDICINE"
+      ]
+    },
+    {
+      "name": "SUNNAH HOSPITAL",
+      "lga": "Jos North",
+      "ward": "NARAGUTA B",
+      "address": null,
+      "phone": "08066092624, 08065413732",
+      "services": [
+        "PRIMARY",
+        "OBSTETRICS & GYNAECOLOGY",
+        "RADIOLOGY",
+        "LABORATORY",
+        "GENERAL SURGERY",
+        "FAMILY MEDICINE"
+      ]
+    },
+    {
+      "name": "ALHERI AGAPE HEALTH CLINIC AND MATERNITY",
+      "lga": "Jos North",
+      "ward": "NARAGUTA B",
+      "address": null,
+      "phone": "08165181164, 07063962931",
+      "services": [
+        "PRIMARY"
+      ]
+    },
+    {
+      "name": "COTTAGE HOSPITAL TUDUN WADA",
+      "lga": "Jos North",
+      "ward": "TUDUN WADA",
+      "address": null,
+      "phone": "08035039526",
+      "services": [
+        "PRIMARY",
+        "LABORATORY",
+        "GENERAL SURGERY",
+        "FAMILY MEDICINE"
+      ]
+    },
+    {
+      "name": "MUHEDA DENTAL CLINIC",
+      "lga": "Jos North",
+      "ward": "LAMINGO",
+      "address": null,
+      "phone": "07036549330",
+      "services": [
+        "DENTAL"
+      ]
+    },
+    {
+      "name": "PULSE MEDICARE LTD",
+      "lga": "Jos North",
+      "ward": "NARAGUTA B",
+      "address": null,
+      "phone": "07037679718",
+      "services": [
+        "PRIMARY",
+        "PAEDIATRICS",
+        "RADIOLOGY",
+        "FAMILY MEDICINE",
+        "GENERAL SURGERY",
+        "LABORATORY",
+        "OBSTETRICS & GYNAECOLOGY"
+      ]
+    },
+    {
+      "name": "GENERAL HOSPITAL MABUDI",
+      "lga": "Langtang South",
+      "ward": null,
+      "address": null,
+      "phone": null,
+      "services": [
+        "PRIMARY"
+      ]
+    },
+    {
+      "name": "GENERAL HOSPITAL KANKE",
+      "lga": "Kanke",
+      "ward": null,
+      "address": null,
+      "phone": null,
+      "services": [
+        "PRIMARY"
+      ]
+    },
+    {
+      "name": "GENERAL HOSPITAL & TRAUMA CENTRE RIYOM",
+      "lga": "Riyom",
+      "ward": null,
+      "address": null,
+      "phone": null,
+      "services": [
+        "PRIMARY"
+      ]
+    },
+    {
+      "name": "COMMUNITY PHARMACIES",
+      "lga": "",
+      "ward": null,
+      "address": null,
+      "phone": null,
+      "services": [
+        "PRIMARY"
+      ]
+    },
+    {
+      "name": "ORIT PHARMACY & CHEMIST NIG.",
+      "lga": "Jos North",
+      "ward": null,
+      "address": "NO 1 Wamba road, opposite Nana Country Home Hotel Junction Tudun Wada, Jos.",
+      "phone": "08037040082",
+      "services": [
+        "PHARMACY"
+      ]
+    },
+    {
+      "name": "LOHMAK PHARMACY & STORES",
+      "lga": "Jos South",
+      "ward": null,
+      "address": "Suite 14, NAF State Shopping Complex Abattoir road Jos.",
+      "phone": "08035976208",
+      "services": [
+        "PHARMACY"
+      ]
+    },
+    {
+      "name": "MIAM PHARMACY & STORE",
+      "lga": "Jos North",
+      "ward": null,
+      "address": "No 12T Zaria Terrace Jos",
+      "phone": "08029127829",
+      "services": [
+        "PHARMACY"
+      ]
+    },
+    {
+      "name": "KUNOOK PHARMACEUTICALS & HEALTHCARE LTD.",
+      "lga": "Jos North",
+      "ward": null,
+      "address": "El Tof Plaza After Farin Gada Roundabout, Zaria Road Jos.",
+      "phone": "08035989591",
+      "services": [
+        "PHARMACY"
+      ]
+    },
+    {
+      "name": "FARYA PHARMACY & GENERAL NIG. LTD.",
+      "lga": "Jos South",
+      "ward": null,
+      "address": "Plot 12, adjacent Jos South Shopping Complex Abattoir Jos",
+      "phone": "08036421602, 08032892066",
+      "services": [
+        "PHARMACY"
+      ]
+    },
+    {
+      "name": "WATERSHED PHARMACY",
+      "lga": "Jos South",
+      "ward": null,
+      "address": "No 4, Miango Road Kufang Jos.",
+      "phone": "08035865698",
+      "services": [
+        "PHARMACY"
+      ]
+    },
+    {
+      "name": "ELHANAN PHARM. LTD.",
+      "lga": "Jos North",
+      "ward": null,
+      "address": "193, Bukuru Bye Pass, British-American Junction Jos.",
+      "phone": "08032815744",
+      "services": [
+        "PHARMACY"
+      ]
+    },
+    {
+      "name": "MICHONY NIG. LTD.",
+      "lga": "Jos North",
+      "ward": null,
+      "address": "No 24, Beach Road Jos.",
+      "phone": "08037036362, 07060971975",
+      "services": [
+        "PHARMACY"
+      ]
+    },
+    {
+      "name": "KALYTO PHARMACEUTICALS LTD",
+      "lga": "Jos South",
+      "ward": null,
+      "address": "Shop 3, Dan Gyang House Yingi Jos.",
+      "phone": "08033763692",
+      "services": [
+        "PHARMACY"
+      ]
+    },
+    {
+      "name": "BALM HEALTH PHARMACY LTD.",
+      "lga": "Jos South",
+      "ward": null,
+      "address": "Tomrat Housing Adj. COCIN LCC Ramun Shop 3 Gyel Jos South.",
+      "phone": "09076094995, 08103698144",
+      "services": [
+        "PHARMACY"
+      ]
+    },
+    {
+      "name": "JOMED PHARMACY & STORES",
+      "lga": "Jos South",
+      "ward": null,
+      "address": "No 18 Lomay Road Sabon Barki Jos South, Jos.",
+      "phone": "08069654563, 08035865833",
+      "services": [
+        "PHARMACY"
+      ]
+    },
+    {
+      "name": "DE-LAROY PHARMACY & STORES",
+      "lga": "Jos North",
+      "ward": null,
+      "address": "No 1B Joseph Gomwalk Road (Polo Roundabout) Jos.",
+      "phone": "08095449908, 08036812771",
+      "services": [
+        "PHARMACY"
+      ]
+    },
+    {
+      "name": "ECWA CENTRAL PHARMACY LTD.",
+      "lga": "Jos South",
+      "ward": null,
+      "address": "No 1 Noad Avenue, Behind PSIRS HQ Jos.",
+      "phone": "07035975572, 09082924423",
+      "services": [
+        "PHARMACY"
+      ]
+    },
+    {
+      "name": "WONENEZ PHARMACY",
+      "lga": "Jos South",
+      "ward": null,
+      "address": "Opposite COCIN LCC Rayfield Jos.",
+      "phone": "08060083776",
+      "services": [
+        "PHARMACY"
+      ]
+    },
+    {
+      "name": "MEETDAV PHARMACY",
+      "lga": "Jos North",
+      "ward": null,
+      "address": "No 5, Lamingo Road Kyan Rikkos Adjacent DE-EDEN Hotel Jos.",
+      "phone": "08064159641",
+      "services": [
+        "PHARMACY"
+      ]
+    },
+    {
+      "name": "KRYCHELL PHARMACY",
+      "lga": "Jos South",
+      "ward": null,
+      "address": "Shop 3 Aleyon Plaza Tudun wada Ring road Jos.",
+      "phone": "08036810207",
+      "services": [
+        "PHARMACY"
+      ]
+    },
+    {
+      "name": "MEEK PHARMACY LTD",
+      "lga": "Jos North",
+      "ward": null,
+      "address": "Farin Gada Roundabout, Zaria Road Jos",
+      "phone": "08034513225, 08034103799",
+      "services": [
+        "PHARMACY"
+      ]
+    },
+    {
+      "name": "KIMKY PHARMACY LTD",
+      "lga": "Jos North",
+      "ward": null,
+      "address": "Shop 2 Lajubs Plaza Lamingo Road Jos.",
+      "phone": "08065909268",
+      "services": [
+        "PHARMACY"
+      ]
+    },
+    {
+      "name": "CARNIELA PHARMACY & STORES",
+      "lga": "Jos North",
+      "ward": null,
+      "address": "Tudun Wada Road opposite Mining Junction Jos.",
+      "phone": "08035884460",
+      "services": [
+        "PHARMACY"
+      ]
+    },
+    {
+      "name": "PHARMKO CHEMIST NIG. LTD.",
+      "lga": "Jos South",
+      "ward": null,
+      "address": "Kalwa House Off Zarmaganda Rayfield Road Jos.",
+      "phone": "08036058751",
+      "services": [
+        "PHARMACY"
+      ]
+    },
+    {
+      "name": "ZETRON PHARMACY",
+      "lga": "Jos North",
+      "ward": null,
+      "address": "No 10 JUTH Road Lamingo Jos.",
+      "phone": "07066148076",
+      "services": [
+        "PHARMACY"
+      ]
+    },
+    {
+      "name": "FATIMA PHARMACY SERVICES LTD.",
+      "lga": "Jos North",
+      "ward": null,
+      "address": "Goodluck Plaza opposite Satelite Market, Rukuba Road Jos.",
+      "phone": "08136110383",
+      "services": [
+        "PHARMACY"
+      ]
+    },
+    {
+      "name": "GHALI PHARMACY",
+      "lga": "Jos North",
+      "ward": null,
+      "address": "No 106/12 Bauchi Road, Jos.",
+      "phone": "08060926386",
+      "services": [
+        "PHARMACY"
+      ]
+    },
+    {
+      "name": "LAGEDE PHARMACY LTD.",
+      "lga": "Jos South",
+      "ward": null,
+      "address": "No 2 opposite Police Station Abattoir",
+      "phone": "08036206993",
+      "services": [
+        "PHARMACY"
+      ]
+    },
+    {
+      "name": "HEALTHY YOU PHARMACY",
+      "lga": "Jos North",
+      "ward": null,
+      "address": "Victory House Old Lamingo Road Off Angwan Rukuba Junction Jos.",
+      "phone": "08037034803",
+      "services": [
+        "PHARMACY"
+      ]
+    },
+    {
+      "name": "NASARA PHARMACY",
+      "lga": "Jos North",
+      "ward": null,
+      "address": "No 22 Ahmadu Bello Way Jos.",
+      "phone": "08037034803",
+      "services": [
+        "PHARMACY"
+      ]
+    },
+    {
+      "name": "LAMED PHARMACY",
+      "lga": "Jos South",
+      "ward": null,
+      "address": "Secretariate junction, Jos",
+      "phone": "08062251783",
+      "services": [
+        "PHARMACY"
+      ]
+    },
+    {
+      "name": "GAGDI MEDICINE STORE JARAWAN KOGI",
+      "lga": "Jos East",
+      "ward": null,
+      "address": "Jarawan Kogi",
+      "phone": null,
+      "services": [
+        "PHARMACY"
+      ]
+    },
+    {
+      "name": "WOKBHUNG PHARMACY AND STORES.",
+      "lga": "Jos South",
+      "ward": null,
+      "address": "Gura Topp Road Rayfield Jos.",
+      "phone": null,
+      "services": [
+        "PHARMACY"
+      ]
+    },
+    {
+      "name": "EDOCH PHARMACY",
+      "lga": "Jos South",
+      "ward": null,
+      "address": "Kwang",
+      "phone": "07061673476",
+      "services": [
+        "PHARMACY"
+      ]
+    },
+    {
+      "name": "MASHIAC PHARMACY",
+      "lga": "Jos South",
+      "ward": null,
+      "address": "Zarmaganda",
+      "phone": "09066828880",
+      "services": [
+        "PHARMACY"
+      ]
+    },
+    {
+      "name": "CYBERMED PHARMACY",
+      "lga": "Jos South",
+      "ward": null,
+      "address": "Bukuru",
+      "phone": "08025594161, 09037320332",
+      "services": [
+        "PHARMACY"
+      ]
+    },
+    {
+      "name": "ASHDA PHARMACY",
+      "lga": "Wase",
+      "ward": null,
+      "address": null,
+      "phone": null,
+      "services": [
+        "PHARMACY"
+      ]
+    },
+    {
+      "name": "NORO PHARMACY LTD",
+      "lga": "Jos North",
+      "ward": null,
+      "address": "No. 1A D.B Zang Road, by hill station junction, shop 2&3. Jos, Plateau State",
+      "phone": "08036317916",
+      "services": [
+        "PHARMACY"
+      ]
+    },
+    {
+      "name": "ZERE PHARMACY",
+      "lga": "Jos South",
+      "ward": null,
+      "address": "Rayfield along Neo government house",
+      "phone": "08101372211, 08139068819",
+      "services": [
+        "PHARMACY"
+      ]
+    },
+    {
+      "name": "JKF PHARMACEUTICAL CHEMIST LTD AISHATU HOUSE",
+      "lga": "Mangu",
+      "ward": null,
+      "address": "Opp. Pilot primary School. Bugha Mangu Plateau State",
+      "phone": "09160108274, 07063918755",
+      "services": [
+        "PHARMACY"
+      ]
+    },
+    {
+      "name": "JKF PHARMACEUTICAL CHEMIST LTD DAW0",
+      "lga": "Jos South",
+      "ward": null,
+      "address": "Dawo, Opposite Pilot Science Primary School Bugha Mangu",
+      "phone": "07041805817",
+      "services": [
+        "PHARMACY"
+      ]
+    },
+    {
+      "name": "JKF PHARMACHEMIST LTD BARKIN LADI",
+      "lga": "Barkin Ladi",
+      "ward": null,
+      "address": "After First Bank Shop 2 Barkin Ladi LGA, Plateau",
+      "phone": "08143969862, 08143969862",
+      "services": [
+        "PHARMACY"
+      ]
+    },
+    {
+      "name": "LAMED PHARMACY PANKSHIN",
+      "lga": "Pankshin",
+      "ward": null,
+      "address": "Pankshin LGA",
+      "phone": "09168644912, 07067142813",
+      "services": [
+        "PHARMACY"
+      ]
+    },
+    {
+      "name": "GLO-MED PHARMACY & STORES",
+      "lga": "Jos North",
+      "ward": null,
+      "address": "Suite 1 before Divisional Police Station Laranto",
+      "phone": "07063185552, 09130901244",
+      "services": [
+        "PHARMACY"
+      ]
+    },
+    {
+      "name": "LAMED PHARMACY DADIN KOWA",
+      "lga": "Jos South",
+      "ward": null,
+      "address": "After First gate Dadin kowa",
+      "phone": "07063093282, 08036060059",
+      "services": [
+        "PHARMACY"
+      ]
+    },
+    {
+      "name": "LAMED PHARMACY BUKURU",
+      "lga": "Jos South",
+      "ward": null,
+      "address": "Evension Plaza, Bukuru Express Road Jos, Plateau State",
+      "phone": "07067925103, 09165970161",
+      "services": [
+        "PHARMACY"
+      ]
+    },
+    {
+      "name": "LAMED PHARMACY ZARIA ROAD",
+      "lga": "Jos North",
+      "ward": null,
+      "address": "Turaki Inuwa Ali Shopping Complex, Algadama Junction",
+      "phone": "08138073740, 07038517014",
+      "services": [
+        "PHARMACY"
+      ]
+    },
+    {
+      "name": "LAMED PHARMACY ANGWAN RUKUBA",
+      "lga": "Jos North",
+      "ward": null,
+      "address": "Angwan Rukuba Jos Plateau State",
+      "phone": "08132851429",
+      "services": [
+        "PHARMACY"
+      ]
+    },
+    {
+      "name": "MEDIC PLUS PHARMACY",
+      "lga": "Jos South",
+      "ward": null,
+      "address": "Kalwa House Off Zarmaganda Rayfield Road Jos.",
+      "phone": "08063139081",
+      "services": [
+        "PHARMACY"
+      ]
+    },
+    {
+      "name": "LAMED PHARMACY ALGADAMA JUNCTION",
+      "lga": "Jos North",
+      "ward": null,
+      "address": "Algadama Junction, Zaria road",
+      "phone": null,
+      "services": [
+        "PHARMACY"
+      ]
+    },
+    {
+      "name": "LABORATORIES/DIAGNOSTIC CENTRES",
+      "lga": "",
+      "ward": null,
+      "address": null,
+      "phone": null,
+      "services": [
+        "PRIMARY"
+      ]
+    },
+    {
+      "name": "RA \u2013 VEE\u2019S MEDICAL LABORATORIES",
+      "lga": "",
+      "ward": null,
+      "address": null,
+      "phone": "08035889044",
+      "services": [
+        "LABORATORY"
+      ]
+    },
+    {
+      "name": "NANEL MED. LAB LTD",
+      "lga": "Jos North",
+      "ward": null,
+      "address": "49 Murtala Mohammed Way Jos",
+      "phone": "08065738392",
+      "services": [
+        "LABORATORY"
+      ]
+    },
+    {
+      "name": "ZETRON MEDICAL DIAGNOSTICS",
+      "lga": "Jos North",
+      "ward": null,
+      "address": "No. 10, JUTH Road Lamingo Jos",
+      "phone": null,
+      "services": [
+        "LABORATORY"
+      ]
+    },
+    {
+      "name": "DOWNTOWN LABORATORIES",
+      "lga": "Jos South",
+      "ward": null,
+      "address": "Suit 7, Tanan Bhiyar House, David Jonah Jang Way, Opposite Zuma Steel QTRS, Rayfield Jos",
+      "phone": "08039245565",
+      "services": [
+        "LABORATORY"
+      ]
+    },
+    {
+      "name": "MEDVIEW RADIODIAGNOSTIC CENTRE",
+      "lga": "Jos South",
+      "ward": null,
+      "address": "N0. 2 Nga Dangyang Street Off Yelwa Club Road",
+      "phone": "08033494974",
+      "services": [
+        "LABORATORY"
+      ]
+    },
+    {
+      "name": "C-RAD DIAGNOSTICS",
+      "lga": "Jos South",
+      "ward": null,
+      "address": null,
+      "phone": null,
+      "services": [
+        "LABORATORY"
+      ]
+    },
+    {
+      "name": "FORESIGHT DIAG.& MED SERVICES",
+      "lga": "Jos South",
+      "ward": null,
+      "address": "15 Thomas Didelorwe, Liberty",
+      "phone": "08035768750",
+      "services": [
+        "LABORATORY"
+      ]
+    },
+    {
+      "name": "EDOCH DIAGNOSTICS",
+      "lga": "Jos South",
+      "ward": null,
+      "address": "Kwang",
+      "phone": "07061673476",
+      "services": [
+        "LABORATORY"
+      ]
+    },
+    {
+      "name": "LABREY BIODIAGNOSTICS",
+      "lga": "Jos South",
+      "ward": "GYEL B",
+      "address": null,
+      "phone": "08035544490, 09096291582",
+      "services": [
+        "LABORATORY"
+      ]
+    },
+    {
+      "name": "DENTAL FACILITIES",
+      "lga": "",
+      "ward": null,
+      "address": null,
+      "phone": null,
+      "services": [
+        "PRIMARY"
+      ]
+    },
+    {
+      "name": "GRACE DENTAL SERVICES",
+      "lga": "Jos South",
+      "ward": null,
+      "address": "Adajcent Shinco Road Little Rayfield Jos",
+      "phone": "08022842881",
+      "services": [
+        "DENTAL"
+      ]
+    },
+    {
+      "name": "HOPMAT DENTAL SERVICES LTD",
+      "lga": "",
+      "ward": null,
+      "address": null,
+      "phone": null,
+      "services": [
+        "DENTAL"
+      ]
+    },
+    {
+      "name": "OPHTHALMOLOGY FACILITIES",
+      "lga": "",
+      "ward": null,
+      "address": null,
+      "phone": null,
+      "services": [
+        "PRIMARY"
+      ]
+    },
+    {
+      "name": "SAZION EYE SERVICES",
+      "lga": "Jos South",
+      "ward": null,
+      "address": "No 10, Miango Road, Kufang, Jos",
+      "phone": "08036914165, 07080492286",
+      "services": [
+        "OPTOMETRY"
+      ]
+    },
+    {
+      "name": "AUDIOLOGY FACILITIES",
+      "lga": "",
+      "ward": null,
+      "address": null,
+      "phone": null,
+      "services": [
+        "PRIMARY"
+      ]
+    },
+    {
+      "name": "KAZAHYET AUDIOLOGY SERVICES",
+      "lga": "Jos North",
+      "ward": "KABONG",
+      "address": "After Murna Guest House Rukuba Road",
+      "phone": "08023634233",
+      "services": [
+        "AUDIOLOGY"
+      ]
+    },
+    {
+      "name": "ADOPTED FACILITIES",
+      "lga": "",
+      "ward": null,
+      "address": null,
+      "phone": null,
+      "services": [
+        "PRIMARY"
+      ]
+    },
+    {
+      "name": "FURAKA COMMUNITY PHC",
+      "lga": "Jos East",
+      "ward": "Fobur A",
+      "address": "Behind RRC company, Furaka",
+      "phone": "07089863420, 07080892422",
+      "services": [
+        "PRIMARY"
+      ]
+    },
+    {
+      "name": "GWANDAMUNG COMMUNITY PHC",
+      "lga": "Langtang North",
+      "ward": null,
+      "address": null,
+      "phone": "09079897327",
+      "services": [
+        "PRIMARY"
+      ]
+    }
+  ]
+}

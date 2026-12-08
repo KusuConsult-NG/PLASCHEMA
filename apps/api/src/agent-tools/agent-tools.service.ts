@@ -30,6 +30,9 @@ import { BadRequestException, HttpException, HttpStatus, Injectable, Logger, OnM
 import { plainSpokenText } from './spoken-text';
 import { SPOKEN_FORM_INSTRUCTION } from './agent-tool-catalog';
 import { relevantPassage } from './relevant-passage';
+import { normalizePlaschemaAsrQuery } from './plaschema-asr-normalizer';
+import { searchPlaschemaFacilitiesFastPath } from './plaschema-facility-search';
+import { searchPlaschemaInfoFastPath } from './plaschema-info-search';
 import { AgentKeyGuard } from './agent-key.guard';
 import { caseClassFor } from './call-report';
 import { genderFrom } from '../voice-local/voice-gender';
@@ -1889,16 +1892,59 @@ export class AgentToolsService implements OnModuleInit, OnModuleDestroy {
 
   async searchKnowledge(organizationId: string, query: string): Promise<ToolResult> {
     try {
-      const q = (query ?? '').trim();
-      if (!q) {
+      const rawQ = (query ?? '').trim();
+      if (!rawQ) {
         return { ok: true, speak: 'Could you tell me a little more about what you need?', data: {} };
       }
+
+      // Phonetic / phone-ASR normalization before fast-path or RAG search.
+      const q = normalizePlaschemaAsrQuery(rawQ) || rawQ;
 
       // Markdown and list markers out of everything handed to the voice —
       // see spoken-text.ts. The FAQ answer is cleaned too; it was not.
       const stripMd = plainSpokenText;
 
-      // Match the agency's FAQs first.
+      // Check organization identity once so deterministic PLASCHEMA fast-paths
+      // remain strictly tenant-scoped and never leak across non-PLASCHEMA orgs.
+      const org = await prisma.organization.findUnique({ where: { id: organizationId }, select: { name: true } });
+      const isPlaschemaTenant = /plaschema/i.test(org?.name ?? '');
+
+      if (isPlaschemaTenant) {
+        const facilityHit = searchPlaschemaFacilitiesFastPath(q);
+        if (facilityHit) {
+          return {
+            ok: true,
+            speak: speakableHonours(facilityHit.speak),
+            data: {
+              source: 'fastpath:facilities',
+              totalCount: facilityHit.totalCount,
+              lga: facilityHit.lgaLabel,
+              category: facilityHit.categoryLabel,
+              facilities: facilityHit.facilities,
+              instruction:
+                'Answer directly from this verified PLASCHEMA accredited facility register. Read out the facility names, addresses, and phone numbers clearly without inventing any extra facilities. ' +
+                SPOKEN_FORM_INSTRUCTION,
+            },
+          };
+        }
+
+        const infoHit = searchPlaschemaInfoFastPath(q);
+        if (infoHit) {
+          return {
+            ok: true,
+            speak: speakableHonours(infoHit.speak),
+            data: {
+              source: 'fastpath:info',
+              topic: infoHit.topic,
+              instruction:
+                'Answer directly and concisely from this verified PLASCHEMA policy record. Do not invent extra figures or terms. ' +
+                SPOKEN_FORM_INSTRUCTION,
+            },
+          };
+        }
+      }
+
+      // Match the agency's FAQs next.
       //
       // ORDERED BY sortOrder, like the orchestrator. This query had no
       // ordering at all, so on a score tie the answer a citizen got was
@@ -1908,14 +1954,11 @@ export class AgentToolsService implements OnModuleInit, OnModuleDestroy {
       //
       // On a tie the earlier FAQ wins (bestFaqMatch keeps the first), so
       // position decides exactly as it does on WhatsApp.
-      const [faqs, org] = await Promise.all([
-        prisma.faqEntry.findMany({
-          where: { organizationId, isActive: true },
-          select: { question: true, answer: true },
-          orderBy: { sortOrder: 'asc' },
-        }),
-        prisma.organization.findUnique({ where: { id: organizationId }, select: { name: true } }),
-      ]);
+      const faqs = await prisma.faqEntry.findMany({
+        where: { organizationId, isActive: true },
+        select: { question: true, answer: true },
+        orderBy: { sortOrder: 'asc' },
+      });
       // The SAME rule WhatsApp uses (faq-match.ts). This used to accept any
       // FAQ sharing one 4+ letter word with the question — "what", "plateau",
       // "state" — so "What events are happening in Plateau State in December?"
