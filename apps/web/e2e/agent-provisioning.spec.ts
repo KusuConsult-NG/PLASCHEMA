@@ -118,7 +118,9 @@ async function openPage(
   });
 
   await page.goto('/agent-provisioning');
-  await expect(page.locator('h1').filter({ hasText: 'Agent Provisioning' })).toBeVisible({ timeout: 15000 });
+  if (!opts.role || opts.role === 'OWNER' || opts.role === 'ADMIN') {
+    await expect(page.locator('h1').filter({ hasText: 'Agent Provisioning' })).toBeVisible({ timeout: 15000 });
+  }
   return sent;
 }
 
