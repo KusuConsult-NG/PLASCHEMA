@@ -23,7 +23,10 @@ import { WorkflowsModule } from './workflows/workflows.module';
 import { RedisThrottlerStorage } from './config/redis-throttler-storage';
 import { WorkflowTriggerModule } from './workflows/workflow-trigger.module';
 import { OnboardingModule } from './onboarding/onboarding.module';
+import { EnrolmentModule } from './enrolment/enrolment.module';
+import { PaymentsModule } from './payments/payments.module';
 import { FilesModule } from './files/files.module';
+import { PortalModule } from './portal/portal.module';
 
 @Module({
   imports: [
@@ -50,7 +53,10 @@ import { FilesModule } from './files/files.module';
     WorkflowTriggerModule,
     // Global: WhatsApp inbound and the workflow engine both attach selfies.
     OnboardingModule,
+    EnrolmentModule,
+    PaymentsModule,
     FilesModule,
+    PortalModule,
     AuthModule,
     OrganizationsModule,
     PlatformModule,

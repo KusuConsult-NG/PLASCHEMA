@@ -13,9 +13,8 @@ Treat this codebase as **health-sector production infrastructure**. Every change
 1. **Approved Production Stack (inherited — confirm PLASCHEMA's hosting, number and trunk with the owner):**
    - **Host:** MTN Cloud Nigeria VPS (Docker Compose: Caddy, Next.js `web`, NestJS `api`, Asterisk 20 `bridge`, PostgreSQL 17, Redis 7.4 + BullMQ, Qdrant).
    - **Telephony:** PLASCHEMA's own PBX line and SIP trunk (to be set up; never the customer-care project's) → Asterisk 20 → local AudioSocket (`127.0.0.1:9092`).
-   - **Primary Voice AI Pipeline (`LOCAL_VOICE_PIPELINE=1`):** Deepgram Nova-3 (STT) → OpenAI `gpt-4.1` (the voice line's model; `LOCAL_VOICE_LLM_MODEL` on the server decides, and a change is compared on the server with `conversation-check.js` first) → Spitch (primary Nigerian TTS, `jude` / `lucy`). There is no Governor's greeting on the PLASCHEMA line.
-   - **Warm Voice Backup:** ElevenLabs Conversational AI (automatic failover when local registration returns `fallback <reason>` or an AudioSocket leg fails).
-   - **Messaging:** Meta WhatsApp Cloud API.
+   - **Primary Voice AI Pipeline (`LOCAL_VOICE_PIPELINE=1`):** Deepgram Nova-3 (STT) → OpenAI `gpt-4.1` (the voice line's model; `LOCAL_VOICE_LLM_MODEL` on the server decides, and a change is compared on the server with `conversation-check.js` first) → Spitch (Nigerian TTS, `lucy` / `jude` / `amina`, and Hausa STT). ElevenLabs is **not** used on PLASCHEMA (removed per owner decision, 3 Dec 2026). There is no Governor's greeting on the PLASCHEMA line.
+   - **Messaging:** Meta WhatsApp Cloud API (with automatic Twilio SMS fallback for photo-upload links when no WhatsApp number is configured).
    - **Networking:** Galaxy Backbone DNS + Caddy TLS + WireGuard administrative VPN.
 2. **Prohibited Providers (Do NOT Introduce Without Explicit Written Approval):**
    - **Do NOT** reintroduce retired hosting providers: **DigitalOcean**, **Render**, or **Supabase**.
@@ -45,12 +44,14 @@ Treat this codebase as **health-sector production infrastructure**. Every change
    - One rule per topic in the voice instructions. Contradictory rules (thank the caller by name / read the name back first; never say "let me check" / a persona suggesting it) made the model take a different side on different calls. The caller is looked up as the call connects, so `lookup-customer` runs on the first turn only when the caller status is unknown. The contact centre's model is given only `CONTACT_CENTRE_TOOLS`.
 2. **Anti-Hallucination & Grounded Knowledge:**
    - **Knowledge rule (owner's decision, 29 Nov 2026): the knowledge index ONLY.** The assistant always searches first (`search-knowledge`) and answers only from what it returns, never from the model's own knowledge. If the index has nothing, it says it does not have that information and, in the same reply, offers a desk-officer callback. It never invents a name, figure, date or office. Enforced in code too: a sentence naming an office-holder is held until the index has been searched (`isOfficeClaim`). The same rule covers premiums, covered services and accredited facilities: never quote a naira amount or a facility that the index did not return. (Briefly replaced the same day by "own knowledge when confident"; reverted after the model named office-holders from memory, one not in the records.) Wording: `call-setup.ts` `KNOWLEDGE_RULE`, `knowledgeGuidance()`; change only with the owner's approval.
+   - **Tiered Deterministic Fast-Path Ahead of Vector RAG (5–50 ms):** Before hitting Qdrant/vector search, `searchKnowledge` runs tenant-scoped in-memory indexes (`plaschema-asr-normalizer.ts` → `plaschema-facility-search.ts` over `data/plaschema-facilities.json` + `plaschema-locations.ts` → `plaschema-info-search.ts`). Every fast-path MUST enforce a `NON_*_RE` exclusion guard (`NON_FACILITY_RE`, `NON_INFO_RE`) so complaints, emergencies, lost cards, and personal status checks are never hijacked by a directory lookup, and MUST be scoped to PLASCHEMA tenants only.
+   - **Speculative Prefetch + In-Flight Promise Reuse:** `VoiceSession` starts `search-knowledge` before the LLM turn (`PREFETCH_MAX_MS = 900` ms). Fast-paths resolve well within 900 ms so the LLM replies in 1 call; if a slower RAG search exceeds 900 ms, its in-flight promise is retained and reused if the LLM invokes `search-knowledge` rather than firing a duplicate search.
    - Never leak internal URLs into knowledge docs or prompts.
 3. **Enrollee Privacy & TTS Cache Isolation:**
    - `isCacheable()` in `apps/api/src/voice-local/tts.ts` MUST prevent caching any utterance containing enrollee names, NINs, enrollee IDs, phone numbers, reference numbers, medical details or personalised text in the shared `tts-cache` directory. Only static generic prompts (greetings, NDPA disclosure, busy/fallback clips) may be cached on disk.
 4. **NDPA Disclosure & Data Sovereignty Honesty:**
    - Every inbound call must play the NDPA recording/privacy disclosure before conversational capture.
-   - Never claim that all AI inference occurs inside Nigeria when live audio/text traverses Deepgram, OpenAI, Meta, or ElevenLabs backup. Document cross-border data flows honestly in PLASCHEMA's data protection documentation.
+   - Never claim that all AI inference occurs inside Nigeria when live audio/text traverses Deepgram, OpenAI, Spitch, or Meta. Document cross-border data flows honestly in PLASCHEMA's data protection documentation.
 
 ---
 

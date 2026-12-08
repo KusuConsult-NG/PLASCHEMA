@@ -373,7 +373,7 @@ export const api = {
       const res = await fetch(`${API_URL}/api/cases/${id}`, { headers: getHeaders() });
       return handleResponse(res);
     },
-    moveStage: async (id: string, body: { stage: string; outcome?: string; note?: string }) => {
+    moveStage: async (id: string, body: { stage: string; outcome?: string; note?: string; preferredTime?: string }) => {
       const res = await fetch(`${API_URL}/api/cases/${id}/stage`, { method: "POST", headers: getHeaders(), body: JSON.stringify(body) });
       return handleResponse(res);
     },
@@ -436,6 +436,12 @@ export const api = {
     createLocation: async (body: Record<string, unknown>) => {
       const res = await fetch(`${API_URL}/api/catalogue/locations`, {
         method: "POST", headers: getHeaders(), body: JSON.stringify(body),
+      });
+      return handleResponse(res);
+    },
+    bulkImportLocations: async (rows: Array<{ name: string; lga: string; kind?: string; address?: string }>) => {
+      const res = await fetch(`${API_URL}/api/catalogue/locations/bulk-import`, {
+        method: "POST", headers: getHeaders(), body: JSON.stringify({ rows }),
       });
       return handleResponse(res);
     },
@@ -506,6 +512,14 @@ export const api = {
         method: "PATCH",
         headers: getHeaders(),
         body: JSON.stringify({ mdaName }),
+      });
+      return handleResponse(res);
+    },
+    setMemberFacility: async (userId: string, providerFacility: string | null) => {
+      const res = await fetch(`${API_URL}/api/organizations/members/${userId}/facility`, {
+        method: "PATCH",
+        headers: getHeaders(),
+        body: JSON.stringify({ providerFacility }),
       });
       return handleResponse(res);
     },

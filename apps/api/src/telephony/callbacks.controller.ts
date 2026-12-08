@@ -10,6 +10,7 @@ import { Roles } from '../common/decorators/roles.decorator';
 import { AuthUser } from '@ace/shared-types';
 import { CallbackDispatcherService } from './callback-dispatcher.service';
 import { outboundLineFor, INFOBIP_RETIRED_REASON } from './outbound-line';
+import { parseConvenientCallbackTime, parseNaturalPreferredTime } from './callback-scheduling';
 
 /**
  * The queue of citizens we owe a call.
@@ -82,7 +83,16 @@ export class CallbacksController {
   @Roles('OWNER', 'ADMIN', 'AGENT')
   async create(
     @Req() req: { user: AuthUser },
-    @Body() body: { contactId?: string; phoneNumber?: string; reason?: string; dueInMinutes?: number; promisedText?: string },
+    @Body()
+    body: {
+      contactId?: string;
+      phoneNumber?: string;
+      reason?: string;
+      dueInMinutes?: number;
+      dueAt?: string;
+      preferredTime?: string;
+      promisedText?: string;
+    },
   ) {
     if (!body?.contactId) throw new BadRequestException('contactId is required');
     if (!body?.reason?.trim()) {
@@ -94,9 +104,13 @@ export class CallbacksController {
     });
     if (!contact) throw new BadRequestException('Contact not found in this agency');
 
-    const minutes = Number.isFinite(body.dueInMinutes) ? Number(body.dueInMinutes) : 60;
     const hours = await outboundContactHoursFrom(prisma, req.user.organizationId);
-    const dueAt = nextServiceTime(new Date(Date.now() + minutes * 60_000), hours);
+    const schedule = parseConvenientCallbackTime({
+      whenMinutes: body.dueInMinutes,
+      preferredTime: body.preferredTime,
+      scheduledFor: body.dueAt,
+    });
+    const dueAt = nextServiceTime(schedule.targetTime, hours);
 
     const row = await prisma.callbackRequest.create({
       data: {
@@ -105,10 +119,20 @@ export class CallbacksController {
         contactId: contact.id,
         phoneNumber: normalizePhoneNumber(body.phoneNumber || contact.phoneNumber),
         reason: body.reason.trim().slice(0, 1000),
-        promisedText: body.promisedText?.trim() || `within ${minutes} minutes`,
+        preferredTime: schedule.preferredTime,
+        promisedText: body.promisedText?.trim() || schedule.promisedText,
         dueAt,
       },
     });
+    if (schedule.preferredTime) {
+      const meta = ((contact.metadata as Record<string, any>) || {});
+      await prisma.contact
+        .update({
+          where: { id: contact.id },
+          data: { metadata: { ...meta, preferredCallbackTime: schedule.preferredTime } },
+        })
+        .catch(() => {});
+    }
     return { ...row, reference: callbackReference(row) };
   }
 
@@ -137,7 +161,7 @@ export class CallbacksController {
     if (update.length < MIN_UPDATE_CHARS) {
       throw new BadRequestException(
         'Say what has changed before calling — for example "Your complaint has been resolved" or ' +
-          '"The Water Board has scheduled the repair for Friday". The assistant tells the citizen this first.'
+          '"Your PLASCHEMA enrolment is now active". The assistant tells the enrollee this first.'
       );
     }
 
@@ -251,21 +275,49 @@ export class CallbacksController {
     return { ok: true, reference: await referenceOf(id) };
   }
 
-  /** Move the promise to a time agreed with the citizen. Does not spend an attempt. */
+  /** Move the promise to a time agreed with the enrollee. Does not spend an attempt. */
   @Patch(':id/reschedule')
   @Roles('OWNER', 'ADMIN', 'AGENT')
-  async reschedule(@Req() req: { user: AuthUser }, @Param('id') id: string, @Body() body: { dueAt: string; preferredTime?: string }) {
-    if (!body?.dueAt || Number.isNaN(Date.parse(body.dueAt))) throw new BadRequestException('dueAt must be a date.');
+  async reschedule(
+    @Req() req: { user: AuthUser },
+    @Param('id') id: string,
+    @Body() body: { dueAt?: string; preferredTime?: string }
+  ) {
+    const cleanPref = body?.preferredTime !== undefined ? body.preferredTime?.trim().slice(0, 200) || null : undefined;
+    let dueAt: Date;
+
+    if (body?.dueAt?.trim()) {
+      if (Number.isNaN(Date.parse(body.dueAt))) {
+        throw new BadRequestException('dueAt must be a date.');
+      }
+      dueAt = new Date(body.dueAt);
+    } else if (cleanPref) {
+      const parsed = parseNaturalPreferredTime(cleanPref);
+      if (!parsed) {
+        throw new BadRequestException('Could not understand preferredTime — provide a date/time or phrase like "tomorrow at 10am".');
+      }
+      const hours = await outboundContactHoursFrom(prisma, req.user.organizationId);
+      dueAt = nextServiceTime(parsed, hours);
+    } else {
+      throw new BadRequestException('dueAt must be a date.');
+    }
+
     const updated = await prisma.callbackRequest.updateMany({
       where: { id, organizationId: req.user.organizationId, status: { in: ['PENDING', 'DUE', 'FAILED'] } },
       data: {
-        dueAt: new Date(body.dueAt),
+        dueAt,
         status: 'PENDING',
-        ...(body.preferredTime !== undefined ? { preferredTime: body.preferredTime?.slice(0, 200) || null } : {}),
+        ...(cleanPref !== undefined ? { preferredTime: cleanPref } : {}),
+        ...(cleanPref ? { promisedText: cleanPref } : {}),
       },
     });
     if (updated.count !== 1) throw new BadRequestException('Only an open or failed callback can be rescheduled.');
-    return { ok: true, reference: await referenceOf(id) };
+    return {
+      ok: true,
+      reference: await referenceOf(id),
+      dueAt: dueAt.toISOString(),
+      ...(cleanPref !== undefined ? { preferredTime: cleanPref } : {}),
+    };
   }
 
   /** Close one off by hand — the officer rang from their own phone. */

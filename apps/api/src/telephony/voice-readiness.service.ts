@@ -210,21 +210,19 @@ export class VoiceReadinessService {
     });
 
     // ── 4. Speech, both directions ───────────────────────────────────────────
-    const hasTts = !!process.env.ELEVENLABS_API_KEY;
+    const hasTts = !!process.env.SPITCH_API_KEY?.trim();
     checks.push({
       id: 'tts',
-      label: 'Text to speech (ElevenLabs)',
+      label: 'Text to speech (Spitch)',
       state: hasTts ? 'ready' : 'blocked',
       detail: hasTts
-        ? `configured; voice ${process.env.ELEVENLABS_VOICE_ID || 'EXAVITQu4vr4xnSDxMaL (default)'}`
-        : 'ELEVENLABS_API_KEY is not set',
+        ? `configured; voice ${process.env.SPITCH_FEMALE_VOICE || process.env.SPITCH_VOICE || 'lucy (default)'}`
+        : 'SPITCH_API_KEY is not set',
       consequence: hasTts
         ? ''
-        : 'The inbound TwiML is <Connect><Stream/> with no <Say> in it, so the ' +
-          'greeting is spoken over the socket. With no TTS key the call ' +
-          'connects and the caller hears SILENCE from beginning to end, while ' +
-          'Twilio reports the call answered and completed.',
-      remedy: 'Set ELEVENLABS_API_KEY on the API service.',
+        : 'With no Spitch TTS key the call connects and the caller hears SILENCE ' +
+          'from beginning to end, while the carrier reports the call answered and completed.',
+      remedy: 'Set SPITCH_API_KEY on the API service.',
     });
 
     const hasStt = !!process.env.DEEPGRAM_API_KEY;
@@ -255,22 +253,16 @@ export class VoiceReadinessService {
     });
 
     // ── 5. Which engine will answer ──────────────────────────────────────────
-    const agent = await prisma.hostedAgentConfig.findUnique({
-      where: { organizationId },
-      select: { agentId: true, phoneNumberId: true, isActive: true },
-    });
-    const elevenLabsOwnsTheNumber = !!(agent?.isActive && agent.agentId && agent.phoneNumberId);
+    const localVoiceOn = process.env.LOCAL_VOICE_PIPELINE === '1';
     checks.push({
       id: 'engine',
       label: 'Which engine answers',
       state: 'ready',
-      detail: elevenLabsOwnsTheNumber
-        ? 'The ElevenLabs hosted agent owns this number — it answers Twilio directly and our media-stream path is bypassed.'
-        : 'The media-stream path (Deepgram STT + ElevenLabs TTS + the orchestrator).',
+      detail: localVoiceOn
+        ? 'PLASCHEMA local voice pipeline (Asterisk AudioSocket → Deepgram STT + OpenAI + Spitch TTS).'
+        : 'Voice pipeline (Deepgram STT + OpenAI + Spitch TTS). Set LOCAL_VOICE_PIPELINE=1 for Asterisk AudioSocket.',
       consequence: '',
-      remedy: elevenLabsOwnsTheNumber
-        ? 'POST /api/agent-provisioning/numbers/release reverses the cutover.'
-        : '',
+      remedy: '',
     });
 
     // ── 6. What happens when the AI hands over ───────────────────────────────

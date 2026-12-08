@@ -1,89 +1,78 @@
-; Dialplan for the SIP bridge. Rendered by setup.sh.
+; Dialplan for the SIP bridge. Rendered by render.sh.
 
 [general]
 static = yes
 writeprotect = yes
 
-; Every call Alphatech delivers to extension ${ALPHATECH_EXTENSION}, whatever
-; number the INVITE carries, goes to the ElevenLabs agent as the toll-free DID.
+; Every call delivered to extension ${ALPHATECH_EXTENSION} enters [bridge] and
+; is answered by PLASCHEMA's local voice pipeline (Deepgram + OpenAI + Spitch).
 [from-alphatech]
 exten => _[+0-9a-zA-Z*#].,1,Goto(bridge,s,1)
 exten => s,1,Goto(bridge,s,1)
 
 [bridge]
-exten => s,1,NoOp(Inbound from Alphatech: caller=${CALLERID(num)} dialled=${EXTEN})
+exten => s,1,NoOp(Inbound from PBX: caller=${CALLERID(num)} dialled=${EXTEN})
  ; Callers' numbers to E.164, so officers can ring them back (also from the
  ; waiting room's callback):
  ;   08031234567 → +2348031234567 ; 2348031234567 → +2348031234567
  same => n,Set(CN=${CALLERID(num)})
  same => n,ExecIf($[${REGEX("^0[789][01][0-9]{8}$" ${CN})}]?Set(CALLERID(num)=+234${CN:1}))
  same => n,ExecIf($[${REGEX("^234[0-9]{10}$" ${CN})}]?Set(CALLERID(num)=+${CN}))
- ; Hard ceiling on total simultaneous calls (default 30) across all voice paths.
+ ; Hard ceiling on total simultaneous calls (production: 20; code default 30).
  ; A caller beyond it, or arriving while others already wait, goes to the
  ; waiting room ([queue]) instead of a busy tone: first come, first served.
  same => n,Set(GROUP()=inbound)
  same => n,GotoIf($[${GROUP_COUNT(inbound)} > ${MAX_CONCURRENT_CALLS} | ${GROUP_COUNT(waiting)} > 0]?queue,s,1)
- same => n(admitted),GotoIf($["${LOCAL_VOICE}" != "1"]?elevenlabs)
+ same => n(admitted),GotoIf($["${LOCAL_VOICE}" != "1"]?unavailable)
 
- ; ── The server's own voice line (LOCAL_VOICE=1) ──────────────────────────
- ; Ask the API whether it can take this call. Anything but "ok <uuid>" — the
- ; API down, a provider key missing, an unknown number, a wrong secret — sends
- ; the call to ElevenLabs below, exactly as before this existed.
+ ; ── PLASCHEMA local voice line (Deepgram STT + OpenAI + Spitch TTS) ──────
+ ; Ask the API whether it can take this call. Anything other than "ok <uuid>"
+ ; plays the unavailable prompt cleanly instead of dropping the caller silently.
  same => n,Set(CURLOPT(conntimeout)=2)
  same => n,Set(CURLOPT(httptimeout)=4)
  same => n,Set(LV=${CURL(http://127.0.0.1:${API_PORT}/api/voice-local/register,secret=${LOCAL_VOICE_SECRET}&from=${URIENCODE(${CALLERID(num)})}&to=${URIENCODE(${TOLLFREE_E164})})})
  same => n,NoOp(voice-local register: ${LV})
- same => n,GotoIf($["${LV:0:3}" != "ok "]?elevenlabs)
+ same => n,GotoIf($["${LV:0:3}" != "ok "]?unavailable)
+ same => n,Set(REC_UUID=${LV:3})
  same => n,Answer()
+ ; Full-call recording via MixMonitor (RECORD_CALLS=1, default): records the
+ ; ENTIRE call — both the AI conversation and any live human agent takeover —
+ ; and uploads the completed WAV to the API on hangup for dashboard playback.
+ same => n,ExecIf($["${RECORD_CALLS}" = "1"]?Set(CHANNEL(hangup_handler_push)=call-recording-upload,s,1))
+ same => n,ExecIf($["${RECORD_CALLS}" = "1"]?MixMonitor(/tmp/rec-${REC_UUID}.wav,b))
+ same => n,ExecIf($["${INTRO_SOUND}" != ""]?Playback(${INTRO_SOUND}))
  ; NO jitter buffer on this path. One was added here on 27 Nov 2026
  ; (JITTERBUFFER(adaptive)=300,60,40) and the caller's audio stopped reaching
  ; the voice line: a 52 s call delivered 0.4 s of it, and the assistant asked
  ; its question and never heard the answer. Removed from the running bridge,
  ; the next call delivered 37.5 s of 38. Speech recognition needs no playout
  ; smoothing; a jitter buffer is for audio played to a person.
- ; Dial(AudioSocket/…), NOT the AudioSocket() application: tested on Asterisk
- ; 20.6, the application HANGS UP the caller when the server closes, so the
- ; fallback below could never run. A dialled AudioSocket leg ending returns
- ; here (option g), whatever the reason.
+ ; Dial(AudioSocket/…), NOT the AudioSocket() application: a dialled AudioSocket
+ ; leg ending returns here (option g), whatever the reason.
  ; c(slin): 16-bit linear at 8 kHz, which is what the voice line reads and
- ; writes. Without it the leg takes the CALLER's codec, so the caller's audio
- ; arrived as 8-bit µ-law, was read as 16-bit, and speech recognition heard
- ; only noise: the assistant spoke and never heard a word.
- same => n,Dial(AudioSocket/127.0.0.1:${AUDIOSOCKET_PORT}/${LV:3}/c(slin),,g)
- ; The local leg ended. "fallback" means it failed (the caller is still on
- ; the line): hand them to the ElevenLabs agent. Anything else: hang up.
- same => n,Set(LVO=${CURL(http://127.0.0.1:${API_PORT}/api/voice-local/outcome/${LV:3}?secret=${LOCAL_VOICE_SECRET})})
+ ; writes.
+ same => n,Dial(AudioSocket/127.0.0.1:${AUDIOSOCKET_PORT}/${REC_UUID}/c(slin),,g)
+ same => n,Set(LVO=${CURL(http://127.0.0.1:${API_PORT}/api/voice-local/outcome/${REC_UUID}?secret=${LOCAL_VOICE_SECRET})})
  same => n,NoOp(voice-local outcome: ${LVO})
- same => n,GotoIf($["${LVO}" = "fallback"]?elevenlabs)
- same => n,GotoIf($["${LVO}" = "unknown"]?elevenlabs)
+ ; Live human agent takeover: the AI announced the transfer and ended AudioSocket
+ ; with `transfer <target>`. Bridge the still-connected caller straight to the
+ ; human officer while MixMonitor keeps recording the full call.
+ same => n,GotoIf($["${LVO:0:9}" = "transfer "]?human-transfer)
+ same => n,GotoIf($["${LVO}" = "fallback"]?unavailable)
+ same => n,GotoIf($["${LVO}" = "unknown"]?unavailable)
  same => n,Hangup()
 
- ; ── ElevenLabs (the original path, and the fallback) ─────────────────────
- ; If INTRO_SOUND is set (a recorded welcome), answer and play it before
- ; handing the call to the assistant on ElevenLabs.
- ; Who is calling, asked of the platform BEFORE the agent answers, so a
- ; caller profiled on an earlier call is welcomed back by name in the first
- ; message — not left to the model remembering to look them up. The answer
- ; travels as X- headers, which ElevenLabs turns into {{sip_...}} variables.
- ; At most a few seconds; no answer at all and the call goes on as before.
- same => n(elevenlabs),Set(CI=)
- same => n,GotoIf($["${SIP_BRIDGE_SECRET}" = ""]?dial)
- same => n,Set(CURLOPT(conntimeout)=2)
- same => n,Set(CURLOPT(httptimeout)=3)
- same => n,Set(CI=${CURL(${BRIDGE_API_URL}/api/sip-bridge/caller,secret=${SIP_BRIDGE_SECRET}&from=${URIENCODE(${CALLERID(num)})}&to=${URIENCODE(${TOLLFREE_E164})})})
- same => n,ExecIf($["${CI:0:3}" != "ok|"]?Set(CI=))
- ; __ so the outgoing (ElevenLabs) channel inherits it for the headers below.
- same => n,Set(__CALLERINFO=${CI})
- same => n,NoOp(caller lookup: ${CUT(CI,|,2)})
- same => n(dial),ExecIf($["${INTRO_SOUND}" != "" & "${LV:0:3}" != "ok "]?Answer())
- same => n,ExecIf($["${INTRO_SOUND}" != "" & "${LV:0:3}" != "ok "]?Playback(${INTRO_SOUND}))
- ; Smooth out intercontinental UDP jitter (Lagos <-> ElevenLabs) so late RTP
- ; packets are played smoothly instead of dropped/skipped.
- same => n,Set(JITTERBUFFER(adaptive)=300,60,40)
- same => n,Dial(PJSIP/elevenlabs/sip:${TOLLFREE_E164}@${ELEVENLABS_SIP_HOST}:5060\;transport=tcp,60,b(caller-headers^s^1))
- same => n,NoOp(ElevenLabs leg ended: DIALSTATUS=${DIALSTATUS} HANGUPCAUSE=${HANGUPCAUSE})
- ; If the AI could not be reached, the caller is told rather than dropped.
+ ; ── Live human agent takeover (PBX extension / forwarding number) ────────
+ same => n(human-transfer),Set(TARGET=${LVO:9})
+ same => n,NoOp(Live human takeover: uuid=${REC_UUID} target=${TARGET} endpoint=${TRANSFER_ENDPOINT})
+ same => n,Dial(PJSIP/${TRANSFER_DIAL_PREFIX}${TARGET}@${TRANSFER_ENDPOINT},45)
+ same => n,NoOp(Human takeover ended: DIALSTATUS=${DIALSTATUS} HANGUPCAUSE=${HANGUPCAUSE})
  same => n,ExecIf($["${DIALSTATUS}" != "ANSWER"]?Playback(${FALLBACK_SOUND}))
+ same => n,Hangup()
+
+ ; ── Unavailable fallback (local voice line down or not enabled) ──────────
+ same => n(unavailable),Answer()
+ same => n,Playback(${FALLBACK_SOUND})
  same => n,Hangup()
 
  ; Hard ceiling reached with the waiting room switched off (QUEUE_MAX_CALLS=0):
@@ -91,6 +80,16 @@ exten => s,1,NoOp(Inbound from Alphatech: caller=${CALLERID(num)} dialled=${EXTE
  same => n(ceiling),NoOp(Concurrent call ceiling reached: ${GROUP_COUNT(inbound)} > ${MAX_CONCURRENT_CALLS})
  same => n,Busy(5)
  same => n,Hangup(17)
+
+; ── Full-call recording upload on hangup ──────────────────────────────────
+; Stops MixMonitor so the WAV header is flushed cleanly, uploads the complete
+; recording (AI + human agent legs) to the API over localhost, and removes the
+; temporary file from /tmp.
+[call-recording-upload]
+exten => s,1,NoOp(Uploading full call recording: uuid=${REC_UUID})
+ same => n,StopMixMonitor()
+ same => n,ExecIf($["${REC_UUID}" != ""]?System(curl -fsS --max-time 30 -X POST -H "Content-Type: audio/wav" -H "X-Local-Voice-Secret: ${LOCAL_VOICE_SECRET}" --data-binary @/tmp/rec-${REC_UUID}.wav "http://127.0.0.1:${API_PORT}/api/voice-local/recording/${REC_UUID}" >/dev/null 2>&1; rm -f /tmp/rec-${REC_UUID}.wav))
+ same => n,Return()
 
 ; ── The waiting room ──────────────────────────────────────────────────────
 ; Every line is busy: the caller is answered, told so, and held, strictly in
@@ -179,20 +178,3 @@ exten => s,1,NoOp(Every line busy: ${GROUP_COUNT(inbound)} active, ${GROUP_COUNT
 exten => s,1,Set(GLOBAL(QGONE_${MYT})=1)
  same => n,Set(QEV=${CURL(http://127.0.0.1:${API_PORT}/api/voice-local/queue-event,secret=${LOCAL_VOICE_SECRET}&event=abandoned&ticket=${MYT}&wait=$[${EPOCH} - ${QSTART}])})
  same => n,Return()
-
-; Runs on the OUTGOING leg to ElevenLabs just before the INVITE is sent: the
-; caller lookup as headers. X-Callerstatus becomes {{sip_callerstatus}}, etc.
-[caller-headers]
-exten => s,1,Set(JITTERBUFFER(adaptive)=300,60,40)
- same => n,GotoIf($["${CALLERINFO}" = ""]?done)
- same => n,Set(PJSIP_HEADER(add,X-Callerstatus)=${CUT(CALLERINFO,|,2)})
- same => n,Set(PJSIP_HEADER(add,X-Callername)=${CUT(CALLERINFO,|,3)})
- same => n,Set(PJSIP_HEADER(add,X-Callerprofile)=${CUT(CALLERINFO,|,4)})
- same => n,Set(PJSIP_HEADER(add,X-Callermissing)=${CUT(CALLERINFO,|,5)})
- same => n,Set(PJSIP_HEADER(add,X-Welcome)=${CUT(CALLERINFO,|,6)})
- same => n(done),Return()
-
-; Nothing is accepted FROM ElevenLabs on this bridge: officer callbacks go out
-; through ElevenLabs' own outbound trunk straight to Alphatech.
-[from-elevenlabs]
-exten => _X.,1,Hangup(21)

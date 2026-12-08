@@ -178,9 +178,12 @@ export class AgentToolsController {
       phoneNumber: string;
       reason: string;
       whenMinutes?: number;
+      preferredTime?: string;
+      scheduledFor?: string;
       fullName?: string;
       callbackNumber?: string;
       numberConfirmed?: boolean | string;
+      reschedule?: boolean | string;
     }
   ): Promise<ToolResult> {
     return this.tools.requestCallback(this.org(req), body);
@@ -224,6 +227,19 @@ export class AgentToolsController {
     }
   ): Promise<ToolResult> {
     return this.tools.registerEnrollee(this.org(req), body);
+  }
+
+  @Post('check-enrolment-status')
+  checkEnrolmentStatus(
+    @Req() req: AgentRequest,
+    @Body()
+    body: {
+      phoneNumber?: string;
+      enrolleeId?: string;
+      nin?: string;
+    }
+  ): Promise<ToolResult> {
+    return this.tools.checkEnrolmentStatus(this.org(req), body ?? {});
   }
 
   /**

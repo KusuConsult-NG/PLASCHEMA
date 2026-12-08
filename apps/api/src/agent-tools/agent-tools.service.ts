@@ -26,10 +26,13 @@
  */
 import { reportRegisteredReply, urgentReportReply, spokenReference } from './spoken-replies';
 import { speakableHonours } from './spoken-names';
-import { BadRequestException, HttpException, HttpStatus, Injectable, Logger, OnModuleDestroy, OnModuleInit } from '@nestjs/common';
+import { BadRequestException, HttpException, HttpStatus, Injectable, Logger, OnModuleDestroy, OnModuleInit, Optional } from '@nestjs/common';
 import { plainSpokenText } from './spoken-text';
 import { SPOKEN_FORM_INSTRUCTION } from './agent-tool-catalog';
 import { relevantPassage } from './relevant-passage';
+import { normalizePlaschemaAsrQuery } from './plaschema-asr-normalizer';
+import { searchPlaschemaFacilitiesFastPath } from './plaschema-facility-search';
+import { searchPlaschemaInfoFastPath } from './plaschema-info-search';
 import { AgentKeyGuard } from './agent-key.guard';
 import { caseClassFor } from './call-report';
 import { genderFrom } from '../voice-local/voice-gender';
@@ -47,11 +50,13 @@ import {
 } from './caller-profile';
 import {
   dynamicVariablesFor,
+  isPlaschemaOrg,
   renderWelcome,
   welcomeBackMessageFor,
   type AgentOrganization,
   type TeamPersona,
 } from './agent-tool-catalog';
+import { plaschemaTeamForComplaint } from './plaschema-routing';
 import { prisma, normalizePhoneNumber, phoneNumberVariants, ensureContactForPhone, isPlaceholderContactName, loadServiceCatalogue, locationsInLga, resolveLocation, resolveLga, upsertEnrollee, findAvailableSlots, serviceHoursFrom, formatLagos, BUSY_BOOKING_STATUSES, callbackReference, bookingReference, newReference, bestFaqMatch, combineFaqAndKnowledge, stitchChunks, nextServiceTime, outboundContactHoursFrom, OPEN_CALLBACK_STATUSES, wantsAnonymity, withCitizenCallbackLock } from '@ace/database';
 import { TicketPriority } from '@ace/shared-types';
 import { SchedulingService } from '../scheduling/scheduling.service';
@@ -59,8 +64,11 @@ import { ElevenLabsApi } from './elevenlabs-client';
 import { CrmService } from '../crm/crm.service';
 import { KnowledgeService } from '../knowledge/knowledge.service';
 import { ElevenLabsTakeoverService } from './elevenlabs-takeover.service';
-import { OnboardingService } from '../onboarding/onboarding.service';
+import { OnboardingService, type PhotoDeliveryChannel } from '../onboarding/onboarding.service';
+import { PlaschemaEnrolmentService } from '../enrolment/enrolment.service';
+import { PaymentsService } from '../payments/payments.service';
 import { HELPLINE_FAREWELL } from '../helpline';
+import { parseConvenientCallbackTime } from '../telephony/callback-scheduling';
 
 /**
  * The body ElevenLabs expects back from the conversation-start webhook — the
@@ -237,8 +245,15 @@ export class AgentToolsService implements OnModuleInit, OnModuleDestroy {
     private onboarding: OnboardingService,
     // The ONE place a workspace key is chosen (the tenant's own, decrypted, or
     // the shared one only where the deployment allows it).
-    private elevenlabs: ElevenLabsApi
+    private elevenlabs: ElevenLabsApi,
+    @Optional() private enrolment?: PlaschemaEnrolmentService,
+    @Optional() private payments?: PaymentsService,
   ) {}
+
+  /** Returns which outbound photo-link delivery channel is currently active for this org. */
+  async photoDeliveryChannel(organizationId: string): Promise<PhotoDeliveryChannel> {
+    return this.onboarding.availablePhotoDeliveryChannel(organizationId);
+  }
 
   onModuleInit(): void {
     if (process.env.NODE_ENV === 'test') return;
@@ -1316,10 +1331,12 @@ export class AgentToolsService implements OnModuleInit, OnModuleDestroy {
       phoneNumber: string;
       reason: string;
       whenMinutes?: number;
+      preferredTime?: string;
+      scheduledFor?: string;
       fullName?: string;
       callbackNumber?: string;
       numberConfirmed?: boolean | string;
-      /** true when the caller asked to move a callback they already have to whenMinutes. */
+      /** true when the caller asked to move a callback they already have to a new convenient time. */
       reschedule?: boolean | string;
     }
   ): Promise<ToolResult> {
@@ -1361,6 +1378,24 @@ export class AgentToolsService implements OnModuleInit, OnModuleDestroy {
 
       const contact = await this.contactFor(organizationId, input.phoneNumber, input.fullName);
 
+      // Remember the caller's stated convenient time on their contact record so
+      // later resolution callbacks can honour it automatically.
+      const savePreferredTime = async (pref: string | null) => {
+        if (!pref) return;
+        const meta = ((contact as any).metadata as Record<string, any>) || {};
+        await prisma.contact
+          .update({
+            where: { id: contact.id },
+            data: { metadata: { ...meta, preferredCallbackTime: pref } },
+          })
+          .catch(() => {});
+      };
+
+      const hasRequestedTime =
+        Number.isFinite(Number(input.whenMinutes)) ||
+        Boolean(input.preferredTime?.trim()) ||
+        Boolean(input.scheduledFor?.trim());
+
       // Check and create (or move) as ONE step for this citizen: two requests at
       // once each found no open callback and each made one (2 Dec 2026, C1).
       return await withCitizenCallbackLock(prisma, organizationId, contact.id, async (tx): Promise<ToolResult> => {
@@ -1377,25 +1412,41 @@ export class AgentToolsService implements OnModuleInit, OnModuleDestroy {
         });
         const spokenNumber = targetNumber.replace(/\D/g, '').split('').join(' ');
         const wantsMove = input.reschedule === true || /^(true|yes)$/i.test(String(input.reschedule ?? ''));
-        if (existing && wantsMove && Number.isFinite(Number(input.whenMinutes))) {
+        if (existing && wantsMove && hasRequestedTime) {
           // The caller asked to move the callback they already have (test call
           // local-0a9bafd4, 27 Nov 2026: "I need a call in seventy two hours" —
           // the line could only repeat that one was booked for tomorrow). The
           // same promise is moved, never a second one made.
-          const minutes = callbackMinutes(input.whenMinutes);
+          const schedule = parseConvenientCallbackTime({
+            whenMinutes: input.whenMinutes,
+            preferredTime: input.preferredTime,
+            scheduledFor: input.scheduledFor,
+          });
           const hours = await outboundContactHoursFrom(prisma, organizationId);
-          const dueAt = nextServiceTime(new Date(Date.now() + minutes * 60_000), hours);
-          const promisedText = callbackPromisedText(minutes);
+          const dueAt = nextServiceTime(schedule.targetTime, hours);
           const moved = await tx.callbackRequest.update({
             where: { id: existing.id },
-            data: { dueAt, promisedText, ...(input.callbackNumber?.trim() ? { phoneNumber: targetNumber } : {}) },
+            data: {
+              dueAt,
+              promisedText: schedule.promisedText,
+              ...(schedule.preferredTime ? { preferredTime: schedule.preferredTime } : {}),
+              ...(input.callbackNumber?.trim() ? { phoneNumber: targetNumber } : {}),
+            },
           });
+          await savePreferredTime(schedule.preferredTime);
           return {
             ok: true,
             speak:
               `I have moved your callback, reference ${spokenReference(callbackReference(moved))}. ` +
-              `Someone will call you back ${promisedText.toLowerCase()} on ${spokenNumber}.`,
-            data: { callbackId: moved.id, reference: callbackReference(moved), rescheduled: true, dueAt: dueAt.toISOString(), callbackNumber: targetNumber },
+              `Someone will call you back ${schedule.promisedText.toLowerCase()} on ${spokenNumber}.`,
+            data: {
+              callbackId: moved.id,
+              reference: callbackReference(moved),
+              rescheduled: true,
+              dueAt: dueAt.toISOString(),
+              preferredTime: moved.preferredTime ?? null,
+              callbackNumber: targetNumber,
+            },
           };
         }
         if (existing) {
@@ -1414,21 +1465,25 @@ export class AgentToolsService implements OnModuleInit, OnModuleDestroy {
               callbackId: existing.id,
               reference: callbackReference(existing),
               duplicate: true,
+              preferredTime: existing.preferredTime ?? null,
               callbackNumber: targetNumber,
               instruction:
-                'If the caller wants this callback at a different time, call request-callback again with reschedule=true and whenMinutes set to the time they asked for. It moves this callback; do not tell them to sort it out with the officer.',
+                'If the caller wants this callback at a different convenient time, call request-callback again with reschedule=true and preferredTime, scheduledFor, or whenMinutes set to the time they asked for. It moves this callback; do not tell them to sort it out with the officer.',
             },
           };
         }
 
-        const minutes = callbackMinutes(input.whenMinutes);
-        const promisedText = callbackPromisedText(minutes);
+        const schedule = parseConvenientCallbackTime({
+          whenMinutes: input.whenMinutes,
+          preferredTime: input.preferredTime,
+          scheduledFor: input.scheduledFor,
+        });
 
         // Outbound contact hours, matching the orchestrator's callback flow —
         // the same promise made on a voice call and on WhatsApp must fall due
         // at the same time.
         const hours = await outboundContactHoursFrom(prisma, organizationId);
-        const dueAt = nextServiceTime(new Date(Date.now() + minutes * 60_000), hours);
+        const dueAt = nextServiceTime(schedule.targetTime, hours);
 
         const row = await tx.callbackRequest.create({
           data: {
@@ -1437,17 +1492,25 @@ export class AgentToolsService implements OnModuleInit, OnModuleDestroy {
             contactId: contact.id,
             phoneNumber: targetNumber,
             reason: input.reason.trim().slice(0, 1000),
-            promisedText,
+            promisedText: schedule.promisedText,
+            preferredTime: schedule.preferredTime,
             dueAt,
           },
         });
+        await savePreferredTime(schedule.preferredTime);
 
         return {
           ok: true,
           speak:
             `That is arranged — your reference is ${spokenReference(callbackReference(row))}. ` +
-            `Someone will call you back ${promisedText.toLowerCase()} on ${targetNumber.replace(/\D/g, '').split('').join(' ')}.`,
-          data: { callbackId: row.id, reference: callbackReference(row), dueAt: dueAt.toISOString(), callbackNumber: targetNumber },
+            `Someone will call you back ${schedule.promisedText.toLowerCase()} on ${spokenNumber}.`,
+          data: {
+            callbackId: row.id,
+            reference: callbackReference(row),
+            dueAt: dueAt.toISOString(),
+            preferredTime: row.preferredTime ?? null,
+            callbackNumber: targetNumber,
+          },
         };
       });
     } catch (err) {
@@ -1547,15 +1610,27 @@ export class AgentToolsService implements OnModuleInit, OnModuleDestroy {
         };
       }
 
-      // Which office the case is marked for (Phase 8). From the SAME
-      // classification as the category, so the two cannot disagree; the
-      // caller's or agent's named MDA wins when there is one.
+      // Which office/team the case is marked for (Phase 8).
+      // For PLASCHEMA, route to PLASCHEMA's own teams (Quality Assurance & Standards,
+      // Enrolment & ID Cards, Claims & Billing, Provider Network, Enrollee Support Desk)
+      // instead of Plateau State Government MDAs.
+      const orgRecord = await prisma.organization
+        .findUnique({ where: { id: organizationId }, select: { name: true, slug: true } })
+        .catch(() => null);
+      const isPlaschema = orgRecord ? isPlaschemaOrg(orgRecord) : false;
       const routedToMda =
         input.targetMda?.trim() ||
         (kind ? EMERGENCY_MDA[kind] : undefined) ||
-        MDA_FOR_CATEGORY[cls.category] ||
-        CENTRAL_DESK;
-      const sector = kind ? `Emergency (${kind})` : input.category?.trim() || SECTOR_LABEL[cls.category] || 'General Public Service';
+        (isPlaschema
+          ? plaschemaTeamForComplaint(text, {
+              category: input.category,
+              impact: input.impact,
+              institution: input.institution,
+            })
+          : MDA_FOR_CATEGORY[cls.category] || CENTRAL_DESK);
+      const sector = kind
+        ? `Emergency (${kind})`
+        : input.category?.trim() || (isPlaschema ? 'Healthcare' : SECTOR_LABEL[cls.category] || 'General Public Service');
 
       // A report is filed against the person who made it. When the number this
       // call comes from does not show (withheld, or our own line on a
@@ -1817,16 +1892,59 @@ export class AgentToolsService implements OnModuleInit, OnModuleDestroy {
 
   async searchKnowledge(organizationId: string, query: string): Promise<ToolResult> {
     try {
-      const q = (query ?? '').trim();
-      if (!q) {
+      const rawQ = (query ?? '').trim();
+      if (!rawQ) {
         return { ok: true, speak: 'Could you tell me a little more about what you need?', data: {} };
       }
+
+      // Phonetic / phone-ASR normalization before fast-path or RAG search.
+      const q = normalizePlaschemaAsrQuery(rawQ) || rawQ;
 
       // Markdown and list markers out of everything handed to the voice —
       // see spoken-text.ts. The FAQ answer is cleaned too; it was not.
       const stripMd = plainSpokenText;
 
-      // Match the agency's FAQs first.
+      // Check organization identity once so deterministic PLASCHEMA fast-paths
+      // remain strictly tenant-scoped and never leak across non-PLASCHEMA orgs.
+      const org = await prisma.organization.findUnique({ where: { id: organizationId }, select: { name: true } });
+      const isPlaschemaTenant = /plaschema/i.test(org?.name ?? '');
+
+      if (isPlaschemaTenant) {
+        const facilityHit = searchPlaschemaFacilitiesFastPath(q);
+        if (facilityHit) {
+          return {
+            ok: true,
+            speak: speakableHonours(facilityHit.speak),
+            data: {
+              source: 'fastpath:facilities',
+              totalCount: facilityHit.totalCount,
+              lga: facilityHit.lgaLabel,
+              category: facilityHit.categoryLabel,
+              facilities: facilityHit.facilities,
+              instruction:
+                'Answer directly from this verified PLASCHEMA accredited facility register. Read out the facility names, addresses, and phone numbers clearly without inventing any extra facilities. ' +
+                SPOKEN_FORM_INSTRUCTION,
+            },
+          };
+        }
+
+        const infoHit = searchPlaschemaInfoFastPath(q);
+        if (infoHit) {
+          return {
+            ok: true,
+            speak: speakableHonours(infoHit.speak),
+            data: {
+              source: 'fastpath:info',
+              topic: infoHit.topic,
+              instruction:
+                'Answer directly and concisely from this verified PLASCHEMA policy record. Do not invent extra figures or terms. ' +
+                SPOKEN_FORM_INSTRUCTION,
+            },
+          };
+        }
+      }
+
+      // Match the agency's FAQs next.
       //
       // ORDERED BY sortOrder, like the orchestrator. This query had no
       // ordering at all, so on a score tie the answer a citizen got was
@@ -1836,14 +1954,11 @@ export class AgentToolsService implements OnModuleInit, OnModuleDestroy {
       //
       // On a tie the earlier FAQ wins (bestFaqMatch keeps the first), so
       // position decides exactly as it does on WhatsApp.
-      const [faqs, org] = await Promise.all([
-        prisma.faqEntry.findMany({
-          where: { organizationId, isActive: true },
-          select: { question: true, answer: true },
-          orderBy: { sortOrder: 'asc' },
-        }),
-        prisma.organization.findUnique({ where: { id: organizationId }, select: { name: true } }),
-      ]);
+      const faqs = await prisma.faqEntry.findMany({
+        where: { organizationId, isActive: true },
+        select: { question: true, answer: true },
+        orderBy: { sortOrder: 'asc' },
+      });
       // The SAME rule WhatsApp uses (faq-match.ts). This used to accept any
       // FAQ sharing one 4+ letter word with the question — "what", "plateau",
       // "state" — so "What events are happening in Plateau State in December?"
@@ -2228,32 +2343,99 @@ export class AgentToolsService implements OnModuleInit, OnModuleDestroy {
       const normalizedPlan = enrolled.planType;
       const isEquity = enrolled.isEquity;
 
-      // Create the selfie request so the post-call webhook can find it and
-      // send the link via Twilio SMS right after this call ends.
-      // We do NOT attempt delivery during the call — WhatsApp and SMS delivery
-      // during an active voice call is unreliable. Instead, the ElevenLabs
-      // post-call webhook (elevenlabs-webhook.service.ts → sendPostCallSms)
-      // fires the SMS the moment ElevenLabs confirms the call is finished.
+      // 1. Payment collection (Paystack or configured PaymentProvider) for paid plans.
+      // Falls back gracefully to paymentStatus=PENDING if unconfigured or unavailable.
+      const paymentResult = !isEquity && this.payments
+        ? await this.payments
+            .initiateEnrolmentPayment(organizationId, contact.id, {
+              planType: normalizedPlan,
+              isEquity,
+              notes: input.notes,
+            })
+            .catch(() => ({ ok: false as const, fallback: true as const, reason: 'payment_init_error' }))
+        : { ok: false as const, fallback: true as const, reason: isEquity ? 'no_payment_required' : 'payments_service_absent' };
+
+      const paymentLink = paymentResult.ok
+        ? {
+            url: paymentResult.paymentUrl,
+            amountNaira: paymentResult.amountNaira,
+            reference: paymentResult.reference,
+          }
+        : undefined;
+
+      // 2. Live PLASCHEMA enrolment API creation (returns enrollee ID / cover status).
+      // Gracefully falls back to the local enrollment-pending queue when unconfigured or unavailable.
+      const liveEnrolment = this.enrolment
+        ? await this.enrolment
+            .createOrSyncEnrolment(organizationId, contact.id, {
+              phoneNumber: input.phoneNumber,
+              fullName: input.fullName,
+              lga: input.lga,
+              planType: normalizedPlan,
+              residentialAddress: input.residentialAddress,
+              ageOrDob: input.ageOrDob,
+              nin: input.nin,
+              preferredHospital: selectedFacility,
+              notes: input.notes,
+              isEquity,
+              paymentReference: paymentLink?.reference,
+              paymentStatus: isEquity ? 'WAIVED_SUBSIDIZED' : 'PENDING',
+            })
+            .catch(() => ({ live: false as const, fallback: true as const, reason: 'enrolment_sync_error' }))
+        : { live: false as const, fallback: true as const, reason: 'enrolment_service_absent' };
+
+      // 3. Signed, expiring web photo-upload link delivered via WhatsApp Cloud API
+      // when configured, with automatic SMS fallback when no WhatsApp number is set.
       const selfieResult = await this.onboarding.requestSelfie(organizationId, {
         contactId: contact.id,
         channel: 'VOICE',
-        purpose: isEquity ? 'Eligibility verification for a no-cost service' : 'Service registration',
+        purpose: isEquity ? 'Eligibility verification for a no-cost service' : 'PLASCHEMA enrolment',
         expiresInHours: 48,
+        paymentLink,
       });
 
-      const refId = enrolled.refId;
+      const refId = liveEnrolment.live ? liveEnrolment.enrolleeId : enrolled.refId;
       const firstName = input.fullName.split(' ')[0];
+      const delivery = selfieResult.delivery;
+
+      // Channel-aware photo & payment link sentence — NEVER promises a link that was not sent.
+      let linkSentence: string;
+      if (delivery.delivered && delivery.via === 'WHATSAPP') {
+        linkSentence = paymentLink
+          ? `I have sent a secure WhatsApp link to your phone to upload your photograph and complete your ${paymentLink.amountNaira.toLocaleString()} naira payment.`
+          : 'I have sent a secure WhatsApp link to your phone to upload your photograph.';
+      } else if (delivery.delivered && delivery.via === 'SMS') {
+        linkSentence = paymentLink
+          ? `I have sent a secure SMS link to your phone to upload your photograph and complete your ${paymentLink.amountNaira.toLocaleString()} naira payment.`
+          : 'I have sent a secure SMS link to your phone to upload your photograph.';
+      } else {
+        linkSentence =
+          'Our automated photo link messaging is not available right now, so please keep your reference safe and visit any PLASCHEMA LGA office or wait for a desk officer to reach you on this number to finish your photo capture' +
+          (paymentLink ? ' and payment.' : '.');
+      }
+
+      const idPhrase = liveEnrolment.live
+        ? liveEnrolment.coverStatus === 'ACTIVE'
+          ? `Your PLASCHEMA enrollee ID is ${liveEnrolment.enrolleeId} and your cover is now active.`
+          : `Your PLASCHEMA enrollee ID is ${liveEnrolment.enrolleeId}, currently ${liveEnrolment.coverStatus.toLowerCase().replace(/_/g, ' ')}.`
+        : `Your reference number is ${refId} — please keep it safe. Our enrolment team will complete your PLASCHEMA registration and confirm your cover.`;
+
+      const facilityPart = selectedFacility ? ` with ${selectedFacility} as your chosen facility` : '';
 
       if (isEquity) {
         return {
           ok: true,
-          speak: `You are registered, ${firstName}. I have recorded you in ${input.lga}, with ${selectedFacility} as your chosen location, and there is no payment required for this. Your reference number is ${refId} — please keep it safe. Right after this call we will text you a secure link to add your photograph. Our team will review your eligibility and contact you on this number. Is there anything else I can help you with?`,
+          speak: `You are registered, ${firstName}. I have recorded you in ${input.lga}${facilityPart}, and there is no payment required for this. ${idPhrase} ${linkSentence} Is there anything else I can help you with?`,
           data: {
             contactId: contact.id,
-            refId,
+            refId: enrolled.refId,
+            enrolleeId: liveEnrolment.live ? liveEnrolment.enrolleeId : null,
+            coverStatus: liveEnrolment.live ? liveEnrolment.coverStatus : 'PENDING_EQUITY_REVIEW',
+            liveEnrolment: liveEnrolment.live,
             selfieRequestId: selfieResult.id,
             uploadUrl: selfieResult.uploadUrl,
-            postCallSmsScheduled: true,
+            delivery,
+            postCallSmsScheduled: !delivery.delivered,
             isEquity: true,
           },
         };
@@ -2261,17 +2443,100 @@ export class AgentToolsService implements OnModuleInit, OnModuleDestroy {
 
       return {
         ok: true,
-        speak: `You are registered, ${firstName}. Your ${normalizedPlan} record has been created in ${input.lga}, with ${selectedFacility} as your chosen location. Your reference is ${refId} — please keep it safe. Right after this call we will text you a link to add your photograph. Our team will take it from there and contact you on this number. Is there anything else I can help you with today?`,
+        speak: `You are registered, ${firstName}. Your ${normalizedPlan} record has been created in ${input.lga}${facilityPart}. ${idPhrase} ${linkSentence} Is there anything else I can help you with today?`,
         data: {
           contactId: contact.id,
-          refId,
+          refId: enrolled.refId,
+          enrolleeId: liveEnrolment.live ? liveEnrolment.enrolleeId : null,
+          coverStatus: liveEnrolment.live ? liveEnrolment.coverStatus : 'PENDING_VERIFICATION',
+          liveEnrolment: liveEnrolment.live,
+          paymentReference: paymentLink?.reference ?? null,
+          paymentUrl: paymentLink?.url ?? null,
+          paymentAmountNaira: paymentLink?.amountNaira ?? null,
+          paymentStatus: 'PENDING',
           selfieRequestId: selfieResult.id,
           uploadUrl: selfieResult.uploadUrl,
-          postCallSmsScheduled: true,
+          delivery,
+          postCallSmsScheduled: !delivery.delivered,
         },
       };
     } catch (e) {
       return this.failed('register_enrollee', e);
+    }
+  }
+
+  // ── Live PLASCHEMA Enrolment Status Check ──────────────────────────────────
+  /**
+   * Queries PLASCHEMA's live enrolment system when configured (`PLASCHEMA_ENROLMENT_API_URL`
+   * + API key, or mock adapter). Gracefully falls back to the honest "cannot see
+   * enrolment records + desk-officer callback" response when unconfigured or unreachable.
+   */
+  async checkEnrolmentStatus(
+    organizationId: string,
+    input: { phoneNumber?: string; enrolleeId?: string; nin?: string },
+  ): Promise<ToolResult> {
+    try {
+      if (!this.enrolment) {
+        return {
+          ok: false,
+          speak:
+            'I cannot see enrolment records on this line right now. Would you like me to arrange a callback from a desk officer to check your enrolment status?',
+          data: { fallback: true, unavailable: true, reason: 'enrolment_service_absent' },
+        };
+      }
+
+      const outcome = await this.enrolment.checkEnrolmentStatus({
+        phoneNumber: input.phoneNumber,
+        enrolleeId: input.enrolleeId,
+        nin: input.nin,
+      });
+
+      if (!outcome.live) {
+        return {
+          ok: false,
+          speak:
+            'I cannot see enrolment records on this line right now. Would you like me to arrange a callback from a desk officer to check your enrolment status?',
+          data: {
+            fallback: true,
+            unavailable: true,
+            reason: outcome.reason,
+            organizationId,
+          },
+        };
+      }
+
+      if (!outcome.found) {
+        return {
+          ok: true,
+          speak:
+            'I checked PLASCHEMA\'s enrolment records and could not find an enrolment under those details. Would you like me to register you now, or arrange a callback from a desk officer to check further?',
+          data: { live: true, found: false },
+        };
+      }
+
+      const r = outcome.record;
+      const statusWords = r.coverStatus.toLowerCase().replace(/_/g, ' ');
+      const facilityPart = r.facility ? ` at ${r.facility}` : '';
+      const expiryPart = r.expiresAt ? `, valid until ${r.expiresAt}` : '';
+
+      return {
+        ok: true,
+        speak: `Your PLASCHEMA enrolment ${r.enrolleeId} on the ${r.planType} is ${statusWords}${facilityPart}${expiryPart}.`,
+        data: {
+          live: true,
+          found: true,
+          enrolleeId: r.enrolleeId,
+          coverStatus: r.coverStatus,
+          planType: r.planType,
+          facility: r.facility,
+          lga: r.lga,
+          effectiveFrom: r.effectiveFrom ?? null,
+          expiresAt: r.expiresAt ?? null,
+          paymentStatus: r.paymentStatus ?? null,
+        },
+      };
+    } catch (e) {
+      return this.failed('check_enrolment_status', e);
     }
   }
 }

@@ -49,6 +49,7 @@ export class OrganizationsController {
     });
   }
 
+  @Roles('OWNER', 'ADMIN', 'AGENT', 'VIEWER', 'PROVIDER')
   @Get('me')
   async getMyOrganization(@Req() req: { user: AuthUser }) {
     return this.orgsService.getOrganization(req.user.organizationId, req.user.role);
@@ -79,7 +80,7 @@ export class OrganizationsController {
   @Post('members')
   async addTeamMember(
     @Req() req: { user: AuthUser },
-    @Body() body: { email: string; fullName: string; role: any }
+    @Body() body: { email: string; fullName: string; role: any; providerFacility?: string | null }
   ) {
     return this.orgsService.addTeamMember(req.user.organizationId, body, actor(req));
   }
@@ -122,6 +123,17 @@ export class OrganizationsController {
     @Body() body: { mdaName: string | null }
   ) {
     return this.orgsService.setTeamMemberMda(req.user.organizationId, userId, body.mdaName ?? null, actor(req));
+  }
+
+  /** Link a PROVIDER (healthcare centre / pharmacy) account to one accredited facility. */
+  @Roles('OWNER', 'ADMIN')
+  @Patch('members/:id/facility')
+  async setMemberFacility(
+    @Req() req: { user: AuthUser },
+    @Param('id') userId: string,
+    @Body() body: { providerFacility: string | null }
+  ) {
+    return this.orgsService.setTeamMemberFacility(req.user.organizationId, userId, body.providerFacility ?? null, actor(req));
   }
 
   @Get('roles/permissions')

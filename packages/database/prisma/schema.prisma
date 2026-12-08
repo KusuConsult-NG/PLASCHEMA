@@ -1,8 +1,7 @@
 datasource db {
   provider  = "postgresql"
-  // DATABASE_URL  → Supabase connection POOLER (Supavisor) — used at runtime
-  // DIRECT_URL    → Supabase direct DB connection — used by `prisma migrate` only
-  // Get both from: Supabase Dashboard → Settings → Database → Connection string
+  // DATABASE_URL → PostgreSQL 17 runtime connection string (Docker Compose / VPS)
+  // DIRECT_URL   → Direct PostgreSQL connection string used by Prisma CLI migrations
   url       = env("DATABASE_URL")
   directUrl = env("DIRECT_URL")
 }
@@ -16,6 +15,9 @@ enum UserRole {
   ADMIN
   AGENT
   VIEWER
+  /// A healthcare centre or pharmacy. Reaches ONLY the card verification desk,
+  /// and only its own facility's checks (User.providerFacility).
+  PROVIDER
 }
 
 enum IndustryType {
@@ -324,6 +326,12 @@ model User {
   // Nothing in the HTTP API sets this. It is granted at the database by
   // `npm run platform:grant`, which requires direct database access.
   isPlatformAdmin        Boolean      @default(false)
+  // ─── Provider facility link ──────────────────────────────────────────────
+  // The accredited facility (from the directory) a PROVIDER account verifies
+  // cards for. Set by an owner/administrator, never by the provider. Every
+  // verification the account makes is stamped with it, and it sees only its
+  // own facility's history.
+  providerFacility       String?
   createdAt              DateTime     @default(now())
   updatedAt              DateTime     @updatedAt
 

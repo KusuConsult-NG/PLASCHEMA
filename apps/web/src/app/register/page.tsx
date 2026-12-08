@@ -111,7 +111,7 @@ export default function RegisterPage() {
       <div className="hidden lg:flex w-1/2 flex-col justify-between p-12 relative overflow-hidden bg-gradient-to-br from-surface-card via-surface-border to-surface-card sticky top-0 h-screen">
         <div className="absolute inset-0 bg-gradient-to-tr from-brand-500/20 via-transparent to-brand-600/20 opacity-40"></div>
         <div className="relative z-10 flex items-center gap-3">
-          <div className="w-12 h-12 rounded-xl flex items-center justify-center shadow-lg" style={{ background: 'linear-gradient(135deg, #3b6102, #4d7d02)' }}>
+          <div className="w-12 h-12 rounded-xl flex items-center justify-center shadow-lg bg-brand-600">
             {/* A neutral mark. This was a medical cross, which is a claim
                 about what the agency does — wrong for a lands registry or a
                 revenue board, and the same reason the sidebar dropped it. */}

@@ -130,10 +130,7 @@ test.describe('Customer Care Agent Customer Journey E2E Tests', () => {
   // gap rather than resequenced, so the journeys keep the names they are
   // referred to by elsewhere.
 
-  test('J10: Workflows Automation Engine', async ({ page }) => {
-    await page.goto('/workflows');
-    await expect(pageHeading(page, /Automation Workflows/i)).toBeVisible();
-  });
+  // J10 previously covered /workflows, which was removed as not relevant to PLASCHEMA.
 
   test('Auth guard: unauthenticated visitor is redirected to login', async ({ browser }) => {
     // Fresh context WITHOUT the injected token — must land on /login

@@ -64,6 +64,7 @@ export class JwtStrategy extends PassportStrategy(Strategy) {
         tokenVersion: true,
         isPlatformAdmin: true,
         mdaName: true,
+        providerFacility: true,
         organization: { select: { suspendedAt: true } },
       },
     });
@@ -96,6 +97,7 @@ export class JwtStrategy extends PassportStrategy(Strategy) {
       isPlatformAdmin: user.isPlatformAdmin,
       // Read from the database like role, so narrowing a liaison takes effect at once.
       mdaName: user.mdaName ?? null,
+      providerFacility: user.providerFacility ?? null,
     };
   }
 }

@@ -51,6 +51,9 @@ export default function ServiceCataloguePage() {
   const [error, setError] = useState<string | null>(null);
   const [busy, setBusy] = useState<string | null>(null);
   const [adding, setAdding] = useState(false);
+  const [importing, setImporting] = useState(false);
+  const [csvText, setCsvText] = useState('');
+  const [importSummary, setImportSummary] = useState<string | null>(null);
 
   const load = useCallback(async () => {
     setLoading(true);
@@ -92,32 +95,191 @@ export default function ServiceCataloguePage() {
   return (
     <div className="space-y-6">
       <RoleNotice path="/services" />
-      <header className="flex flex-wrap items-start justify-between gap-4">
+      <header className="flex flex-wrap items-end justify-between gap-4">
         <div>
-          <h1 className="text-xl font-bold text-slate-900 dark:text-white">Services &amp; Locations</h1>
-          <p className="text-xs text-slate-500 dark:text-slate-400 mt-1">
-            What the assistant offers enrollees, and where it tells them to go.
+          <p className="eyebrow">Network · Accredited Providers</p>
+          <h1 className="font-editorial text-[32px] leading-tight text-[#0e2a2d] dark:text-white mt-1">
+            Facilities &amp; Services Directory
+          </h1>
+          <p className="text-sm text-[#3e5759] dark:text-[#94b3b0] mt-1">
+            What the assistant offers enrollees, and the accredited facilities &amp; centres it directs them to.
           </p>
         </div>
         <div className="flex items-center gap-2">
           <button
             onClick={load}
             disabled={loading}
-            className="inline-flex items-center gap-2 px-3 py-2 rounded-xl text-xs font-bold border border-slate-200 dark:border-slate-700 text-slate-700 dark:text-slate-200 hover:bg-slate-50 dark:hover:bg-slate-800 disabled:opacity-50"
+            className="inline-flex items-center gap-2 px-3.5 py-2 rounded-xl text-xs font-semibold border border-paper-300 dark:border-surface-border bg-white dark:bg-surface-card text-[#0e2a2d] dark:text-[#dcebe8] hover:border-brand-300 dark:hover:border-brand-600 disabled:opacity-50 transition-colors"
           >
             <RefreshCw className={`w-3.5 h-3.5 ${loading ? 'animate-spin' : ''}`} />
             Refresh
           </button>
           <button
+            onClick={() => { setImporting(true); setImportSummary(null); }}
+            className="inline-flex items-center gap-2 px-3.5 py-2 rounded-xl text-xs font-semibold border border-paper-300 dark:border-surface-border bg-white dark:bg-surface-card text-[#0e2a2d] dark:text-[#dcebe8] hover:border-brand-300 dark:hover:border-brand-600 transition-colors"
+          >
+            Import CSV
+          </button>
+          <button
             onClick={() => setAdding(true)}
-            className="inline-flex items-center gap-2 px-3 py-2 rounded-xl text-xs font-bold text-white shadow-md"
-            style={{ background: 'linear-gradient(135deg, #3b6102, #4d7d02)' }}
+            className="inline-flex items-center gap-2 px-3.5 py-2 rounded-xl text-xs font-semibold bg-brand-600 hover:bg-brand-700 text-white shadow-sm transition-colors"
           >
             <Plus className="w-3.5 h-3.5" />
             {tab === 'services' ? 'Add service' : 'Add location'}
           </button>
         </div>
       </header>
+
+      {importing && (
+        <div className="fixed inset-0 z-50 bg-[#082c2e]/60 backdrop-blur-sm flex items-center justify-center p-4">
+          <div className="card-base w-full max-w-xl p-6 space-y-4">
+            <div>
+              <p className="eyebrow">Bulk Import · Accredited Facilities</p>
+              <h2 className="font-editorial text-2xl text-[#0e2a2d] dark:text-white mt-0.5">Import Accredited Facilities</h2>
+              <p className="text-xs text-[#556b6d] dark:text-[#94b3b0] mt-1">
+                Upload a <code className="font-mono">.csv</code> file or paste rows directly from PLASCHEMA&apos;s{' '}
+                <strong>Comprehensive Facilities Information</strong> Excel sheet (
+                <code className="font-mono">S/N, NAME OF FACILITY, PHONE NUMBER, EMAIL, CONTACT ADDRESS, LGA, WARD, SERVICES</code>
+                ) or simple <code className="font-mono">Name, LGA, Tier, Address</code> format.
+              </p>
+            </div>
+            <div>
+              <label className="inline-flex items-center gap-2 px-3.5 py-2 rounded-xl border border-paper-300 dark:border-surface-border bg-paper-50 dark:bg-surface-raised text-xs font-semibold cursor-pointer hover:border-brand-400">
+                <span>Choose .csv file…</span>
+                <input
+                  type="file"
+                  accept=".csv,.tsv,.txt"
+                  className="hidden"
+                  onChange={(e) => {
+                    const file = e.target.files?.[0];
+                    if (!file) return;
+                    file.text().then((txt) => setCsvText(txt)).catch(() => {});
+                  }}
+                />
+              </label>
+            </div>
+            <textarea
+              rows={7}
+              value={csvText}
+              onChange={(e) => setCsvText(e.target.value)}
+              placeholder={'S/N\tNAME OF FACILITY\tPHONE NUMBER\tEMAIL\tCONTACT ADDRESS\tLGA\tWARD\tSERVICES\n1\tNASARAWA MEDICAL CENTRE\t08036134454\tlily@example.com\tNo. 4B, Dogon Dutse, Jos\tJOS NORTH\t\tPRIMARY'}
+              className="input-base font-mono text-xs"
+            />
+            {importSummary && (
+              <p className="text-xs font-semibold text-emerald-700 dark:text-emerald-400">{importSummary}</p>
+            )}
+            <div className="flex justify-end gap-2">
+              <button
+                type="button"
+                onClick={() => setImporting(false)}
+                className="px-4 py-2 rounded-xl border border-paper-300 dark:border-surface-border text-xs font-semibold"
+              >
+                Close
+              </button>
+              <button
+                type="button"
+                disabled={busy === 'import' || !csvText.trim()}
+                onClick={() =>
+                  run('import', async () => {
+                    const splitRow = (line: string, delim: string): string[] => {
+                      if (delim === '\t') return line.split('\t').map((s) => s.trim());
+                      const cols: string[] = [];
+                      let cur = '';
+                      let inQuotes = false;
+                      for (let i = 0; i < line.length; i++) {
+                        const ch = line[i];
+                        if (ch === '"') {
+                          if (inQuotes && line[i + 1] === '"') { cur += '"'; i++; }
+                          else inQuotes = !inQuotes;
+                        } else if (ch === ',' && !inQuotes) {
+                          cols.push(cur.trim());
+                          cur = '';
+                        } else {
+                          cur += ch;
+                        }
+                      }
+                      cols.push(cur.trim());
+                      return cols;
+                    };
+
+                    const rawLines = csvText
+                      .split(/\r?\n/)
+                      .map((l) => l.trim())
+                      .filter(Boolean);
+                    const delim = rawLines.some((l) => l.includes('\t')) ? '\t' : ',';
+                    const parsed = rawLines.map((l) => splitRow(l, delim));
+
+                    // Locate PLASCHEMA header row if present (e.g. "NAME OF FACILITY" + "LGA")
+                    const headerIdx = parsed.findIndex((cols) => {
+                      const joined = cols.map((c) => c.toUpperCase()).join('|');
+                      return (joined.includes('NAME OF FACILITY') || joined.includes('FACILITY')) && joined.includes('LGA');
+                    });
+
+                    let rows: Array<{ name: string; lga: string; kind?: string; address?: string }> = [];
+                    if (headerIdx >= 0) {
+                      const hdr = parsed[headerIdx].map((c) => c.toUpperCase().trim());
+                      const idxName = hdr.findIndex((h) => h.includes('NAME OF FACILITY') || h === 'NAME' || h === 'FACILITY');
+                      const idxLga = hdr.findIndex((h) => h === 'LGA' || h.includes('LOCAL GOVERNMENT'));
+                      const idxPhone = hdr.findIndex((h) => h.includes('PHONE'));
+                      const idxAddr = hdr.findIndex((h) => h.includes('ADDRESS'));
+                      const idxWard = hdr.findIndex((h) => h === 'WARD');
+                      const idxSvc = hdr.findIndex((h) => h.includes('SERVICE') || h.includes('TIER') || h.includes('KIND'));
+
+                      rows = parsed
+                        .slice(headerIdx + 1)
+                        .map((cols) => {
+                          const name = (cols[idxName] || '').trim();
+                          const lga = (cols[idxLga] || '').trim();
+                          const svc = idxSvc >= 0 ? (cols[idxSvc] || '').trim() : '';
+                          const addrParts = [
+                            idxAddr >= 0 ? (cols[idxAddr] || '').trim() : '',
+                            idxWard >= 0 && cols[idxWard]?.trim() ? `Ward: ${cols[idxWard].trim()}` : '',
+                            idxPhone >= 0 && cols[idxPhone]?.trim() ? `Tel: ${cols[idxPhone].trim()}` : '',
+                          ].filter(Boolean);
+                          return {
+                            name,
+                            lga,
+                            kind: svc || undefined,
+                            address: addrParts.join(' · ') || undefined,
+                          };
+                        })
+                        .filter((r) => r.name && r.lga);
+                    } else {
+                      rows = parsed
+                        .filter((cols, idx) => !(idx === 0 && cols[0]?.toLowerCase() === 'name'))
+                        .map((cols) => ({
+                          name: cols[0] || '',
+                          lga: cols[1] || '',
+                          kind: cols[2] || undefined,
+                          address: cols.slice(3).filter(Boolean).join(', ') || undefined,
+                        }))
+                        .filter((r) => r.name && r.lga);
+                    }
+
+                    if (rows.length === 0) {
+                      setImportSummary(
+                        'No facility rows detected. Ensure you uploaded a .csv/.tsv file (not raw .xlsx binary) with Name and LGA columns.'
+                      );
+                      return;
+                    }
+                    const res = await api.catalogue.bulkImportLocations(rows);
+                    setImportSummary(
+                      `Imported: ${res.created} added, ${res.updated} updated${res.failed ? `, ${res.failed} failed` : ''}.`
+                    );
+                    if (res.created > 0 || res.updated > 0) {
+                      setTab('locations');
+                    }
+                    if (res.failed === 0) setCsvText('');
+                  })
+                }
+                className="px-4 py-2 rounded-xl bg-brand-600 hover:bg-brand-700 text-white text-xs font-semibold disabled:opacity-50"
+              >
+                {busy === 'import' ? 'Importing…' : 'Import Facilities'}
+              </button>
+            </div>
+          </div>
+        </div>
+      )}
 
       {error && (
         <div className="flex items-start gap-3 p-4 rounded-xl border border-rose-200 dark:border-rose-900/50 bg-rose-50 dark:bg-rose-950/30">
@@ -345,8 +507,7 @@ function Dialog({ title, intro, children, onClose, onSubmit, saving, error }: {
           <button
             type="submit"
             disabled={saving}
-            className="px-4 py-2 rounded-xl text-xs font-bold text-white shadow-md disabled:opacity-50"
-            style={{ background: 'linear-gradient(135deg, #3b6102, #4d7d02)' }}
+            className="px-4 py-2 rounded-xl text-xs font-bold bg-brand-600 hover:bg-brand-700 text-white shadow-md disabled:opacity-50"
           >
             {saving ? 'Saving…' : 'Save'}
           </button>

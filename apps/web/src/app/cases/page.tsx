@@ -20,13 +20,24 @@ import { CallRecordingPlayer } from '@/components/CallRecordingPlayer';
 import { AlertTriangle, ClipboardList, Clock, EyeOff, Lock, RefreshCw, Send, ShieldCheck } from 'lucide-react';
 
 const STAGES = ['RECEIVED', 'CLASSIFIED', 'ASSIGNED', 'UNDER_REVIEW', 'ACTION_IN_PROGRESS', 'RESOLVED', 'CLOSED', 'REOPENED'] as const;
-const CATEGORIES = ['roads', 'water', 'waste', 'electricity', 'health', 'education', 'security', 'misconduct', 'environment', 'project', 'service_delay', 'other'];
+const CATEGORIES = [
+  'illegal_charges',
+  'drugs_out_of_stock',
+  'refused_treatment',
+  'quality_of_care',
+  'staff_conduct',
+  'id_card',
+  'enrolment_issue',
+  'referral_delay',
+  'service_delay',
+  'other',
+];
 const label = (s: string) => s.toLowerCase().replace(/_/g, ' ');
 
-const card = 'rounded-2xl border border-slate-200 dark:border-slate-800 bg-white dark:bg-slate-900';
-const input = 'w-full rounded-xl border border-slate-200 dark:border-slate-700 bg-white dark:bg-slate-950 px-3 py-2 text-sm text-slate-900 dark:text-slate-100';
-const btn = 'inline-flex items-center gap-2 px-3 py-2 rounded-xl text-xs font-bold border border-slate-200 dark:border-slate-700 text-slate-700 dark:text-slate-200 hover:bg-slate-50 dark:hover:bg-slate-800 disabled:opacity-50';
-const primary = 'inline-flex items-center gap-2 px-3 py-2 rounded-xl text-xs font-bold text-white bg-[#3b6102] hover:bg-[#2f4e02] disabled:opacity-50';
+const card = 'card-base';
+const input = 'input-base !py-2';
+const btn = 'inline-flex items-center gap-2 px-3 py-2 rounded-xl text-xs font-semibold border border-paper-300 dark:border-surface-border bg-white dark:bg-surface-card text-[#0e2a2d] dark:text-[#dcebe8] hover:border-brand-300 dark:hover:border-brand-600 disabled:opacity-50 transition-colors';
+const primary = 'inline-flex items-center gap-2 px-3 py-2 rounded-xl text-xs font-semibold text-white bg-brand-600 hover:bg-brand-700 disabled:opacity-50 transition-colors';
 
 function stageTone(stage: string) {
   if (stage === 'RESOLVED' || stage === 'CLOSED') return 'bg-emerald-50 text-emerald-800 dark:bg-emerald-950/40 dark:text-emerald-300';
@@ -96,10 +107,11 @@ export default function CasesPage() {
   return (
     <div className="space-y-6">
       <RoleNotice path="/cases" />
-      <header className="flex flex-wrap items-start justify-between gap-4">
+      <header className="flex flex-wrap items-end justify-between gap-4">
         <div>
-          <h1 className="text-xl font-bold text-slate-900 dark:text-white">Cases</h1>
-          <p className="text-xs text-slate-500 dark:text-slate-400 mt-1 max-w-2xl">
+          <p className="eyebrow">Enrollees · Case Management</p>
+          <h1 className="font-editorial text-[32px] leading-tight text-[#0e2a2d] dark:text-white mt-1">Complaints &amp; Cases</h1>
+          <p className="text-sm text-[#3e5759] dark:text-[#94b3b0] mt-1 max-w-2xl">
             Complaints from enrollees: illegal charges at a facility, drugs out of stock, refused or poor care, delays. A case stays open until its outcome is
             recorded. Referring it to a team does not resolve it.
             {isLiaison && <> You are signed in as the liaison for <strong>{me.mdaName}</strong> and see only cases referred to it.</>}
@@ -109,16 +121,16 @@ export default function CasesPage() {
       </header>
 
       {summary && (
-        <section aria-label="Summary" className="grid gap-3 grid-cols-2 sm:grid-cols-4">
+        <section aria-label="Summary" className="grid gap-4 grid-cols-2 sm:grid-cols-4">
           {[
             ['Open', STAGES.filter((s) => s !== 'RESOLVED' && s !== 'CLOSED').reduce((n, s) => n + (summary.byStage[s] ?? 0), 0)],
             ['Overdue', summary.overdue],
             ['Awaiting team response', summary.referralsAwaitingResponse],
             ['Resolved', (summary.byStage.RESOLVED ?? 0) + (summary.byStage.CLOSED ?? 0)],
           ].map(([k, v]) => (
-            <div key={k as string} className={`${card} p-4`}>
-              <p className="text-[11px] font-semibold text-slate-500 uppercase tracking-wide">{k}</p>
-              <p className={`text-2xl font-bold tabular-nums mt-1 ${k === 'Overdue' && Number(v) > 0 ? 'text-rose-700 dark:text-rose-400' : 'text-slate-900 dark:text-white'}`}>{v as number}</p>
+            <div key={k as string} className={`${card} p-5`}>
+              <p className="eyebrow">{k}</p>
+              <p className={`font-editorial text-3xl tabular-nums mt-2 ${k === 'Overdue' && Number(v) > 0 ? 'text-coral-700 dark:text-coral-400' : 'text-[#0e2a2d] dark:text-white'}`}>{v as number}</p>
             </div>
           ))}
         </section>
@@ -126,14 +138,14 @@ export default function CasesPage() {
 
       <section aria-label="Filters" className="flex flex-wrap gap-2 items-end">
         <div>
-          <label className="block text-[11px] font-semibold text-slate-500 mb-1" htmlFor="f-stage">Stage</label>
+          <label className="block text-[11px] font-semibold text-slate-600 dark:text-[#94b3b0] mb-1" htmlFor="f-stage">Stage</label>
           <select id="f-stage" className={input} value={filters.stage ?? ''} onChange={(e) => setFilters({ ...filters, stage: e.target.value || undefined })}>
             <option value="">Any</option>
             {STAGES.map((s) => <option key={s} value={s}>{label(s)}</option>)}
           </select>
         </div>
         <div>
-          <label className="block text-[11px] font-semibold text-slate-500 mb-1" htmlFor="f-cat">Category</label>
+          <label className="block text-[11px] font-semibold text-slate-600 dark:text-[#94b3b0] mb-1" htmlFor="f-cat">Category</label>
           <select id="f-cat" className={input} value={filters.category ?? ''} onChange={(e) => setFilters({ ...filters, category: e.target.value || undefined })}>
             <option value="">Any</option>
             {CATEGORIES.map((c) => <option key={c} value={c}>{label(c)}</option>)}
@@ -157,7 +169,7 @@ export default function CasesPage() {
       <div className="grid gap-6 lg:grid-cols-[minmax(0,1fr)_minmax(0,1.2fr)]">
         <section aria-label="Cases" className={`${card} overflow-hidden`}>
           {cases === null ? (
-            <p className="p-4 text-xs text-slate-500">{error ? 'Not loaded.' : 'Loading…'}</p>
+            <p className="p-4 text-xs text-slate-600 dark:text-[#94b3b0]">{error ? 'Not loaded.' : 'Loading…'}</p>
           ) : cases.length === 0 ? (
             <p className="p-4 text-xs text-slate-600 dark:text-slate-300">No cases match.</p>
           ) : (
@@ -169,11 +181,11 @@ export default function CasesPage() {
                     className={`w-full text-left p-4 hover:bg-slate-50 dark:hover:bg-slate-800/50 ${selected?.id === c.id ? 'bg-slate-50 dark:bg-slate-800/50' : ''}`}
                   >
                     <div className="flex items-center justify-between gap-2">
-                      <span className="text-xs font-mono text-slate-500">{c.ticketNumber}</span>
+                      <span className="text-xs font-mono text-slate-600 dark:text-[#94b3b0]">{c.ticketNumber}</span>
                       <span className={`text-[11px] font-bold px-2 py-0.5 rounded-full ${stageTone(c.caseStage)}`}>{label(c.caseStage)}</span>
                     </div>
                     <p className="text-sm font-semibold text-slate-900 dark:text-white mt-1 line-clamp-2">{c.summary || c.subject}</p>
-                    <p className="text-[11px] text-slate-500 mt-1 flex flex-wrap gap-x-3 gap-y-1">
+                    <p className="text-[11px] text-slate-600 dark:text-[#94b3b0] mt-1 flex flex-wrap gap-x-3 gap-y-1">
                       <span>{label(c.category ?? 'unclassified')}</span>
                       {c.lga && <span>{c.lga}</span>}
                       {c.responsibleMda && <span>{c.responsibleMda}</span>}
@@ -190,7 +202,7 @@ export default function CasesPage() {
 
         <section aria-label="Case detail">
           {!selected ? (
-            <div className={`${card} p-6 text-xs text-slate-500 flex items-center gap-2`}><ClipboardList className="w-4 h-4" /> Choose a case to work it.</div>
+            <div className={`${card} p-6 text-xs text-slate-600 dark:text-[#94b3b0] flex items-center gap-2`}><ClipboardList className="w-4 h-4" /> Choose a case to work it.</div>
           ) : (
             <CaseDetail c={selected} members={members} busy={busy} isLiaison={isLiaison} liaisonMda={me.mdaName ?? null} act={act} />
           )}
@@ -206,6 +218,8 @@ function CaseDetail({ c, members, busy, isLiaison, liaisonMda, act }: {
   const [nextStage, setNextStage] = useState('');
   const [outcome, setOutcome] = useState('');
   const [note, setNote] = useState('');
+  const [preferredTime, setPreferredTime] = useState('');
+  const [callbackNotice, setCallbackNotice] = useState<string | null>(null);
   const [refer, setRefer] = useState({ mdaName: '', liaisonName: '', liaisonContact: '', note: '', dueAt: '' });
   const [reply, setReply] = useState<Record<string, string>>({});
   const [notified, setNotified] = useState({ channel: 'phone', note: '' });
@@ -215,13 +229,13 @@ function CaseDetail({ c, members, busy, isLiaison, liaisonMda, act }: {
       <article className={`${card} p-5`}>
         <div className="flex flex-wrap items-start justify-between gap-3">
           <div className="min-w-0">
-            <p className="text-xs font-mono text-slate-500">{c.ticketNumber}</p>
+            <p className="text-xs font-mono text-slate-600 dark:text-[#94b3b0]">{c.ticketNumber}</p>
             <h2 className="text-base font-bold text-slate-900 dark:text-white mt-1">{c.summary || c.subject}</h2>
           </div>
           <span className={`text-[11px] font-bold px-2 py-1 rounded-full ${stageTone(c.caseStage)}`}>{label(c.caseStage)}</span>
         </div>
         <dl className="grid grid-cols-2 gap-x-4 gap-y-2 text-xs mt-4">
-          <dt className="text-slate-500">Reporter</dt>
+          <dt className="text-slate-600 dark:text-[#94b3b0]">Reporter</dt>
           <dd className="text-slate-900 dark:text-slate-100">
             {c.isAnonymous && !c.contactId ? (
               <span className="inline-flex items-center gap-1"><EyeOff className="w-3 h-3" /> Withheld: the enrollee asked not to be named</span>
@@ -229,17 +243,17 @@ function CaseDetail({ c, members, busy, isLiaison, liaisonMda, act }: {
               <>{c.contact?.addressAs ? `${c.contact.addressAs} · ` : ''}{c.contact?.fullName} {c.contact?.phoneNumber ? `· ${c.contact.phoneNumber}` : ''}</>
             )}
           </dd>
-          <dt className="text-slate-500">Category</dt><dd>{label(c.category ?? 'unclassified')}</dd>
-          <dt className="text-slate-500">Where</dt><dd>{[c.community, c.ward, c.lga].filter(Boolean).join(', ') || 'Not given yet'}</dd>
-          <dt className="text-slate-500">Responsible team</dt><dd>{c.responsibleMda ?? 'Not set'}</dd>
-          <dt className="text-slate-500">Assigned to</dt><dd>{c.assignedUser?.fullName ?? 'Nobody'}</dd>
-          <dt className="text-slate-500">Deadline</dt>
+          <dt className="text-slate-600 dark:text-[#94b3b0]">Category</dt><dd>{label(c.category ?? 'unclassified')}</dd>
+          <dt className="text-slate-600 dark:text-[#94b3b0]">Where</dt><dd>{[c.community, c.ward, c.lga].filter(Boolean).join(', ') || 'Not given yet'}</dd>
+          <dt className="text-slate-600 dark:text-[#94b3b0]">Responsible team</dt><dd>{c.responsibleMda ?? 'Not set'}</dd>
+          <dt className="text-slate-600 dark:text-[#94b3b0]">Assigned to</dt><dd>{c.assignedUser?.fullName ?? 'Nobody'}</dd>
+          <dt className="text-slate-600 dark:text-[#94b3b0]">Deadline</dt>
           <dd className={c.overdue ? 'text-rose-700 dark:text-rose-400 font-semibold' : ''}>{c.dueAt ? new Date(c.dueAt).toLocaleDateString() : 'None'}{c.overdue ? ' (overdue)' : ''}</dd>
-          {c.resolutionOutcome && (<><dt className="text-slate-500">Outcome</dt><dd>{c.resolutionOutcome}</dd></>)}
-          {c.citizenNotifiedAt && (<><dt className="text-slate-500">Enrollee told</dt><dd>{new Date(c.citizenNotifiedAt).toLocaleString()}</dd></>)}
+          {c.resolutionOutcome && (<><dt className="text-slate-600 dark:text-[#94b3b0]">Outcome</dt><dd>{c.resolutionOutcome}</dd></>)}
+          {c.citizenNotifiedAt && (<><dt className="text-slate-600 dark:text-[#94b3b0]">Enrollee told</dt><dd>{new Date(c.citizenNotifiedAt).toLocaleString()}</dd></>)}
         </dl>
         <div className="mt-4">
-          <p className="text-[11px] font-semibold text-slate-500 uppercase tracking-wide">In the enrollee&apos;s words</p>
+          <p className="text-[11px] font-semibold text-slate-600 dark:text-[#94b3b0] uppercase tracking-wide">In the enrollee&apos;s words</p>
           <p className="text-sm text-slate-800 dark:text-slate-200 mt-1 whitespace-pre-wrap">{c.description}</p>
         </div>
       </article>
@@ -249,7 +263,7 @@ function CaseDetail({ c, members, busy, isLiaison, liaisonMda, act }: {
           <h3 className="text-sm font-bold text-slate-900 dark:text-white">Work the case</h3>
           <div className="grid gap-3 sm:grid-cols-2">
             <div>
-              <label className="block text-[11px] font-semibold text-slate-500 mb-1" htmlFor="assign">Assign to</label>
+              <label className="block text-[11px] font-semibold text-slate-600 dark:text-[#94b3b0] mb-1" htmlFor="assign">Assign to</label>
               <select id="assign" className={input} value={c.assignedUserId ?? ''} disabled={busy}
                 onChange={(e) => act(() => api.cases.assign(c.id, e.target.value || null))}>
                 <option value="">Nobody</option>
@@ -257,7 +271,7 @@ function CaseDetail({ c, members, busy, isLiaison, liaisonMda, act }: {
               </select>
             </div>
             <div>
-              <label className="block text-[11px] font-semibold text-slate-500 mb-1" htmlFor="cat">Category</label>
+              <label className="block text-[11px] font-semibold text-slate-600 dark:text-[#94b3b0] mb-1" htmlFor="cat">Category</label>
               <select id="cat" className={input} value={c.category ?? ''} disabled={busy}
                 onChange={(e) => act(() => api.cases.classify(c.id, { category: e.target.value }))}>
                 <option value="">Unclassified</option>
@@ -269,9 +283,28 @@ function CaseDetail({ c, members, busy, isLiaison, liaisonMda, act }: {
           <form className="space-y-2" onSubmit={(e) => {
             e.preventDefault();
             if (!nextStage) return;
-            act(() => api.cases.moveStage(c.id, { stage: nextStage, ...(outcome ? { outcome } : {}), ...(note ? { note } : {}) }).then(() => { setNextStage(''); setOutcome(''); setNote(''); }));
+            setCallbackNotice(null);
+            act(() =>
+              api.cases
+                .moveStage(c.id, {
+                  stage: nextStage,
+                  ...(outcome ? { outcome } : {}),
+                  ...(note ? { note } : {}),
+                  ...(nextStage === 'RESOLVED' && preferredTime.trim() ? { preferredTime: preferredTime.trim() } : {}),
+                })
+                .then((res: any) => {
+                  if (res?.resolutionCallback?.reference) {
+                    const pref = res.resolutionCallback.preferredTime ? ` (${res.resolutionCallback.preferredTime})` : '';
+                    setCallbackNotice(`Resolution callback scheduled — ref ${res.resolutionCallback.reference}${pref}.`);
+                  }
+                  setNextStage('');
+                  setOutcome('');
+                  setNote('');
+                  setPreferredTime('');
+                })
+            );
           }}>
-            <label className="block text-[11px] font-semibold text-slate-500" htmlFor="stage">Move to</label>
+            <label className="block text-[11px] font-semibold text-slate-600 dark:text-[#94b3b0]" htmlFor="stage">Move to</label>
             <div className="flex flex-wrap gap-2">
               <select id="stage" className={`${input} sm:w-56`} value={nextStage} onChange={(e) => setNextStage(e.target.value)}>
                 <option value="">Choose a stage…</option>
@@ -280,10 +313,27 @@ function CaseDetail({ c, members, busy, isLiaison, liaisonMda, act }: {
               <button type="submit" className={primary} disabled={busy || !nextStage}>Move</button>
             </div>
             {nextStage === 'RESOLVED' && (
-              <textarea className={input} rows={2} required value={outcome} onChange={(e) => setOutcome(e.target.value)}
-                placeholder="What was actually done? (required: a referral is not an outcome)" />
+              <>
+                <textarea className={input} rows={2} required value={outcome} onChange={(e) => setOutcome(e.target.value)}
+                  placeholder="What was actually done? (required: a referral is not an outcome)" />
+                <input
+                  className={input}
+                  value={preferredTime}
+                  onChange={(e) => setPreferredTime(e.target.value)}
+                  placeholder="Convenient callback time for the enrollee (optional, e.g. tomorrow at 10am)"
+                  aria-label="Convenient callback time"
+                />
+                <p className="text-[11px] text-slate-600 dark:text-[#94b3b0]">
+                  Resolving this case automatically queues a callback for the enrollee in the Callback Queue.
+                </p>
+              </>
             )}
             <input className={input} value={note} onChange={(e) => setNote(e.target.value)} placeholder="Note for the history (optional)" />
+            {callbackNotice && (
+              <p role="status" className="text-xs font-semibold text-emerald-700 dark:text-emerald-300 bg-emerald-50 dark:bg-emerald-950/40 border border-emerald-200 dark:border-emerald-800 rounded-xl px-3 py-2">
+                {callbackNotice}
+              </p>
+            )}
           </form>
 
           <form className="space-y-2" onSubmit={(e) => {
@@ -296,15 +346,52 @@ function CaseDetail({ c, members, busy, isLiaison, liaisonMda, act }: {
               ...(refer.dueAt ? { dueAt: refer.dueAt } : {}),
             }).then(() => setRefer({ mdaName: '', liaisonName: '', liaisonContact: '', note: '', dueAt: '' })));
           }}>
-            <p className="text-[11px] font-semibold text-slate-500 uppercase tracking-wide">Refer to a team</p>
+            <p className="text-[11px] font-semibold text-slate-600 dark:text-[#94b3b0] uppercase tracking-wide">Refer to a team</p>
+            <div className="flex flex-wrap gap-1.5">
+              {[
+                'Quality Assurance & Standards',
+                'Enrolment & ID Cards',
+                'Claims & Billing',
+                'Provider Network',
+                'Enrollee Support Desk',
+              ].map((team) => (
+                <button
+                  key={team}
+                  type="button"
+                  onClick={() => setRefer({ ...refer, mdaName: team })}
+                  className={`px-2 py-0.5 rounded-full text-[11px] border transition-colors ${
+                    refer.mdaName === team
+                      ? 'bg-emerald-600 text-white border-emerald-600'
+                      : 'bg-white dark:bg-slate-900 text-slate-600 dark:text-slate-300 border-slate-300 dark:border-slate-700 hover:border-emerald-500'
+                  }`}
+                >
+                  {team}
+                </button>
+              ))}
+            </div>
             <div className="grid gap-2 sm:grid-cols-2">
-              <input className={input} required value={refer.mdaName} onChange={(e) => setRefer({ ...refer, mdaName: e.target.value })} placeholder="Team (e.g. Quality Assurance, Enrolment)" aria-label="Team name" />
+              <input
+                className={input}
+                required
+                list="plaschema-referral-teams"
+                value={refer.mdaName}
+                onChange={(e) => setRefer({ ...refer, mdaName: e.target.value })}
+                placeholder="Team (e.g. Quality Assurance & Standards)"
+                aria-label="Team name"
+              />
+              <datalist id="plaschema-referral-teams">
+                <option value="Quality Assurance & Standards" />
+                <option value="Enrolment & ID Cards" />
+                <option value="Claims & Billing" />
+                <option value="Provider Network" />
+                <option value="Enrollee Support Desk" />
+              </datalist>
               <input type="date" className={input} value={refer.dueAt} onChange={(e) => setRefer({ ...refer, dueAt: e.target.value })} aria-label="Response due" />
               <input className={input} value={refer.liaisonName} onChange={(e) => setRefer({ ...refer, liaisonName: e.target.value })} placeholder="Liaison officer (optional)" aria-label="Liaison officer" />
               <input className={input} value={refer.liaisonContact} onChange={(e) => setRefer({ ...refer, liaisonContact: e.target.value })} placeholder="Liaison contact (optional)" aria-label="Liaison contact" />
             </div>
             <input className={input} value={refer.note} onChange={(e) => setRefer({ ...refer, note: e.target.value })} placeholder="What you are asking the team to do" aria-label="Referral note" />
-            {c.isAnonymous && <p className="text-[11px] text-slate-500 flex items-center gap-1"><ShieldCheck className="w-3 h-3" /> The reporter&apos;s identity is not shared with the team.</p>}
+            {c.isAnonymous && <p className="text-[11px] text-slate-600 dark:text-[#94b3b0] flex items-center gap-1"><ShieldCheck className="w-3 h-3" /> The reporter&apos;s identity is not shared with the team.</p>}
             <button type="submit" className={btn} disabled={busy}><Send className="w-3.5 h-3.5" /> Refer</button>
           </form>
 
@@ -313,7 +400,7 @@ function CaseDetail({ c, members, busy, isLiaison, liaisonMda, act }: {
               e.preventDefault();
               act(() => api.cases.citizenNotified(c.id, { channel: notified.channel, ...(notified.note ? { note: notified.note } : {}) }));
             }}>
-              <p className="text-[11px] font-semibold text-slate-500 uppercase tracking-wide">Record that the enrollee was told the outcome</p>
+              <p className="text-[11px] font-semibold text-slate-600 dark:text-[#94b3b0] uppercase tracking-wide">Record that the enrollee was told the outcome</p>
               <div className="flex flex-wrap gap-2">
                 <select className={`${input} sm:w-40`} value={notified.channel} onChange={(e) => setNotified({ ...notified, channel: e.target.value })} aria-label="How they were told">
                   <option value="phone">Phone call</option><option value="WhatsApp">WhatsApp</option><option value="in person">In person</option><option value="letter">Letter</option>
@@ -329,7 +416,7 @@ function CaseDetail({ c, members, busy, isLiaison, liaisonMda, act }: {
       <article className={`${card} p-5`}>
         <h3 className="text-sm font-bold text-slate-900 dark:text-white">Team referrals</h3>
         {(c.referrals ?? []).length === 0 ? (
-          <p className="text-xs text-slate-500 mt-2">Not referred.</p>
+          <p className="text-xs text-slate-600 dark:text-[#94b3b0] mt-2">Not referred.</p>
         ) : (
           <ul className="mt-3 space-y-3">
             {c.referrals.map((r: any) => (
@@ -357,13 +444,13 @@ function CaseDetail({ c, members, busy, isLiaison, liaisonMda, act }: {
         <article className={`${card} p-5`}>
           <h3 className="text-sm font-bold text-slate-900 dark:text-white">Call record</h3>
           {c.calls?.withheld ? (
-            <p className="mt-2 text-xs text-slate-500">The call record is withheld: it identifies the reporter of a confidential report.</p>
+            <p className="mt-2 text-xs text-slate-600 dark:text-[#94b3b0]">The call record is withheld: it identifies the reporter of a confidential report.</p>
           ) : (
             <ul className="mt-3 space-y-3">
               {c.calls.items.map((call: any) => (
                 <li key={call.id} className="text-xs space-y-2">
                   <div className="flex flex-wrap items-center justify-between gap-2">
-                    <span className="text-slate-500">
+                    <span className="text-slate-600 dark:text-[#94b3b0]">
                       {new Date(call.startedAt).toLocaleString()} · {Math.floor((call.durationSeconds || 0) / 60)}m {(call.durationSeconds || 0) % 60}s
                     </span>
                     <CallRecordingPlayer callId={call.id} playable={call.recordingPlayable} />
@@ -375,7 +462,7 @@ function CaseDetail({ c, members, busy, isLiaison, liaisonMda, act }: {
                       <p className="mt-1 whitespace-pre-wrap text-slate-600 dark:text-slate-300">{call.transcript}</p>
                     </details>
                   ) : (
-                    <p className="text-slate-500">No transcript is held for this call.</p>
+                    <p className="text-slate-600 dark:text-[#94b3b0]">No transcript is held for this call.</p>
                   )}
                 </li>
               ))}
@@ -391,7 +478,7 @@ function CaseDetail({ c, members, busy, isLiaison, liaisonMda, act }: {
             <li key={e.id} className="text-xs">
               <span className="text-slate-400">{new Date(e.createdAt).toLocaleString()}</span>{' '}
               <span className="font-semibold text-slate-700 dark:text-slate-200">{label(e.type)}</span>
-              {e.toStage && <span className="text-slate-500"> → {label(e.toStage)}</span>}
+              {e.toStage && <span className="text-slate-600 dark:text-[#94b3b0]"> → {label(e.toStage)}</span>}
               {e.body && <p className="text-slate-600 dark:text-slate-300 whitespace-pre-wrap">{e.body}</p>}
             </li>
           ))}

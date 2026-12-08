@@ -279,7 +279,7 @@ describe('voice-local TTS providers & PCM downsampling', () => {
     expect(spitchDeadlineMs('x'.repeat(1000))).toBe(45_000);
   });
 
-  it('selects TTS provider by LOCAL_VOICE_TTS_PROVIDER or falls back Spitch -> YarnGPT -> Azure -> OpenAI -> Deepgram', () => {
+  it('selects TTS provider by LOCAL_VOICE_TTS_PROVIDER or falls back Spitch -> YarnGPT -> OpenAI -> Deepgram (never Azure)', () => {
     delete process.env.LOCAL_VOICE_TTS_PROVIDER;
     delete process.env.SPITCH_API_KEY;
     delete process.env.YARNGPT_API_KEY;
@@ -296,10 +296,11 @@ describe('voice-local TTS providers & PCM downsampling', () => {
     process.env.LOCAL_VOICE_TTS_PROVIDER = 'openai';
     expect(assistantTtsFromEnv()).toBeInstanceOf(OpenAiTts);
 
+    // Even if AZURE_SPEECH_KEY is left in env, Azure is prohibited (AGENTS.md §1.2) and must not be auto-selected.
     delete process.env.LOCAL_VOICE_TTS_PROVIDER;
     process.env.AZURE_SPEECH_KEY = 'az-key';
     process.env.AZURE_SPEECH_REGION = 'westeurope';
-    expect(assistantTtsFromEnv()).toBeInstanceOf(AzureTts);
+    expect(assistantTtsFromEnv()).toBeInstanceOf(OpenAiTts);
 
     process.env.YARNGPT_API_KEY = 'yg-test';
     expect(assistantTtsFromEnv()).toBeInstanceOf(YarnGptTts);

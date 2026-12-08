@@ -285,10 +285,11 @@ export default function CrmPage() {
     <div className="space-y-6 max-w-7xl pb-12">
       <RoleNotice path="/crm" />
       {/* Header */}
-      <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-4">
+      <div className="flex flex-col sm:flex-row sm:items-end justify-between gap-4">
         <div>
-          <h1 className="text-2xl font-extrabold text-slate-900 dark:text-white flex items-center gap-2">
-            <Users className="w-6 h-6 text-brand-700 dark:text-brand-300" /> Enrollees &amp; Contacts
+          <p className="eyebrow">Enrollees · Directory</p>
+          <h1 className="font-editorial text-[32px] leading-tight text-[#0e2a2d] dark:text-white mt-1">
+            Enrollees &amp; Contacts
           </h1>
           <p className="text-sm text-slate-600 dark:text-slate-400 mt-1">Manage enrollee profiles, enrolment enquiries and complaints.</p>
         </div>
@@ -303,8 +304,7 @@ export default function CrmPage() {
           )}
           <button
             onClick={() => setModalType(tab === 'contacts' ? 'contact' : tab === 'leads' ? 'lead' : tab === 'deals' ? 'deal' : 'ticket')}
-            className="flex items-center gap-2 px-4 py-2.5 rounded-xl text-white font-semibold transition-all text-sm shadow-md"
-            style={{ background: 'linear-gradient(135deg, #3b6102, #4d7d02)' }}
+            className="flex items-center gap-2 px-4 py-2.5 rounded-xl bg-brand-600 hover:bg-brand-700 text-white font-semibold transition-all text-sm shadow-md"
           >
             <Plus className="w-4 h-4" />
             Add {tab === 'contacts' ? 'Enrollee' : tab === 'leads' ? 'Inquiry' : tab === 'deals' ? 'Programme Record' : 'Case Ticket'}
@@ -746,9 +746,7 @@ function LeadsTable({ data, loading, onAdd, onRefresh, onDelete }: { data: any[]
       description="A lead is created when the AI qualifies a customer in conversation, or you can add one yourself."
       actions={[
         { label: 'Add a lead', primary: true, icon: Plus, onClick: onAdd },
-        { label: 'Automate this', href: '/workflows' },
       ]}
-      hint="Tip: a workflow on the “Message received” trigger can create leads automatically."
     />
   );
   return (
@@ -928,8 +926,30 @@ function DealsKanban({ data, loading, onAdd, onRefresh, onDelete, onQuote }: { d
 // ─────────────────────────── Tickets Table ────────────────────────────
 function TicketsTable({ data, loading, onAdd, onRefresh, onDelete }: { data: any[]; loading: boolean; onAdd: () => void; onRefresh: () => void; onDelete: (id: string) => void }) {
   const [changeError, setChangeError] = useState<string | null>(null);
+  const [callbackNotice, setCallbackNotice] = useState<string | null>(null);
   const updateStatus = async (id: string, status: string) => {
-    setChangeError(await patchState(`${API_URL}/api/crm/tickets/${id}/status`, { status }));
+    setChangeError(null);
+    setCallbackNotice(null);
+    const token = localStorage.getItem('ace_token');
+    try {
+      const res = await apiFetch(`${API_URL}/api/crm/tickets/${id}/status`, {
+        method: 'PATCH',
+        headers: { 'Content-Type': 'application/json', Authorization: `Bearer ${token}` },
+        body: JSON.stringify({ status }),
+      });
+      const payload = await res.json().catch(() => null);
+      if (!res.ok) {
+        setChangeError(
+          (Array.isArray(payload?.message) ? payload.message.join(' ') : payload?.message) ||
+          `That change was refused (HTTP ${res.status}).`
+        );
+      } else if (payload?.resolutionCallback?.reference) {
+        const pref = payload.resolutionCallback.preferredTime ? ` (${payload.resolutionCallback.preferredTime})` : '';
+        setCallbackNotice(`Resolution callback scheduled — ref ${payload.resolutionCallback.reference}${pref}.`);
+      }
+    } catch {
+      setChangeError('Could not reach the server to make that change.');
+    }
     onRefresh();
   };
 
@@ -945,16 +965,21 @@ function TicketsTable({ data, loading, onAdd, onRefresh, onDelete }: { data: any
     <SharedEmptyState
       icon={TicketCheck}
       title="No open tickets"
-      description="Tickets appear here when a customer reports a problem, or when a workflow opens one for you."
+      description="Tickets appear here when an enrollee reports a problem or an officer logs one."
       actions={[
         { label: 'Open a ticket', primary: true, icon: Plus, onClick: onAdd },
-        { label: 'Automate this', href: '/workflows' },
       ]}
     />
   );
   return (
     <>
       <ChangeError message={changeError} onDismiss={() => setChangeError(null)} />
+      {callbackNotice && (
+        <div role="status" className="mx-5 my-3 flex items-center justify-between gap-2 rounded-xl border border-emerald-200 dark:border-emerald-800 bg-emerald-50 dark:bg-emerald-950/40 px-3.5 py-2 text-xs font-semibold text-emerald-800 dark:text-emerald-300">
+          <span>{callbackNotice}</span>
+          <button type="button" onClick={() => setCallbackNotice(null)} className="underline text-[11px]">Dismiss</button>
+        </div>
+      )}
     <table className="w-full text-sm text-left">
       <thead className="bg-white dark:bg-slate-900/80 border border-slate-200 dark:border-slate-800 shadow-sm border-b border-slate-200 dark:border-slate-800 text-slate-600 dark:text-slate-400">
         <tr>

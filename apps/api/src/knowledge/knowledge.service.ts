@@ -56,13 +56,6 @@ function extractPlainText(buffer: Buffer, mimeType: string): string {
 }
 
 /**
- * Supabase Storage bucket name.
- * Create this bucket in: Supabase Dashboard → Storage → New Bucket
- * Set it to PRIVATE (not public) — files are served via signed URLs.
- */
-const SUPABASE_BUCKET = 'knowledge-documents';
-
-/**
  * Maximum file size allowed per upload: 50MB.
  * Larger files should be split before upload or processed via streaming.
  */
@@ -110,9 +103,7 @@ function getDocumentQueue(): Queue {
   return documentQueue;
 }
 
-// Storage lives in ../common/object-storage. It previously had a private copy here
-// that omitted the `apikey` header Supabase Storage requires, so every document upload
-// failed with an opaque HTTP 400 — see the note in that module.
+// Storage lives in ../common/object-storage (local disk STORAGE_DIR).
 
 // ─── Service ───────────────────────────────────────────────────────────────────
 
@@ -160,17 +151,17 @@ export class KnowledgeService {
   }
 
   /**
-   * Upload a document to Supabase Storage and enqueue it for async processing.
+   * Store a document on disk (common/object-storage) and enqueue it for async processing.
    *
    * Flow:
    *   1. Validate file type and size
-   *   2. Upload raw file to Supabase Storage (tenant-namespaced path)
+   *   2. Store raw file via common/object-storage (tenant-namespaced path)
    *   3. Create KnowledgeDocument record with status='PENDING'
    *   4. Enqueue a 'process_document' job in BullMQ
    *   5. Return immediately with { documentId, status: 'PENDING' }
    *
    * The BullMQ worker (document.worker.ts) picks up the job and:
-   *   - Downloads the file from Supabase Storage
+   *   - Reads the file from object storage
    *   - Chunks + embeds + upserts to Qdrant
    *   - Updates status → 'INDEXED'
    *
@@ -205,7 +196,7 @@ export class KnowledgeService {
       );
     }
 
-    // ── Store the file (Supabase or this server's disk: common/object-storage) ─
+    // ── Store the file on this server's disk (common/object-storage) ────────
     const storagePath = await uploadObject(KNOWLEDGE_BUCKET, 
       organizationId,
       data.fileName,
@@ -249,7 +240,6 @@ export class KnowledgeService {
         storageUrl: storagePath,
         mimeType: data.mimeType,
         fileName: data.fileName,
-        useSupabaseStorage: true,
       });
       jobId = job.id;
     } catch (queueErr: any) {
@@ -477,8 +467,8 @@ export class KnowledgeService {
   }
 
   /**
-   * Delete a document from both Supabase Storage and the database.
-   * Also removes all associated vector chunks from Qdrant (handled by the worker on re-index).
+   * Delete a document from both object storage and the database.
+   * Also removes all associated vector chunks from Qdrant.
    */
   async deleteDocument(organizationId: string, documentId: string, actor: Actor) {
     const doc = await prisma.knowledgeDocument.findFirst({
@@ -489,7 +479,7 @@ export class KnowledgeService {
 
     const timer = log.startTimer();
 
-    // Delete from Supabase Storage (skipped for crawled pages, whose storageUrl is
+    // Delete from object storage (skipped for crawled pages, whose storageUrl is
     // the source URL rather than a storage path).
     if (!/^https?:\/\//i.test(doc.storageUrl)) {
       await deleteObject(KNOWLEDGE_BUCKET, doc.storageUrl);

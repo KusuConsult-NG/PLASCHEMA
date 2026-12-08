@@ -32,7 +32,7 @@ import { HAUSA_WELCOME_CLIPS, HELPLINE_FAREWELL } from '../helpline';
  * unbroken one and far better than dead air.
  */
 
-export type Outcome = 'completed' | 'fallback' | 'caller_hung_up';
+export type Outcome = 'completed' | 'fallback' | 'caller_hung_up' | 'transfer';
 
 export interface TranscriptTurn {
   role: 'user' | 'agent';
@@ -498,6 +498,8 @@ export class VoiceSession {
   private turnPrebuffer: Array<{ audio: Buffer; text: string; cached: boolean; clause: boolean }> = [];
   private turnPrebufferMs = 0;
   private prebufferTimer: NodeJS.Timeout | null = null;
+  /** In-flight speculative search-knowledge prefetch reused if the LLM invokes search-knowledge after timeout. */
+  private inFlightPrefetch: { query: string; promise: Promise<any> } | null = null;
   private turnStartedAt = 0;
   private turnFirstText = 0;
   /** When the reply's first sentence was handed to the voice, and when its audio came back. */
@@ -558,6 +560,7 @@ export class VoiceSession {
   /** Buffered 20 ms caller PCM frames for the current Hausa turn (sent to Spitch on end-of-turn). */
   private turnAudio: Buffer[] = [];
   private transcribing = false;
+  private transferring = false;
   private sttAbort: AbortController | null = null;
   private finishing: Promise<void> | null = null;
   private resolveDone!: () => void;
@@ -746,7 +749,7 @@ export class VoiceSession {
 
   /** One AudioSocket audio frame from the caller. */
   onCallerAudio(frame: Buffer): void {
-    if (this.outcome) return;
+    if (this.outcome || this.transferring) return;
     this.callerIndex = Math.max(this.callerIndex + 1, this.clockIndex());
     this.recorder.add('caller', this.callerIndex, frame);
     const level = rms(frame);
@@ -1420,17 +1423,27 @@ export class VoiceSession {
           this.deps.log('voice_local_hausa_yes', { heard: lastMsg.content.slice(0, 20) });
         }
       }
+      this.inFlightPrefetch = null;
       if (!searched && prefetchSearchEnabled() && this.messages[this.messages.length - 1]?.role === 'user') {
         const words = lastCallerWords(this.messages);
         if (asksForInformation(words)) {
           const started = this.now();
+          const prefetchPromise = this.deps.runTool('search-knowledge', { query: words }).catch(() => null);
+          this.inFlightPrefetch = { query: words, promise: prefetchPromise };
+          let timedOut = false;
           const result: any = await Promise.race([
-            this.deps.runTool('search-knowledge', { query: words }).catch(() => null),
-            new Promise((r) => setTimeout(() => r(null), PREFETCH_MAX_MS)),
+            prefetchPromise,
+            new Promise((r) =>
+              setTimeout(() => {
+                timedOut = true;
+                r(null);
+              }, PREFETCH_MAX_MS),
+            ),
           ]);
+          if (!timedOut) this.inFlightPrefetch = null;
           if (abort.signal.aborted || this.outcome) return;
           const found = !!result && result.ok !== false && result?.data?.found !== false && String(result?.speak ?? '').trim() !== '';
-          this.deps.log('voice_local_prefetched_search', { ms: this.now() - started, found });
+          this.deps.log('voice_local_prefetched_search', { ms: this.now() - started, found, timedOut });
           if (found) {
             const content = JSON.stringify({ ...result, howToSpeakIt: knowledgeGuidance(result, { prefetched: true }) }).slice(0, 12_000);
             this.messages.push({ role: 'user', content: `${PREFETCHED_SEARCH_NOTE}\n${content}` });
@@ -1798,7 +1811,19 @@ export class VoiceSession {
       const started = this.now();
       let result: unknown;
       try {
-        result = await this.deps.runTool(call.function.name, args);
+        if (call.function.name === 'search-knowledge' && this.inFlightPrefetch) {
+          const pending = this.inFlightPrefetch;
+          this.inFlightPrefetch = null;
+          const reused = await pending.promise.catch(() => null);
+          if (reused && reused.ok !== false && reused?.data?.found !== false && String(reused?.speak ?? '').trim() !== '') {
+            result = reused;
+            this.deps.log('voice_local_prefetch_reused', { ms: this.now() - started });
+          } else {
+            result = await this.deps.runTool(call.function.name, args);
+          }
+        } else {
+          result = await this.deps.runTool(call.function.name, args);
+        }
         if (call.function.name === 'search-knowledge') searched = true;
       } finally {
         if (filler) clearTimeout(filler);
@@ -2031,6 +2056,61 @@ export class VoiceSession {
 
   // ── Ending ────────────────────────────────────────────────────────────────
 
+  /**
+   * Hand a live call over to a human officer: stops any in-flight AI reply,
+   * speaks a brief language-aware handoff announcement in Spitch, drains
+   * playback, and closes the AudioSocket leg with outcome `'transfer'` so
+   * Asterisk bridges the still-connected caller straight to the human officer.
+   */
+  async requestTransfer(announcement?: string): Promise<boolean> {
+    if (this.outcome || this.transferring) return false;
+    this.transferring = true;
+    this.turnAbort?.abort();
+    this.sttAbort?.abort();
+    this.turnAudio = [];
+    this.clearPrebuffer();
+    if (this.ackTimer) clearTimeout(this.ackTimer);
+    if (this.holdTimer) clearTimeout(this.holdTimer);
+    if (this.continuationTimer) clearTimeout(this.continuationTimer);
+    if (this.patienceTimer) clearTimeout(this.patienceTimer);
+    this.playQueue = [];
+
+    const defaultLine =
+      this.activeLanguage === 'ha'
+        ? "Don Allah ka dan jira, ina hada ka da jami'in PLASCHEMA yanzu."
+        : this.activeLanguage === 'pcm'
+          ? 'Abeg hold on small, I dey connect you to PLASCHEMA officer now.'
+          : 'One moment please, I am connecting you to a PLASCHEMA officer now.';
+    const line = announcement?.trim() || defaultLine;
+
+    this.transcript.push({
+      role: 'agent',
+      message: line,
+      atSecs: Math.max(0, Math.round((this.now() - this.startedAt) / 1000)),
+    });
+    this.deps.log('voice_local_transfer_requested', { language: this.activeLanguage });
+
+    try {
+      const voice = this.activeLanguage === 'ha' && this.deps.hausaVoice ? this.deps.hausaVoice : this.deps.assistantVoice;
+      const { audio } = await voice.speak(line, { personal: [] });
+      if (!this.outcome && audio.length) {
+        this.enqueue(forPlayback(audio));
+        if (this.pump) {
+          const until = this.now() + 6_000;
+          while (this.playQueue.length && this.now() < until && !this.outcome) {
+            await new Promise((r) => setTimeout(r, FRAME_MS));
+          }
+        }
+      }
+    } catch (err: any) {
+      // Never block a live human takeover if TTS fails; bridge the caller anyway.
+      this.deps.log('voice_local_transfer_announce_failed', { error: err?.message ?? String(err) });
+    }
+
+    await this.finish('transfer');
+    return true;
+  }
+
   private fail(reason: string): void {
     if (this.outcome) return;
     this.failure = reason;
@@ -2077,7 +2157,7 @@ export class VoiceSession {
 export function isGreetingReply(text: string): boolean {
   const words = text.toLowerCase().replace(/[^a-z' ]/g, ' ').split(/\s+/).filter(Boolean);
   if (!words.length || words.length > 4) return false;
-  const ok = new Set(['good', 'morning', 'afternoon', 'evening', 'day', 'hello', 'hi', 'hey', 'yes', 'yeah', 'okay', 'ok', 'alright', 'thank', 'thanks', 'you', 'sir', 'madam', 'ma', 'please', 'go', 'ahead', 'hmm', 'mm', 'uh', 'um', 'ah', 'oh', 'and', 'to', 'too', 'same', 'welcome', 'nanpan', 'excellency']);
+  const ok = new Set(['good', 'morning', 'afternoon', 'evening', 'day', 'hello', 'hi', 'hey', 'yes', 'yeah', 'okay', 'ok', 'alright', 'thank', 'thanks', 'you', 'sir', 'madam', 'ma', 'please', 'go', 'ahead', 'hmm', 'mm', 'uh', 'um', 'ah', 'oh', 'and', 'to', 'too', 'same', 'welcome', 'sarah']);
   return words.every((w) => ok.has(w));
 }
 
@@ -2154,7 +2234,7 @@ export const UNSEARCHED_OFFICE_NOTE =
  */
 const LINE_WORDS = new Set(
   (
-    'plateau platoe state government jos jihar filato gwamnatin nigeria naija citizen contact centre center i ok okay ' +
+    'plateau platoe state government jos jihar filato gwamnatin nigeria naija plaschema helpline i ok okay ' +
     'mr mrs ms dr hon rt prof engr barr alhaji hajiya chief rev pastor sir ma madam malam ' +
     'english hausa pidgin lga ward monday tuesday wednesday thursday friday saturday sunday'
   ).split(' '),
@@ -2585,8 +2665,8 @@ export function asksForInformation(said: string): boolean {
   return (/\?\s*$/.test(t) && t.split(/\s+/).length >= 3) || INFO_WORDS.test(t);
 }
 
-/** The search the line makes before the model answers is given up after this long (the model then searches itself). */
-export const PREFETCH_MAX_MS = 1_500;
+/** The search the line makes before the model answers is given up after this long (the in-flight promise is kept and reused if the model invokes search-knowledge). */
+export const PREFETCH_MAX_MS = 900;
 /** LOCAL_VOICE_PREFETCH_SEARCH=0 turns the line's own search off. */
 export function prefetchSearchEnabled(): boolean {
   return !/^(0|off|false|no)$/i.test(process.env.LOCAL_VOICE_PREFETCH_SEARCH?.trim() ?? '');

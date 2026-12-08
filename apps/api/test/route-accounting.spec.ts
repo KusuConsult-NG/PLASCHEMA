@@ -147,7 +147,25 @@ const MACHINE_FACING: Array<{ method: string; path: string; calledBy: string }> 
   { method: 'POST', path: '/api/agent-tools/check-availability', calledBy: 'ElevenLabs agent (webhook tool)' },
   { method: 'POST', path: '/api/agent-tools/search-knowledge', calledBy: 'ElevenLabs agent (webhook tool)' },
   { method: 'POST', path: '/api/agent-tools/register-enrollee', calledBy: 'ElevenLabs agent (webhook tool)' },
+  { method: 'POST', path: '/api/agent-tools/check-enrolment-status', calledBy: 'ElevenLabs agent (webhook tool)' },
   { method: 'POST', path: '/api/agent-tools/handoff', calledBy: 'ElevenLabs agent (webhook tool)' },
+
+  // ── Payments (Paystack webhook, operator payment management, public checkout callback) ──
+  { method: 'POST', path: '/api/webhooks/paystack', calledBy: 'Paystack webhook (HMAC-SHA512 x-paystack-signature)' },
+  { method: 'POST', path: '/api/payments/initiate', calledBy: 'Operator/API initiating an enrolment payment link' },
+  { method: 'GET', path: '/api/payments/status/:reference', calledBy: 'Operator/API verifying an enrolment payment status' },
+  { method: 'GET', path: '/api/public/payments/verify/:reference', calledBy: 'Enrollee browser redirected from Paystack checkout callback_url' },
+
+  // ── Automation workflows (API-only; dashboard builder removed as not relevant to PLASCHEMA) ──
+  { method: 'GET', path: '/api/workflows/capabilities', calledBy: 'API-only workflow engine (dashboard builder removed for PLASCHEMA)' },
+  { method: 'GET', path: '/api/workflows', calledBy: 'API-only workflow engine (dashboard builder removed for PLASCHEMA)' },
+  { method: 'GET', path: '/api/workflows/:id/runs', calledBy: 'API-only workflow engine (dashboard builder removed for PLASCHEMA)' },
+  { method: 'GET', path: '/api/workflows/:id', calledBy: 'API-only workflow engine (dashboard builder removed for PLASCHEMA)' },
+  { method: 'POST', path: '/api/workflows', calledBy: 'API-only workflow engine (dashboard builder removed for PLASCHEMA)' },
+  { method: 'PATCH', path: '/api/workflows/:id', calledBy: 'API-only workflow engine (dashboard builder removed for PLASCHEMA)' },
+  { method: 'DELETE', path: '/api/workflows/:id', calledBy: 'API-only workflow engine (dashboard builder removed for PLASCHEMA)' },
+  { method: 'POST', path: '/api/workflows/:id/execute', calledBy: 'API-only workflow engine (dashboard builder removed for PLASCHEMA)' },
+  { method: 'POST', path: '/api/workflows/runs/:runId/replay', calledBy: 'API-only workflow engine (dashboard builder removed for PLASCHEMA)' },
 
   // ── Post-call ingestion ────────────────────────────────────────────────
   //
@@ -188,6 +206,7 @@ const MACHINE_FACING: Array<{ method: string; path: string; calledBy: string }> 
   { method: 'GET', path: '/api/voice-local/outcome/:uuid', calledBy: 'Asterisk dialplan CURL (same server)' },
   { method: 'POST', path: '/api/voice-local/queue-event', calledBy: 'Asterisk dialplan CURL (same server): the waiting room' },
   { method: 'POST', path: '/api/voice-local/queue-callback', calledBy: 'Asterisk dialplan CURL (same server): the waiting room' },
+  { method: 'POST', path: '/api/voice-local/recording/:uuid', calledBy: 'Asterisk hangup handler curl (same server): full-call MixMonitor WAV upload' },
 
   // ── Signed file links ──────────────────────────────────────────────────
   //

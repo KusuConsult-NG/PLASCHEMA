@@ -16,6 +16,14 @@ still state-government-specific and the order in which it is being changed.
 - `scripts/setup-plaschema.js`: now the primary setup script (it still writes only after a report
   and `--apply`, and refuses a non-local database unless told otherwise).
 - The Jest cache that was committed upstream (`apps/api/.jest-cache`) is not copied, and is ignored.
+- **Spitch-only voice stack & env-configurable integrations (PR #4, 3 Dec 2026):** Removed ElevenLabs and prohibited Microsoft Azure configuration from the SIP bridge, env templates/validation, TTS auto-selection, `VoiceReadinessService`, `ProviderHealthService`, and `AGENTS.md`. Added health probes for Paystack, PLASCHEMA Enrolment API, and Twilio SMS; made enrolment paths, informal premiums, and Paystack fallback email domain env-configurable; cleaned State-government STT vocabulary and stale Supabase metadata flags.
+- **Live human takeover, full-call WAV playback, convenient-time & resolution callbacks (PR #5, 3 Dec 2026):**
+  - Active Spitch/Asterisk calls appear in the live Agent Console feed with zero ElevenLabs config.
+  - Clicking "Transfer to a person" speaks a language-aware Spitch handoff announcement (`en`/`ha`/`pcm`) and transfers the call to PLASCHEMA's human agent queue over Asterisk `PJSIP`.
+  - Asterisk `MixMonitor` records full-call WAV audio (including post-takeover human audio) and uploads it to `/api/voice-local/recording/:uuid` for playback on Call History and Cases.
+  - AI agent (`request-callback`) and dashboard (`/callbacks`) support booking and rescheduling callbacks at the enrollee's convenient time (`preferredTime` natural WAT phrases or explicit `scheduledFor`/`dueAt`) and remember it on `contact.metadata.preferredCallbackTime`.
+  - Resolving a case (`POST /api/cases/:id/stage`) or CRM ticket (`PATCH /api/crm/tickets/:id/status`) automatically queues a resolution callback (without duplicating open callbacks, honouring saved convenient times, skipping anonymous/withheld callers).
+- **GitHub branch protection on `main` (3 Dec 2026):** Enforced PR-only merges (`enforce_admins: true`, `strict: true`) requiring both `build-and-test` and `disaster-recovery-drill` CI checks.
 
 ## Still state-government-specific
 
@@ -41,20 +49,17 @@ Done:
 - The State's recorded Hausa welcome (`data/voice-assets/hausa/welcome.wav`) is removed: it named the
   State line. Until PLASCHEMA records its own, the Hausa welcome is synthesised.
 
+- **Enrolment, payments, photo links & P9 test mode (completed 3 Dec 2026, PR #2):**
+  - Typed PLASCHEMA Enrolment Service adapter (`apps/api/src/enrolment/`): HTTP adapter (`PLASCHEMA_ENROLMENT_API_URL` + `PLASCHEMA_ENROLMENT_API_KEY`), mock adapter (`PLASCHEMA_ENROLMENT_ADAPTER=mock`), and graceful fallback to `enrollment-pending` + callback when unconfigured or unreachable, plus the `check-enrolment-status` agent/local voice tool.
+  - Paystack payment collection behind a swap-ready `PaymentProvider` interface (`apps/api/src/payments/`): checkout link generation during enrolment, HMAC-SHA512 webhook verification (`POST /api/webhooks/paystack`), status check endpoints, and idempotent `PENDING` → `PAID` transition triggering enrolment finalization.
+  - HMAC-SHA256 signed, expiring web photo-upload links delivered via Meta WhatsApp Cloud API when configured, with automatic Twilio SMS fallback when no WhatsApp number is set, and channel-aware Sarah prompts/tool replies (`WHATSAPP` → "WhatsApp link", `SMS` → "SMS link", `NONE` → never promises a link).
+  - Real-model integration mode (`RUN_REAL_MODEL_TESTS=1`, `test/voice-local-p9-real-model.spec.ts`), `P9-full` scenario, `--scenario <pattern>` filter in `conversation-check.ts`, `scripts/test-live-call-p9.js`, and `docs/LIVE_CALL_P9_CHECKLIST.md`.
+- **PLASCHEMA complaint team routing (completed 3 Dec 2026):** `create-ticket` now routes PLASCHEMA complaints to PLASCHEMA's own teams (`Quality Assurance & Standards`, `Enrolment & ID Cards`, `Claims & Billing`, `Provider Network`, `Enrollee Support Desk`) via `apps/api/src/agent-tools/plaschema-routing.ts` instead of State MDAs (`JMDB`, `SUBEB`, `Central Citizen Desk`).
+
 Still to do before any live call:
 
-- **Real-model check.** `AGENTS.md` requires `conversation-check.js` and the call replay against the
-  real model before a script change goes live. CI uses a fake model, which proves only the checker.
-  The scenarios in `apps/api/src/voice-local/conversation-check.ts` are now PLASCHEMA calls (3 Dec
-  2026): P1 a premium answered from the index, P2 an illegal charge read back and registered, P3 drugs
-  out of stock, P4 a facility search in the LGA on file, P5 an enrolment status check (callback, never
-  "you are covered"), P6 a lost ID card, P7 a medical emergency (112 first), P8 a matter that is not
-  PLASCHEMA's (referred, never logged), P9 joining by phone, plus the go-live checklist items and the
-  language choice. Their stand-in knowledge answers repeat `scripts/plaschema-knowledge-base`, so the
-  premiums and provider names in them are still for PLASCHEMA to confirm. Not yet run against the real
-  model. The cases in `data/voice-replay-cases.json` are still State calls.
-- **Native-speaker review** of the Hausa and Pidgin lines in `helpline.ts`, and of the Hausa and Pidgin
-  caller lines in the conversation check's language scenarios (L-ha, L-pcm).
+- **Real-model check.** `AGENTS.md` requires `conversation-check.js` (and `RUN_REAL_MODEL_TESTS=1` for `P9` / `P9-full`, see `docs/LIVE_CALL_P9_CHECKLIST.md`) against the real configured LLM once `OPENAI_API_KEY` is in place.
+- **Native-speaker review** of the Hausa and Pidgin lines in `helpline.ts`, and of the Hausa and Pidgin caller lines in the conversation check's language scenarios (`L-ha`, `L-pcm`).
 - **Fixed 3 Dec 2026:** three State lines a caller still heard or read: the PHASE 3 question after a
   profile save ("how may the Plateau State Government assist you"), the WhatsApp closing message
   (State website and social accounts, now PLASCHEMA's website, helpline and email), and the line's
@@ -73,9 +78,6 @@ Still to do before any live call:
   webhook, the local line renders the agency's welcome at the call's clock ("Good morning").
   `deploy/*/PHASE3.md` still describes the State line's Governor greeting;
   they are records of that deployment and are covered by section 4.
-- The `create-ticket` back end still classifies and routes by State sector and MDA
-  (`routedToMda`, `caseClassFor`). PLASCHEMA complaints arrive as `Healthcare`; routing them to
-  PLASCHEMA's own teams (quality assurance, enrolment) is a follow-up.
 
 ### 2. Knowledge and seed data
 
@@ -86,12 +88,7 @@ Still to do before any live call:
 `build-mda-knowledge.js`, `enrich-mda-projects.js`, `apply-verified-leadership.js`,
 `fix-stale-leadership.js`, `update-state-info-center.js`) and their npm scripts. The retrieval tests that
 used the State's events list now use a test fixture (`apps/api/test/fixtures/long-events-lineup.md`).
-
-Still to do:
-
-| Where | What |
-|---|---|
-| `data/voice-replay-cases.json` | Replay cases are real State contact-centre calls. PLASCHEMA needs its own cases once it takes calls. |
+The inherited State contact-centre call IDs in `data/voice-replay-cases.json` have been removed (`bootstrapPendingFirstCalls: true`); add PLASCHEMA's own recorded calls there once the line takes live calls.
 
 The PLASCHEMA knowledge base is `scripts/plaschema-knowledge-base/` (5 files) plus the FAQs in
 `setup-plaschema.js` (`npm run plaschema:setup`). Its facts must be checked against `plaschema.pl.gov.ng`
@@ -107,6 +104,7 @@ Done in the clean-up:
 - "Citizen" reads "enrollee" across the dashboard, and case referrals, liaisons and knowledge owners
   say "team" in place of "MDA". The data fields underneath (`mdaName`, `responsibleMda`,
   `citizenNotifiedAt`, the `citizens` metric) are unchanged.
+- Case referral form (`apps/web/src/app/cases/page.tsx`) now offers PLASCHEMA's teams (`Quality Assurance & Standards`, `Enrolment & ID Cards`, `Claims & Billing`, `Provider Network`, `Enrollee Support Desk`) via quick-select chips and datalist while still allowing custom team names.
 
 Also done:
 
@@ -119,8 +117,7 @@ Also done:
 
 Still to do:
 
-- Referral teams are free text. PLASCHEMA's real teams (quality assurance, enrolment, claims) should
-  be confirmed and offered as a list.
+- Confirm final PLASCHEMA team names with PLASCHEMA staff before launch.
 
 ### 4. Deployment
 

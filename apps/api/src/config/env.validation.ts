@@ -47,31 +47,115 @@ export const ENV_SPECS: EnvSpec[] = [
   { key: 'WHATSAPP_APP_SECRET', required: true, description: 'Meta App Secret for X-Hub-Signature-256 verification', rejectPlaceholder: true },
   { key: 'WHATSAPP_VERIFY_TOKEN', required: true, description: 'Webhook verify token set on Meta Developer Console', rejectPlaceholder: true },
 
-  // ─── Paystack (Optional until payments enabled) ────────────────────────────────
+  // ─── PLASCHEMA External Enrolment API (Optional — falls back to local queue) ──
+  {
+    key: 'PLASCHEMA_ENROLMENT_API_URL',
+    required: false,
+    description:
+      'Base URL of PLASCHEMA\'s live enrolment system. Without it (and PLASCHEMA_ENROLMENT_API_KEY), ' +
+      'registrations stay in the local enrollment-pending queue and status checks offer a desk-officer callback.',
+  },
+  {
+    key: 'PLASCHEMA_ENROLMENT_API_KEY',
+    required: false,
+    description: 'API key for authenticating against PLASCHEMA_ENROLMENT_API_URL.',
+  },
+  {
+    key: 'PLASCHEMA_ENROLMENT_ADAPTER',
+    required: false,
+    description: 'Optional enrolment adapter override ("mock" for local dev/testing; unset uses HTTP when URL+key are set).',
+  },
+  {
+    key: 'PLASCHEMA_ENROLMENT_TIMEOUT_MS',
+    required: false,
+    description: 'HTTP timeout in milliseconds for PLASCHEMA enrolment API calls (default 10000).',
+  },
+  {
+    key: 'PLASCHEMA_ENROLMENT_CREATE_PATH',
+    required: false,
+    description: 'Optional path override for live enrolment creation on PLASCHEMA_ENROLMENT_API_URL (default /enrolments).',
+  },
+  {
+    key: 'PLASCHEMA_ENROLMENT_STATUS_PATH',
+    required: false,
+    description: 'Optional path override for live enrolment status lookup on PLASCHEMA_ENROLMENT_API_URL (default /enrolments/status).',
+  },
+  {
+    key: 'PLASCHEMA_ENROLMENT_ACTIVATE_PATH',
+    required: false,
+    description: 'Optional path override for payment activation on PLASCHEMA_ENROLMENT_API_URL (default /enrolments/activate).',
+  },
+  {
+    key: 'PLASCHEMA_INFORMAL_INDIVIDUAL_NAIRA',
+    required: false,
+    description: 'Optional Naira premium override for the Informal Sector Individual plan (default 12000).',
+  },
+  {
+    key: 'PLASCHEMA_INFORMAL_FAMILY_NAIRA',
+    required: false,
+    description: 'Optional Naira premium override for the Informal Sector Family plan (default 50000).',
+  },
+
+  // ─── Payment Collection (Paystack behind PaymentProvider interface) ──────────
+  {
+    key: 'PAYMENT_PROVIDER',
+    required: false,
+    description: 'Payment provider selector: paystack | mock (defaults to paystack when PAYSTACK_SECRET_KEY is set).',
+  },
+  {
+    key: 'PAYSTACK_SECRET_KEY',
+    required: false,
+    description:
+      'Paystack secret key for generating enrolment payment links and verifying transactions. ' +
+      'Without it, enrolments stay marked paymentStatus=PENDING for manual reconciliation.',
+  },
+  {
+    key: 'PAYSTACK_WEBHOOK_SECRET',
+    required: false,
+    description: 'Optional separate secret for verifying X-Paystack-Signature webhooks (defaults to PAYSTACK_SECRET_KEY).',
+  },
+  {
+    key: 'PAYSTACK_BASE_URL',
+    required: false,
+    description: 'Optional Paystack API base URL override (default https://api.paystack.co).',
+  },
+  {
+    key: 'PAYSTACK_FALLBACK_EMAIL_DOMAIN',
+    required: false,
+    description: 'Fallback email domain for Paystack receipts when a phone enrollee has no email address (default enrollee.plaschema.pl.gov.ng).',
+  },
+  {
+    key: 'SELFIE_REQUIRE_SIGNED_LINK',
+    required: false,
+    description: 'Set to 1 to reject unsigned legacy photo upload links and require HMAC exp+sig query parameters.',
+  },
 
   // ─── Vector Search & Caching (Optional — falls back gracefully) ────────────────
   { key: 'QDRANT_URL', required: false, description: 'Qdrant Vector Engine URL' },
   { key: 'REDIS_URL', required: false, description: 'Redis URL for BullMQ job queues and Socket.IO adapter' },
 
-  // ─── Optional but warn if missing ─────────────────────────────────────────────
+  // ─── Voice AI Pipeline (Deepgram STT + OpenAI + Spitch TTS) ──────────────────
   { key: 'DEEPGRAM_API_KEY', required: false, description: 'Deepgram STT API key (required for voice calls)' },
-  { key: 'ELEVENLABS_API_KEY', required: false, description: 'ElevenLabs API key — TTS, and the SHARED hosted-agent workspace, usable only when ELEVENLABS_ALLOW_SHARED_WORKSPACE is set' },
-  { key: 'ELEVENLABS_ALLOW_SHARED_WORKSPACE', required: false, description: 'Set only on a single-tenant deployment: lets tenants without their own key run in the shared ELEVENLABS_API_KEY workspace, where one workspace holds every tenant’s numbers, WhatsApp lines and transcripts' },
-  { key: 'ELEVENLABS_BASE_URL', required: false, description: 'ElevenLabs host; set to a residency endpoint (api.eu.residency.elevenlabs.io) to keep data in-jurisdiction' },
-  { key: 'SIP_BRIDGE_SECRET', required: false, description: 'Shared with the SIP bridge (infra/sip-bridge): lets it ask who is calling before the agent answers, so a profiled caller is welcomed back by name. Unset, every caller is greeted as new' },
-  { key: 'STORAGE_DIR', required: false, description: 'Single-server deployment: a PERMANENT, backed-up directory for uploads and call recordings. Unset with no Supabase storage, production uploads are refused' },
+  { key: 'SPITCH_API_KEY', required: false, description: 'Spitch API key for PLASCHEMA voice TTS (lucy / jude / amina) and Hausa STT' },
+  { key: 'SPITCH_VOICE', required: false, description: 'Optional Spitch default English/Pidgin voice override (default jude)' },
+  { key: 'SPITCH_FEMALE_VOICE', required: false, description: 'Optional Spitch female voice override for Sarah (default lucy)' },
+  { key: 'SPITCH_HAUSA_VOICE', required: false, description: 'Optional Spitch Hausa voice override (default amina)' },
+  { key: 'SPITCH_SPEED', required: false, description: 'Optional Spitch speaking speed multiplier (default 1.0)' },
+  { key: 'SIP_BRIDGE_SECRET', required: false, description: 'Optional shared secret for SIP bridge caller lookup endpoint' },
+  { key: 'STORAGE_DIR', required: false, description: 'Single-server deployment: a PERMANENT, backed-up directory for uploads and call recordings' },
   { key: 'STORAGE_LINK_SECRET', required: false, description: 'Signs the expiring links to files kept on this server (STORAGE_DIR). The single-server installer generates one; unset, links are signed with a key derived from JWT_SECRET' },
-  { key: 'LOCAL_VOICE_PIPELINE', required: false, description: 'Set to 1 to answer calls on this server (Asterisk AudioSocket → Deepgram → model → Azure). Off, every call goes to the ElevenLabs agent as before' },
-  { key: 'AZURE_SPEECH_KEY', required: false, description: 'Azure Speech key for the local voice line (Nigerian English voice); without it the local line falls back to ElevenLabs' },
-  { key: 'AZURE_SPEECH_REGION', required: false, description: 'Azure Speech region of that key, e.g. westeurope or southafricanorth' },
-  { key: 'ENCRYPTION_KEY', required: false, description: 'AES-256 key (openssl rand -base64 32) for credentials at rest — unset, storing a tenant workspace key is REFUSED rather than written in the clear' },
+  { key: 'LOCAL_VOICE_PIPELINE', required: false, description: 'Set to 1 to answer calls on this server (Asterisk AudioSocket → Deepgram → OpenAI → Spitch)' },
+  {
+    key: 'LOCAL_VOICE_TRANSFER_TARGET',
+    required: false,
+    description:
+      'Optional default PBX extension or forwarding phone number for live human agent takeover when an organization has no forwardingNumber saved in Settings → Voice & Telephony.',
+  },
+  { key: 'ENCRYPTION_KEY', required: false, description: 'AES-256 key (openssl rand -base64 32) for credentials at rest — unset, storing encrypted provider credentials is REFUSED rather than written in the clear' },
   { key: 'ENCRYPTION_KEY_PREVIOUS', required: false, description: 'The key retired at the last rotation, tried only on decrypt; remove once scripts/encrypt-secrets.js --apply has re-encrypted everything' },
-  { key: 'ELEVENLABS_WEBHOOK_SECRET', required: false, description: 'Signing secret for the SHARED workspace’s post-call webhook — unset, /api/webhooks/elevenlabs returns 500 and every transcript is retried rather than trusted. A tenant with its own workspace stores its own secret and receives on /api/webhooks/elevenlabs/:organizationId instead' },
-  { key: 'CALLBACK_AUTO_DIAL', required: false, description: 'Set to 1 to ring every due callback automatically. OFF by default: an officer rings the citizen from the Callbacks page with the update they are owed, which the assistant says first' },
-  { key: 'ELEVENLABS_CONVERSATION_START_WEBHOOK', required: false, description: 'Set to 1 to have ElevenLabs ask this API who is calling as each call connects (greets a returning caller by name before they speak). OFF by default: with it on, the live line refused every call with "all circuits are busy". Takes effect at the next agent sync; test with one call before leaving it on' },
-  { key: 'ELEVENLABS_SIGNATURE_HEADER', required: false, description: 'Override the post-call signature header name (default ElevenLabs-Signature)' },
-  { key: 'TWILIO_ACCOUNT_SID', required: false, description: 'Twilio Account SID (required for Voice AI telephony)' },
-  { key: 'TWILIO_AUTH_TOKEN', required: false, description: 'Twilio Auth Token (required for Voice AI telephony)' },
+  { key: 'CALLBACK_AUTO_DIAL', required: false, description: 'Set to 1 to ring every due callback automatically. OFF by default: an officer rings the enrollee from the Callbacks page with the update they are owed' },
+  { key: 'TWILIO_ACCOUNT_SID', required: false, description: 'Twilio Account SID (SMS photo-link fallback and optional telephony)' },
+  { key: 'TWILIO_AUTH_TOKEN', required: false, description: 'Twilio Auth Token (SMS photo-link fallback and optional telephony)' },
   { key: 'TELNYX_PUBLIC_KEY', required: false, description: 'Telnyx Ed25519 public key (required to verify Telnyx webhooks)' },
   // ── Email, over HTTPS, from whichever provider is configured ──────────────
   //
@@ -188,24 +272,6 @@ export const ENV_SPECS: EnvSpec[] = [
       'every citizen wants evidence on Nigerian English rather than being flipped as a default. Set ' +
       'DEEPGRAM_MODEL=nova-3 to try it without a deploy; this is also the lever if nova-2 is ever ' +
       'retired. Ignored unless it looks like a model id.',
-  },
-  {
-    key: 'ELEVENLABS_MODEL_EN',
-    required: false,
-    description:
-      'ElevenLabs model id for ENGLISH speech (default eleven_flash_v2). Exists because a model id ' +
-      'ages out: the hardcoded eleven_turbo_v2 is deprecated, and ElevenLabs has removed models ' +
-      'outright before. On a removal every call on BOTH channels goes silent at once, because a ' +
-      'rejected TTS request returns no audio to a caller who is already connected. Set this to a ' +
-      'model the workspace offers; GET /api/diagnostics/providers lists them. Ignored unless it ' +
-      'looks like a model id.',
-  },
-  {
-    key: 'ELEVENLABS_MODEL_MULTILINGUAL',
-    required: false,
-    description:
-      'ElevenLabs model id for every NON-English language (default eleven_flash_v2_5). Same reason ' +
-      'as ELEVENLABS_MODEL_EN.',
   },
   {
     key: 'META_GRAPH_VERSION',

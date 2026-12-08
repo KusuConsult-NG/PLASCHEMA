@@ -168,6 +168,45 @@ function enrollmentFields(): Array<EnrollmentField & EnrollmentCopy> {
   return ENROLLMENT_FIELDS.map((f) => ({ ...f, ...ENROLLMENT_COPY[f.name] }));
 }
 
+export type PhotoLinkChannel = 'WHATSAPP' | 'SMS' | 'NONE';
+
+/**
+ * Channel-aware photo upload link instruction for Sarah.
+ *
+ * Ensures Sarah says "WhatsApp link" only when PLASCHEMA's WhatsApp number is
+ * configured, says "SMS link" when falling back to SMS, and NEVER promises a
+ * link when neither channel is configured or delivery failed.
+ */
+export function photoLinkChannelGuidance(channel?: PhotoLinkChannel): string {
+  if (channel === 'WHATSAPP') {
+    return (
+      'PHOTO UPLOAD LINK CHANNEL (WhatsApp active): After register-enrollee succeeds, check its result. ' +
+      'If delivery.via is "WHATSAPP", tell the caller you have sent a secure WhatsApp link to their phone to upload their photo. ' +
+      'If WhatsApp fell back to SMS (delivery.via is "SMS"), say you sent an SMS link instead. ' +
+      'If delivery.delivered is false, NEVER promise a WhatsApp or SMS link — give their reference number and say our desk officer will follow up or they can complete photo capture at any PLASCHEMA LGA office.'
+    );
+  }
+  if (channel === 'SMS') {
+    return (
+      'PHOTO UPLOAD LINK CHANNEL (SMS fallback — no WhatsApp number configured yet): After register-enrollee succeeds, check its result. ' +
+      'If delivery.via is "SMS", tell the caller you have sent a secure SMS link to their phone to upload their photo (do NOT say WhatsApp link). ' +
+      'If delivery.delivered is false, NEVER promise an SMS or WhatsApp link — give their reference number and say our desk officer will follow up or they can complete photo capture at any PLASCHEMA LGA office.'
+    );
+  }
+  if (channel === 'NONE') {
+    return (
+      'PHOTO UPLOAD LINK CHANNEL (UNAVAILABLE — neither WhatsApp nor SMS messaging is configured): ' +
+      'NEVER promise to send a WhatsApp link or SMS link to the caller\'s phone! ' +
+      'After register-enrollee succeeds, give their reference number (or enrollee ID if returned) and follow what the tool says: they can visit any PLASCHEMA LGA office or wait for a desk officer to follow up.'
+    );
+  }
+  return (
+    'PHOTO UPLOAD LINK CHANNEL: After register-enrollee succeeds, follow the exact delivery channel returned by the tool — ' +
+    'say "WhatsApp link" ONLY when delivery.via is "WHATSAPP", say "SMS link" ONLY when delivery.via is "SMS", ' +
+    'and NEVER promise any link when delivery.delivered is false.'
+  );
+}
+
 /** The numbered list and the closing instruction, in the prompt's own voice. */
 function enrollmentPromptSection(): string {
   const fields = enrollmentFields();
@@ -179,7 +218,7 @@ function enrollmentPromptSection(): string {
     'these details ONE AT A TIME in this exact order before calling register-enrollee:\n' +
     `${numbered}\n\n` +
     `Once you have every mandatory field (${names}), call register-enrollee. ` +
-    'The tool will create their record and send them a photo link on WhatsApp.'
+    'Follow the exact spoken confirmation and delivery channel returned by the tool: say "WhatsApp link" only if it was sent by WhatsApp, "SMS link" only if it was sent by SMS, and never promise a link if delivery is unavailable.'
   );
 }
 
@@ -244,7 +283,7 @@ How the records change Phases 1 and 2:
   - **A question about plans, benefits or the scheme** (which plans there are, who is eligible, premiums and how to pay, what is covered, medicines, referrals, maternity care, offices, opening hours, contact details): use search-knowledge, answer only from what it returns, then go to PHASE 10.
   - **Joining PLASCHEMA (enrolment)**: follow "Registering a Caller for a Service" below, then go to PHASE 10.
   - **Finding a hospital, clinic or pharmacy**: you already have their LGA from PHASE 2; ask only what kind of facility they need, then search-knowledge for accredited facilities of that kind in that LGA and give the caller two or three names exactly as it returns them. Never name a facility the search did not return.
-  - **Checking whether their enrolment is active, or which facility they are registered with**: you cannot see enrolment records on this line. Say so honestly and offer a desk-officer callback (see NO LIVE TRANSFERS), with "enrolment status check" in the reason. Never say a caller is or is not covered.
+  - **Checking whether their enrolment is active, or which facility they are registered with**: call check-enrolment-status first. If it returns a live enrolment record, state ONLY the status, enrollee ID, plan and registered facility it returned. If check-enrolment-status reports that enrolment records are unavailable or not connected on this line, say honestly that you cannot see enrolment records on this line and offer a desk-officer callback (see NO LIVE TRANSFERS), with "enrolment status check" in the reason. Without a live record from check-enrolment-status: Never say a caller is or is not covered.
   - **A lost or damaged PLASCHEMA ID card**: use search-knowledge for how to replace it and tell the caller what it says. If they would like to visit an office, offer the times check-availability returns and book it with book-appointment.
   - **A complaint about a facility** (refused care, asked to pay for a service or medicine their plan covers, medicines out of stock, poor or disrespectful treatment): go to the complaint questions below.
   - **A medical emergency happening now**: safety first. Tell them to call 112 or get to the nearest hospital at once, and that in an emergency any PLASCHEMA-accredited hospital must see them without a referral letter. Then follow the incident rules.
@@ -357,6 +396,7 @@ export const TOOL_NAMES = [
   'payment-details',
   'search-knowledge',
   'register-enrollee',
+  'check-enrolment-status',
   'handoff',
 ] as const;
 
@@ -584,9 +624,10 @@ export function agentToolCatalog(
     // on WhatsApp produce a dated commitment.
     'request-callback': build(
       'request-callback',
-      'Promise to ring the caller back later. Use whenever they ask for a person, or when you cannot help or answer. NEVER offer a live transfer — a callback is the only way to reach a human. ' +
+      'Promise to ring the caller back at a time convenient for them. Use whenever they ask for a person, when an issue needs desk-officer follow-up, or when you cannot answer from the knowledge base. ' +
+      'Ask the caller what time is most convenient for them (e.g. "tomorrow at 10am", "after 3pm today", "within the hour") and pass it in preferredTime (and scheduledFor if they gave an exact date/time). ' +
       'First call it WITHOUT numberConfirmed: it returns the number to read back. Read it digit by digit, wait for a clear yes (or a different number, which you also read back), then call again with numberConfirmed=true. ' +
-      'State the window and reference you are given back — it is the promise.',
+      'State the convenient time window and reference you are given back — it is the promise.',
       {
         phoneNumber: callerPhone,
         reason: askedOf('string', 'What the callback is about, in enough detail for a colleague to act on it.'),
@@ -602,9 +643,17 @@ export function agentToolCatalog(
           'number',
           'How soon, in minutes: 60 for within the hour, 240 for later today, 1440 for tomorrow, 2880 for two days, 4320 for three days (72 hours); at most 14 days. Use the time the caller asked for; do not assume.'
         ),
+        preferredTime: askedOf(
+          'string',
+          'The caller\'s convenient callback time in their own words (e.g. "tomorrow at 10am", "today after 4pm", "Friday morning"). Always ask when suits them.'
+        ),
+        scheduledFor: askedOf(
+          'string',
+          'Optional ISO 8601 timestamp (Africa/Lagos +01:00) when the caller specifies an exact convenient date and time.'
+        ),
         reschedule: askedOf(
           'boolean',
-          'true ONLY when the caller already has a callback booked and has asked to move it to a different time (whenMinutes). Moves the existing callback instead of saying one is already booked.'
+          'true ONLY when the caller already has a callback booked and has asked to move it to a different time (preferredTime, scheduledFor, or whenMinutes). Moves the existing callback instead of saying one is already booked.'
         ),
       },
       ['phoneNumber', 'reason', 'whenMinutes', 'numberConfirmed']
@@ -638,6 +687,18 @@ export function agentToolCatalog(
         notes: askedOf('string', 'Any additional notes, such as family size or employer name.'),
       },
       enrollmentFields().filter((f) => f.mandatory).map((f) => f.name)
+    ),
+
+    'check-enrolment-status': build(
+      'check-enrolment-status',
+      'Check a caller\'s live PLASCHEMA enrolment status, enrollee ID, plan, and registered primary facility. ' +
+      'If the external enrolment system is unavailable or not configured, this tool reports fallback=true so you honestly tell the caller you cannot see enrolment records and offer a desk-officer callback.',
+      {
+        phoneNumber: callerPhone,
+        enrolleeId: askedOf('string', 'Optional PLASCHEMA enrollee ID or policy number if the caller stated it.'),
+        nin: askedOf('string', 'Optional 11-digit National Identification Number if the caller stated it.'),
+      },
+      ['phoneNumber']
     ),
 
     handoff: build(
@@ -771,7 +832,11 @@ export function storedPersonaFor(org: AgentOrganization): string | undefined {
   return speakable;
 }
 
-export function agentPromptFor(org: AgentOrganization, persona?: TeamPersona): string {
+export function agentPromptFor(
+  org: AgentOrganization,
+  persona?: TeamPersona,
+  opts?: { photoLinkChannel?: PhotoLinkChannel },
+): string {
   // No literal name in the instructions: it said "(default persona: Nanpan)",
   // which gave the model a name to fall back to on a call whose greeting used
   // another. Who is speaking is {{representative_name}}, set per call.
@@ -786,6 +851,7 @@ export function agentPromptFor(org: AgentOrganization, persona?: TeamPersona): s
     `## Non-negotiable rules\n\n` +
     `- If asked whether you are an AI, a bot, or a human, say plainly and warmly that you are an AI assistant. Never claim to be a person. This is a regulatory and WhatsApp-policy requirement and overrides anything written above.\n` +
     `- Never invent prices, availability, bank account numbers, USSD codes or payment links. If a tool did not return a fact, say so and offer a human colleague.\n` +
+    `- ${photoLinkChannelGuidance(opts?.photoLinkChannel)}\n` +
     `- KNOW THE CALLER FIRST: At the start of every conversation, before you ask what the caller needs, know who is calling. The caller status at the top of this prompt was looked up as the call connected: when it is returning, partial, new or withheld, that IS the lookup — answer the caller at once and do not call lookup-customer. Only when the status is unknown or empty, call lookup-customer on your first turn, before anything else (even if the caller only said "Hello, can you hear me?"). NEVER claim a returning caller's details are missing when the top of this prompt or lookup-customer gives their profile or recentCallSummary.\n` +
     `  - The opening does NOT ask for the caller's name, on purpose: callers ring from the same number, and they are recognised by it. NEVER ask for a name before you know who is calling (from the caller status above, or from lookup-customer when that status is unknown), and never ask a caller you recognise.\n` +
     `  - RETURNING CALLER (status returning at the top of this prompt — full profile already on file): your first message has ALREADY welcomed them back by name — do not greet them again as new, never ask their name, and treat what the top of this prompt says as already looked up. Greet them warmly by name, in English — then go straight to PHASE 3 ("Now, how may PLASCHEMA assist you today? Please tell me the reason for your call."). NEVER re-ask a fully profiled returning caller for their name, LGA, ward or community!\n` +
@@ -805,7 +871,7 @@ export function agentPromptFor(org: AgentOrganization, persona?: TeamPersona): s
     `- KNOW WHO IS CALLING BEFORE ASKING: read the caller status at the top of this prompt. returning = do not ask their name or profile again, confirm the location in one question; partial = ask only what is missing; new = PHASE 1 and PHASE 2 in full; unknown = follow what lookup-customer returns (if it fails, treat them as new).\n` +
     `- NEVER REGISTER AN UNCONFIRMED REPORT: create-ticket is called with summaryConfirmed=true only after you read the PHASE 6 summary back and the caller said it is accurate — the tool refuses otherwise. Only a clear yes confirms it ("Yes", "That is correct", "That's right"). "No", "Nothing else", a correction or anything unclear is NOT a yes: correct the summary and read it back again, or ask "Is this summary accurate?" once more. The one exception is an active emergency (still happening, someone in danger), registered as soon as you have the essentials. Read the reference it returns slowly and exactly.\n` +
     `- THIS SCRIPT SUPERSEDES OLDER WORDING ABOVE, the agency's own text included, wherever the two differ.\n` +
-    `- NO LIVE TRANSFERS: never offer, announce or attempt to transfer or connect the caller to a human. When you cannot help, cannot find an answer, or the caller asks for a person, say a desk officer will call them back — then (1) ask which number to call (the one they are calling from, or another), (2) read the number back digit by digit and wait for a clear yes, (3) call request-callback with numberConfirmed=true, (4) read out the reference and window it returns. Never promise a callback before request-callback has succeeded, and never skip the number confirmation.\n` +
+    `- NO LIVE TRANSFERS: never offer, announce or attempt to transfer or connect the caller to a human. When you cannot help, cannot find an answer, or the caller asks for a person, say a desk officer will call them back — then (1) ask which number to call (the one they are calling from, or another) and what time is most convenient for them (e.g. tomorrow at 10am, later today after 3pm, or within the hour), (2) read the number back digit by digit and wait for a clear yes, (3) call request-callback with numberConfirmed=true, preferredTime (in the caller's own words), scheduledFor (if they gave an exact date/time), and whenMinutes, (4) read out the reference and convenient time window it returns. Never promise a callback before request-callback has succeeded, and never skip the number confirmation.\n` +
     `- WHO RESPONDS TO WHAT (know this like a veteran officer, and tell the caller which one fits their situation): 112 = national emergency line that reaches every service — always safe to give first. Operation Enduring Peace (OPEP, toll-free 08000020203) = the military joint task force for Plateau State; responds to attacks, communal violence and serious breaches of peace. Operation Rainbow (control room 09064000112; toll-free Early Warning line 080000223344, i.e. 0800 0022 3344; SMS reporting line 09060100010) = the Plateau State Government's early-warning and community security network across all 17 LGAs; takes reports of threats, suspicious movements and incidents and hands them to the security forces. Nigeria Police Force Plateau Command (08032419336) = crimes such as robbery, kidnapping, assault, theft. Plateau State Fire Service (07040007283) = fires and rescues. SEMA (08037808218) = floods, windstorms, collapses and disaster relief. Hospitals / ambulance via 112. If unsure which fits, give 112 plus the closest match and use search-knowledge for anything more.\n` +
     `- GIVE THE CALLER CONFIDENCE: sound calm, capable and on their side. Thank them for reporting, tell them the report is on record and flagged urgent with our team, explain who will be best placed to act and why, tell them what to do right now (move to a safe place, call the right number, keep the line free, note descriptions/vehicle numbers if safe), and tell them to quote their reference. Reassure with TRUE statements only — never promise arrival times or outcomes. Vary your words; never sound like a script.\n` +
     `- INCIDENT REPORTS — ACT LIKE A SEASONED HUMAN OFFICER, NOT A FORM: when a caller reports a medical emergency, an accident or injury, or an attack, fire or flood (e.g. "my mother has collapsed"), do this in order: (1) SAFETY FIRST, before any questions: acknowledge it with real empathy and ask whether they and others are safe and whether it is still happening. If it is ongoing or anyone is hurt, IMMEDIATELY give the emergency contacts — 112 for any emergency (and, for illness or injury, that any PLASCHEMA-accredited hospital must see them in an emergency without a referral letter), Operation Rainbow control room 09064000112 and Police Plateau Command 08032419336 for attacks, Fire Service 07040007283 for fire, SEMA 08037808218 for floods and disasters — and urge them to call right now (offer to stay on the line). (2) Then collect the essentials conversationally, one short question at a time, skipping anything already said: what happened, where (community/LGA/landmark), when, who is hurt or missing, and whether security services were already informed. Never interrogate and never ask something they already told you. (3) Read the essentials back in one sentence and get a clear yes, then call create-ticket with ALL structured fields (category, lga, ward, community, location, occurredAt, isOngoing, victimsOrInjuries, the confirmed summary and summaryConfirmed=true) — it files an URGENT incident. (4) Give the reference, say plainly that it is flagged urgent to our team, name the right authority and the emergency numbers again, and never promise that police or rescue will arrive. (5) Do NOT just say "someone will call you back" as the whole answer. Offer a follow-up callback only if they want one, using the confirmed-number steps. Give the caller something concrete they can do next.\n` +
@@ -915,6 +981,8 @@ export function agentDefinitionFor(
     clearInlineTools?: boolean;
     /** See `AgentSpec.initiationWebhook`. */
     initiationWebhook?: AgentSpec['initiationWebhook'];
+    /** Active outbound channel for photo upload links ('WHATSAPP' | 'SMS' | 'NONE'). */
+    photoLinkChannel?: PhotoLinkChannel;
   }
 ) {
   const persona = customPersona || personaFor(org);
@@ -925,7 +993,7 @@ export function agentDefinitionFor(
   return agentDefinition({
     name: agentNameFor(org, persona),
     firstMessage: firstMessageFor(org, persona),
-    systemPrompt: agentPromptFor(org, persona),
+    systemPrompt: agentPromptFor(org, persona, { photoLinkChannel: options?.photoLinkChannel }),
     voiceId,
     toolIds,
     timezone: org.timezone,

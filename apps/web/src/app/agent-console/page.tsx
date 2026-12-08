@@ -612,8 +612,8 @@ export default function AgentConsolePage() {
                   <Phone className="w-10 h-10 mb-3 opacity-20" />
                   <p className="text-sm font-semibold text-slate-600 dark:text-slate-400">This call has ended.</p>
                   <p className="text-xs mt-1 max-w-sm">
-                    The full transcript is saved to the customer&apos;s record once ElevenLabs
-                    delivers it — usually within a few seconds.
+                    The full transcript and call recording are saved to the caller&apos;s record
+                    automatically — usually within a few seconds.
                   </p>
                   <button
                     onClick={() => setLiveId(null)}
