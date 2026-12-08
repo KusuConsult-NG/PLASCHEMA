@@ -1011,20 +1011,40 @@ export default function CitizenPortalPage() {
               </div>
             ) : (
               <div className="grid sm:grid-cols-2 lg:grid-cols-3 gap-4">
-                {facilities.map((f) => (
-                  <div key={f.id} className="card-base p-5 flex flex-col justify-between">
-                    <div>
-                      <div className="flex items-start justify-between gap-2">
-                        <h3 className="font-semibold text-sm text-[#0e2a2d] leading-snug">{f.name}</h3>
-                        <span className="badge-teal shrink-0">{f.kind || 'Facility'}</span>
+                {facilities.map((f) => {
+                  const tags = (f.kind || 'Facility')
+                    .split(',')
+                    .map((s) => s.trim())
+                    .filter(Boolean);
+                  return (
+                    <div key={f.id} className="card-base p-5 flex flex-col justify-between min-w-0 overflow-hidden">
+                      <div className="min-w-0">
+                        <h3 className="font-semibold text-sm text-[#0e2a2d] leading-snug break-words">{f.name}</h3>
+                        <div className="flex flex-wrap gap-1.5 mt-2">
+                          {tags.slice(0, 3).map((tag) => (
+                            <span
+                              key={tag}
+                              className="inline-flex items-center px-2 py-0.5 rounded-full text-[10.5px] font-semibold bg-brand-50 text-brand-800 border border-brand-200/70 max-w-full truncate"
+                            >
+                              {tag}
+                            </span>
+                          ))}
+                          {tags.length > 3 && (
+                            <span className="inline-flex items-center px-2 py-0.5 rounded-full text-[10.5px] font-semibold bg-paper-200 text-[#3e5759]">
+                              +{tags.length - 3} more
+                            </span>
+                          )}
+                        </div>
+                        {f.address && (
+                          <p className="text-xs text-[#556b6d] mt-2.5 leading-relaxed break-words">{f.address}</p>
+                        )}
                       </div>
-                      {f.address && <p className="text-xs text-[#556b6d] mt-2">{f.address}</p>}
+                      <p className="text-xs font-semibold text-brand-700 mt-4 pt-3 border-t border-paper-200 flex items-center gap-1.5">
+                        <MapPin className="w-3.5 h-3.5 shrink-0" /> {f.lga} LGA
+                      </p>
                     </div>
-                    <p className="text-xs font-semibold text-brand-700 mt-4 pt-3 border-t border-paper-200 flex items-center gap-1.5">
-                      <MapPin className="w-3.5 h-3.5" /> {f.lga} LGA
-                    </p>
-                  </div>
-                ))}
+                  );
+                })}
               </div>
             )}
           </section>
