@@ -60,4 +60,20 @@ export class EnrolmentController {
       req.user.fullName || req.user.email || 'PLASCHEMA Admin',
     );
   }
+
+  @Patch(':contactId/review')
+  @Roles('OWNER', 'ADMIN')
+  async reviewEnrolment(
+    @Req() req: { user: AuthUser },
+    @Param('contactId') contactId: string,
+    @Body() body: { decision: 'APPROVE' | 'ALLOW_UPDATE' | 'DECLINE'; note?: string },
+  ) {
+    return this.renewals.reviewEnrolment(
+      req.user.organizationId,
+      contactId,
+      body?.decision,
+      req.user.fullName || req.user.email || 'PLASCHEMA Admin',
+      body?.note,
+    );
+  }
 }

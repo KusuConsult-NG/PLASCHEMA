@@ -14,11 +14,32 @@ const REMINDER_STAGES = [
 export interface EnrolmentListItem {
   contactId: string;
   fullName: string;
+  title: string | null;
+  gender: string | null;
+  maritalStatus: string | null;
+  dateOfBirth: string | null;
   phoneNumber: string;
   email: string | null;
   lga: string | null;
+  stateOfResidence: string | null;
+  lgaOfResidence: string | null;
+  residentialAddress: string | null;
   planType: string;
+  hmo: string | null;
   primaryFacility: string | null;
+  idType: string | null;
+  idNumber: string | null;
+  photoUrl: string | null;
+  idDocumentUrl: string | null;
+  bloodGroup: string | null;
+  genotype: string | null;
+  nextOfKin: {
+    firstName?: string;
+    middleName?: string;
+    lastName?: string;
+    phoneNumber?: string;
+    relationship?: string;
+  } | null;
   enrolleeId: string | null;
   enrollmentStatus: string;
   coverStatus: string;
@@ -68,7 +89,7 @@ export class RenewalReminderService implements OnModuleInit, OnModuleDestroy {
     const dayMs = 24 * 60 * 60 * 1000;
 
     const all: EnrolmentListItem[] = contacts
-      .map((c) => {
+      .map((c): EnrolmentListItem | null => {
         const m = (c.metadata as Record<string, any>) || {};
         const hasEnrolment =
           Boolean(m.enrollmentStatus) ||
@@ -91,11 +112,26 @@ export class RenewalReminderService implements OnModuleInit, OnModuleDestroy {
         return {
           contactId: c.id,
           fullName: c.fullName,
+          title: m.title ? String(m.title) : null,
+          gender: m.gender ? String(m.gender) : null,
+          maritalStatus: m.maritalStatus ? String(m.maritalStatus) : null,
+          dateOfBirth: m.dateOfBirth ? String(m.dateOfBirth) : null,
           phoneNumber: c.phoneNumber,
           email: c.email,
           lga: c.city || (m.lga ? String(m.lga) : null),
+          stateOfResidence: m.stateOfResidence ? String(m.stateOfResidence) : c.state || 'Plateau',
+          lgaOfResidence: m.lgaOfResidence ? String(m.lgaOfResidence) : c.city || null,
+          residentialAddress: m.residentialAddress ? String(m.residentialAddress) : c.address || null,
           planType: String(m.planType || 'Informal Sector'),
+          hmo: m.hmo ? String(m.hmo) : 'PLASCHEMA',
           primaryFacility: m.facility ? String(m.facility) : null,
+          idType: m.idType ? String(m.idType) : null,
+          idNumber: m.idNumber ? String(m.idNumber) : null,
+          photoUrl: m.photoUrl || m.selfieUrl || null,
+          idDocumentUrl: m.idDocumentUrl || null,
+          bloodGroup: m.bloodGroup ? String(m.bloodGroup) : null,
+          genotype: m.genotype ? String(m.genotype) : null,
+          nextOfKin: m.nextOfKin && typeof m.nextOfKin === 'object' ? m.nextOfKin : null,
           enrolleeId: m.policyId ? String(m.policyId) : null,
           enrollmentStatus: rawStatus,
           coverStatus,
@@ -303,5 +339,57 @@ export class RenewalReminderService implements OnModuleInit, OnModuleDestroy {
       .catch(() => {});
 
     return { ok: true, contactId: contact.id, primaryFacility: clean, assignedAt };
+  }
+
+  /**
+   * Admin enrolment review decision: APPROVE, ALLOW_UPDATE, or DECLINE.
+   */
+  async reviewEnrolment(
+    organizationId: string,
+    contactId: string,
+    decision: 'APPROVE' | 'ALLOW_UPDATE' | 'DECLINE',
+    reviewedBy: string,
+    note?: string,
+  ) {
+    const contact = await prisma.contact.findFirst({
+      where: { id: contactId, organizationId },
+    });
+    if (!contact) throw new NotFoundException('Enrollee record not found.');
+
+    const meta = (contact.metadata as Record<string, any>) || {};
+    const reviewedAt = new Date().toISOString();
+    const enrollmentStatus =
+      decision === 'APPROVE'
+        ? 'ENROLLED_ACTIVE'
+        : decision === 'ALLOW_UPDATE'
+          ? 'UPDATE_REQUIRED'
+          : 'DECLINED';
+    const coverStatus =
+      decision === 'APPROVE' ? 'ACTIVE' : decision === 'DECLINE' ? 'DECLINED' : 'PENDING';
+
+    await prisma.contact.update({
+      where: { id: contact.id },
+      data: {
+        metadata: {
+          ...meta,
+          enrollmentStatus,
+          coverStatus,
+          reviewedBy,
+          reviewedAt,
+          ...(note?.trim() ? { reviewNote: note.trim() } : {}),
+        },
+      },
+    });
+
+    await prisma.note
+      .create({
+        data: {
+          contactId: contact.id,
+          content: `Enrolment review (${decision}) by ${reviewedBy}${note?.trim() ? `: ${note.trim()}` : '.'}`,
+        },
+      })
+      .catch(() => {});
+
+    return { ok: true, contactId: contact.id, decision, enrollmentStatus, coverStatus, reviewedAt };
   }
 }

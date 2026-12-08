@@ -63,15 +63,34 @@ export default function CitizenPortalPage() {
   // End-to-End Self-Service Onboarding & Renewal state
   const [onboardMode, setOnboardMode] = useState<'new' | 'renewal'>('new');
   const [renewQuery, setRenewQuery] = useState('');
-  const [obName, setObName] = useState('');
+  const [obTitle, setObTitle] = useState('Mr');
+  const [obFirstName, setObFirstName] = useState('');
+  const [obMiddleName, setObMiddleName] = useState('');
+  const [obLastName, setObLastName] = useState('');
   const [obPhone, setObPhone] = useState('');
   const [obEmail, setObEmail] = useState('');
   const [obDob, setObDob] = useState('');
   const [obGender, setObGender] = useState('Female');
+  const [obMaritalStatus, setObMaritalStatus] = useState('Single');
   const [obLga, setObLga] = useState('');
   const [obFacility, setObFacility] = useState('');
+  const [obHmo, setObHmo] = useState('PLASCHEMA');
   const [obLgaFacilities, setObLgaFacilities] = useState<Facility[]>([]);
   const [obPlan, setObPlan] = useState('Informal Sector (Individual)');
+  const [obIdType, setObIdType] = useState('National Identity Number');
+  const [obIdNumber, setObIdNumber] = useState('');
+  const [obPassportPhoto, setObPassportPhoto] = useState<string | null>(null);
+  const [obIdDocument, setObIdDocument] = useState<string | null>(null);
+  const [obBloodGroup, setObBloodGroup] = useState('');
+  const [obGenotype, setObGenotype] = useState('');
+  const [obAddress, setObAddress] = useState('');
+  const [obNokFirst, setObNokFirst] = useState('');
+  const [obNokMiddle, setObNokMiddle] = useState('');
+  const [obNokLast, setObNokLast] = useState('');
+  const [obNokPhone, setObNokPhone] = useState('');
+  const [obNokRelation, setObNokRelation] = useState('');
+  const [obStateRes, setObStateRes] = useState('Plateau');
+  const [obLgaRes, setObLgaRes] = useState('');
   const [obSubmitting, setObSubmitting] = useState(false);
   const [obError, setObError] = useState<string | null>(null);
   const [obStep, setObStep] = useState<'form' | 'payment' | 'card'>('form');
@@ -157,6 +176,19 @@ export default function CitizenPortalPage() {
       .catch(() => setObLgaFacilities([]));
   }, [obLga]);
 
+  const readImageFile = (file: File | undefined, setter: (v: string | null) => void) => {
+    if (!file) return;
+    if (file.size > 2 * 1024 * 1024) {
+      setObError('Please choose an image smaller than 2MB.');
+      return;
+    }
+    const reader = new FileReader();
+    reader.onload = () => {
+      if (typeof reader.result === 'string') setter(reader.result);
+    };
+    reader.readAsDataURL(file);
+  };
+
   const handleOnboard = async (e: React.FormEvent) => {
     e.preventDefault();
     setObSubmitting(true);
@@ -170,14 +202,35 @@ export default function CitizenPortalPage() {
         onboardMode === 'renewal'
           ? { query: renewQuery, email: obEmail || undefined }
           : {
-              fullName: obName,
+              title: obTitle,
+              firstName: obFirstName,
+              middleName: obMiddleName || undefined,
+              lastName: obLastName,
               phoneNumber: obPhone,
               email: obEmail || undefined,
               dateOfBirth: obDob || undefined,
               gender: obGender || undefined,
+              maritalStatus: obMaritalStatus || undefined,
               lga: obLga,
               facilityName: obFacility || undefined,
+              hmo: obHmo || 'PLASCHEMA',
               planType: obPlan,
+              idType: obIdType,
+              idNumber: obIdNumber || undefined,
+              passportPhotoDataUrl: obPassportPhoto || undefined,
+              idDocumentDataUrl: obIdDocument || undefined,
+              bloodGroup: obBloodGroup || undefined,
+              genotype: obGenotype || undefined,
+              residentialAddress: obAddress,
+              stateOfResidence: obStateRes,
+              lgaOfResidence: obLgaRes || obLga,
+              nextOfKin: {
+                firstName: obNokFirst,
+                middleName: obNokMiddle || undefined,
+                lastName: obNokLast,
+                phoneNumber: obNokPhone,
+                relationship: obNokRelation || undefined,
+              },
               mode: 'new',
             };
       const res = await fetch(endpoint, {
@@ -479,42 +532,77 @@ export default function CitizenPortalPage() {
                     </button>
                   </>
                 ) : (
-                  <>
-                    <div className="grid sm:grid-cols-2 gap-4">
-                      <div>
-                        <label htmlFor="ob-name" className="block text-xs font-semibold text-[#3e5759] mb-1">Full Name</label>
-                        <input id="ob-name" required value={obName} onChange={(e) => setObName(e.target.value)} className="input-base" placeholder="e.g. Nanpan Danjuma" />
+                  <div className="space-y-6">
+                    {/* 1. Passport Photo */}
+                    <div className="p-4 rounded-2xl bg-paper-50 border border-paper-300 flex flex-col sm:flex-row items-center gap-4">
+                      <div className="w-20 h-20 rounded-2xl bg-white border border-paper-300 flex items-center justify-center overflow-hidden shrink-0">
+                        {obPassportPhoto ? (
+                          // eslint-disable-next-line @next/next/no-img-element
+                          <img src={obPassportPhoto} alt="Passport preview" className="w-full h-full object-cover" />
+                        ) : (
+                          <span className="text-[11px] font-semibold text-[#556b6d] text-center px-2">Passport Photo</span>
+                        )}
                       </div>
-                      <div>
-                        <label htmlFor="ob-phone" className="block text-xs font-semibold text-[#3e5759] mb-1">Phone Number</label>
-                        <input id="ob-phone" required value={obPhone} onChange={(e) => setObPhone(e.target.value)} className="input-base" placeholder="0803 000 0000" />
-                      </div>
-                    </div>
-
-                    <div className="grid sm:grid-cols-3 gap-4">
-                      <div>
-                        <label htmlFor="ob-lga" className="block text-xs font-semibold text-[#3e5759] mb-1">LGA of Residence</label>
-                        <select id="ob-lga" required value={obLga} onChange={(e) => setObLga(e.target.value)} className="select-base">
-                          <option value="">Select LGA…</option>
-                          {lgas.map((l) => <option key={l} value={l}>{l}</option>)}
-                        </select>
-                      </div>
-                      <div>
-                        <label htmlFor="ob-dob" className="block text-xs font-semibold text-[#3e5759] mb-1">Date of Birth</label>
-                        <input id="ob-dob" type="date" value={obDob} onChange={(e) => setObDob(e.target.value)} className="input-base" />
-                      </div>
-                      <div>
-                        <label htmlFor="ob-gender" className="block text-xs font-semibold text-[#3e5759] mb-1">Gender</label>
-                        <select id="ob-gender" value={obGender} onChange={(e) => setObGender(e.target.value)} className="select-base">
-                          <option value="Female">Female</option>
-                          <option value="Male">Male</option>
-                        </select>
+                      <div className="flex-1 text-center sm:text-left">
+                        <p className="text-xs font-bold text-[#0e2a2d]">Passport Photograph</p>
+                        <p className="text-[11px] text-[#556b6d] mt-0.5">
+                          Printed on your PLASCHEMA Digital Insurance Card for verification at clinics &amp; pharmacies (JPG/PNG, max 2MB).
+                        </p>
+                        <label className="mt-2 inline-flex items-center gap-2 px-3 py-1.5 rounded-xl bg-white border border-paper-300 text-xs font-semibold cursor-pointer hover:border-brand-400">
+                          <span>{obPassportPhoto ? 'Change Photo' : 'Upload Passport Photo'}</span>
+                          <input
+                            type="file"
+                            accept="image/*"
+                            className="hidden"
+                            onChange={(e) => readImageFile(e.target.files?.[0], setObPassportPhoto)}
+                          />
+                        </label>
                       </div>
                     </div>
 
-                    <div className="grid sm:grid-cols-2 gap-4">
+                    {/* 2. Facility & Plan Details */}
+                    <div className="space-y-3">
+                      <p className="eyebrow border-b border-paper-200 pb-1.5">Facility &amp; Plan Details</p>
+                      <div className="grid sm:grid-cols-3 gap-3">
+                        <div>
+                          <label htmlFor="ob-lga" className="block text-xs font-semibold text-[#3e5759] mb-1">LGA *</label>
+                          <select id="ob-lga" required value={obLga} onChange={(e) => { setObLga(e.target.value); if (!obLgaRes) setObLgaRes(e.target.value); }} className="select-base">
+                            <option value="">- Select -</option>
+                            {lgas.map((l) => <option key={l} value={l}>{l}</option>)}
+                          </select>
+                        </div>
+                        <div>
+                          <label htmlFor="ob-facility" className="block text-xs font-semibold text-[#3e5759] mb-1">Facility of Choice *</label>
+                          {obLgaFacilities.length > 0 ? (
+                            <select id="ob-facility" required value={obFacility} onChange={(e) => setObFacility(e.target.value)} className="select-base">
+                              <option value="">Choose centre in {obLga}…</option>
+                              {obLgaFacilities.map((f) => (
+                                <option key={f.id} value={`${f.name} (${f.lga})`}>
+                                  {f.name}{f.kind ? ` — ${f.kind}` : ''}
+                                </option>
+                              ))}
+                            </select>
+                          ) : (
+                            <input
+                              id="ob-facility"
+                              required
+                              value={obFacility}
+                              onChange={(e) => setObFacility(e.target.value)}
+                              className="input-base"
+                              placeholder={obLga ? `Preferred centre in ${obLga}` : 'Select LGA first'}
+                            />
+                          )}
+                        </div>
+                        <div>
+                          <label htmlFor="ob-hmo" className="block text-xs font-semibold text-[#3e5759] mb-1">HMO *</label>
+                          <select id="ob-hmo" required value={obHmo} onChange={(e) => setObHmo(e.target.value)} className="select-base">
+                            <option value="PLASCHEMA">PLASCHEMA</option>
+                            <option value="SONGHAI">SONGHAI</option>
+                          </select>
+                        </div>
+                      </div>
                       <div>
-                        <label htmlFor="ob-plan" className="block text-xs font-semibold text-[#3e5759] mb-1">Healthcare Plan</label>
+                        <label htmlFor="ob-plan" className="block text-xs font-semibold text-[#3e5759] mb-1">Healthcare Plan *</label>
                         <select id="ob-plan" value={obPlan} onChange={(e) => setObPlan(e.target.value)} className="select-base">
                           <option value="Informal Sector (Individual)">Informal Sector — Individual (₦12,000/yr)</option>
                           <option value="Informal Sector (Family of 6)">Informal Sector — Family of 6 (₦50,000/yr)</option>
@@ -522,57 +610,188 @@ export default function CitizenPortalPage() {
                           <option value="BHCPF / Equity">BHCPF / Equity — Vulnerable Groups (No Fee)</option>
                         </select>
                       </div>
-                      <div>
-                        <label htmlFor="ob-email" className="block text-xs font-semibold text-[#3e5759] mb-1">Email (optional, for receipt)</label>
-                        <input id="ob-email" type="email" value={obEmail} onChange={(e) => setObEmail(e.target.value)} className="input-base" placeholder="you@example.com" />
+                    </div>
+
+                    {/* 3. Personal Details */}
+                    <div className="space-y-3">
+                      <p className="eyebrow border-b border-paper-200 pb-1.5">Personal Details</p>
+                      <div className="grid grid-cols-3 gap-3">
+                        <div>
+                          <label htmlFor="ob-title" className="block text-xs font-semibold text-[#3e5759] mb-1">Title *</label>
+                          <select id="ob-title" required value={obTitle} onChange={(e) => setObTitle(e.target.value)} className="select-base">
+                            {['Mr', 'Mrs', 'Miss', 'Ms', 'Dr', 'Prof', 'Chief', 'Alhaji', 'Mallam'].map((t) => (
+                              <option key={t} value={t}>{t}</option>
+                            ))}
+                          </select>
+                        </div>
+                        <div>
+                          <label htmlFor="ob-gender" className="block text-xs font-semibold text-[#3e5759] mb-1">Gender *</label>
+                          <select id="ob-gender" required value={obGender} onChange={(e) => setObGender(e.target.value)} className="select-base">
+                            <option value="Female">Female</option>
+                            <option value="Male">Male</option>
+                          </select>
+                        </div>
+                        <div>
+                          <label htmlFor="ob-marital" className="block text-xs font-semibold text-[#3e5759] mb-1">Marital Status *</label>
+                          <select id="ob-marital" required value={obMaritalStatus} onChange={(e) => setObMaritalStatus(e.target.value)} className="select-base">
+                            {['Single', 'Married', 'Divorced', 'Widowed'].map((m) => (
+                              <option key={m} value={m}>{m}</option>
+                            ))}
+                          </select>
+                        </div>
+                      </div>
+                      <div className="grid sm:grid-cols-3 gap-3">
+                        <div>
+                          <label htmlFor="ob-first" className="block text-xs font-semibold text-[#3e5759] mb-1">First Name *</label>
+                          <input id="ob-first" required value={obFirstName} onChange={(e) => setObFirstName(e.target.value)} className="input-base" placeholder="First name" />
+                        </div>
+                        <div>
+                          <label htmlFor="ob-middle" className="block text-xs font-semibold text-[#3e5759] mb-1">Middle Name</label>
+                          <input id="ob-middle" value={obMiddleName} onChange={(e) => setObMiddleName(e.target.value)} className="input-base" placeholder="Optional" />
+                        </div>
+                        <div>
+                          <label htmlFor="ob-last" className="block text-xs font-semibold text-[#3e5759] mb-1">Last Name *</label>
+                          <input id="ob-last" required value={obLastName} onChange={(e) => setObLastName(e.target.value)} className="input-base" placeholder="Surname" />
+                        </div>
+                      </div>
+                      <div className="grid sm:grid-cols-3 gap-3">
+                        <div>
+                          <label htmlFor="ob-email" className="block text-xs font-semibold text-[#3e5759] mb-1">Email</label>
+                          <input id="ob-email" type="email" value={obEmail} onChange={(e) => setObEmail(e.target.value)} className="input-base" placeholder="you@example.com" />
+                        </div>
+                        <div>
+                          <label htmlFor="ob-phone" className="block text-xs font-semibold text-[#3e5759] mb-1">Phone Number *</label>
+                          <input id="ob-phone" required value={obPhone} onChange={(e) => setObPhone(e.target.value)} className="input-base" placeholder="0803 000 0000" />
+                        </div>
+                        <div>
+                          <label htmlFor="ob-dob" className="block text-xs font-semibold text-[#3e5759] mb-1">Date of Birth *</label>
+                          <input id="ob-dob" required type="date" value={obDob} onChange={(e) => setObDob(e.target.value)} className="input-base" />
+                        </div>
                       </div>
                     </div>
 
-                    <div>
-                      <label htmlFor="ob-facility" className="block text-xs font-semibold text-[#3e5759] mb-1">
-                        Preferred Primary Healthcare Centre
-                      </label>
-                      {obLgaFacilities.length > 0 ? (
-                        <select
-                          id="ob-facility"
-                          required
-                          value={obFacility}
-                          onChange={(e) => setObFacility(e.target.value)}
-                          className="select-base"
-                        >
-                          <option value="">Choose an accredited centre in {obLga}…</option>
-                          {obLgaFacilities.map((f) => (
-                            <option key={f.id} value={`${f.name} (${f.lga})`}>
-                              {f.name}{f.kind ? ` — ${f.kind}` : ''}
-                            </option>
-                          ))}
-                        </select>
-                      ) : (
-                        <input
-                          id="ob-facility"
-                          value={obFacility}
-                          onChange={(e) => setObFacility(e.target.value)}
-                          className="input-base"
-                          placeholder={
-                            obLga
-                              ? `Type your preferred accredited clinic/hospital in ${obLga}…`
-                              : 'Select your LGA first to view accredited centres…'
-                          }
-                        />
-                      )}
-                      <p className="text-[11px] text-[#556b6d] mt-1">
-                        Choose the accredited healthcare centre closest to you. You can browse all centres under the Accredited Facilities tab.
-                      </p>
+                    {/* 4. Identification */}
+                    <div className="space-y-3">
+                      <p className="eyebrow border-b border-paper-200 pb-1.5">Identification</p>
+                      <div className="grid sm:grid-cols-2 gap-3">
+                        <div>
+                          <label htmlFor="ob-id-type" className="block text-xs font-semibold text-[#3e5759] mb-1">Type of ID *</label>
+                          <select id="ob-id-type" required value={obIdType} onChange={(e) => setObIdType(e.target.value)} className="select-base">
+                            <option value="National Identity Number">National Identity Number (NIN)</option>
+                            <option value="Voter's Card">Voter&apos;s Card</option>
+                            <option value="International Passport">International Passport</option>
+                            <option value="Driver's License">Driver&apos;s License</option>
+                            <option value="Work ID">Work ID</option>
+                          </select>
+                        </div>
+                        <div>
+                          <label htmlFor="ob-id-num" className="block text-xs font-semibold text-[#3e5759] mb-1">ID Number</label>
+                          <input id="ob-id-num" value={obIdNumber} onChange={(e) => setObIdNumber(e.target.value)} className="input-base font-mono" placeholder="Optional ID / NIN number" />
+                        </div>
+                      </div>
+                      <div className="flex items-center gap-3">
+                        <label className="inline-flex items-center gap-2 px-3 py-2 rounded-xl bg-paper-50 border border-paper-300 text-xs font-semibold cursor-pointer hover:border-brand-400">
+                          <span>{obIdDocument ? 'Change ID Document' : 'Upload ID Document Image'}</span>
+                          <input
+                            type="file"
+                            accept="image/*"
+                            className="hidden"
+                            onChange={(e) => readImageFile(e.target.files?.[0], setObIdDocument)}
+                          />
+                        </label>
+                        {obIdDocument && <span className="text-xs font-semibold text-emerald-700">✓ ID image attached</span>}
+                      </div>
+                    </div>
+
+                    {/* 5. Medical & Address Information */}
+                    <div className="space-y-3">
+                      <p className="eyebrow border-b border-paper-200 pb-1.5">Medical &amp; Address Information</p>
+                      <div className="grid grid-cols-2 gap-3">
+                        <div>
+                          <label htmlFor="ob-blood" className="block text-xs font-semibold text-[#3e5759] mb-1">Blood Group</label>
+                          <select id="ob-blood" value={obBloodGroup} onChange={(e) => setObBloodGroup(e.target.value)} className="select-base">
+                            <option value="">- Select -</option>
+                            {['A+', 'A-', 'B+', 'B-', 'AB+', 'AB-', 'O+', 'O-'].map((b) => (
+                              <option key={b} value={b}>{b}</option>
+                            ))}
+                          </select>
+                        </div>
+                        <div>
+                          <label htmlFor="ob-geno" className="block text-xs font-semibold text-[#3e5759] mb-1">Genotype</label>
+                          <select id="ob-geno" value={obGenotype} onChange={(e) => setObGenotype(e.target.value)} className="select-base">
+                            <option value="">- Select -</option>
+                            {['AA', 'AS', 'SS', 'AC', 'SC'].map((g) => (
+                              <option key={g} value={g}>{g}</option>
+                            ))}
+                          </select>
+                        </div>
+                      </div>
+                      <div>
+                        <label htmlFor="ob-addr" className="block text-xs font-semibold text-[#3e5759] mb-1">Residential Address *</label>
+                        <textarea id="ob-addr" required rows={2} value={obAddress} onChange={(e) => setObAddress(e.target.value)} className="input-base" placeholder="House number, street, community…" />
+                      </div>
+                    </div>
+
+                    {/* 6. Next of Kin Details */}
+                    <div className="space-y-3">
+                      <p className="eyebrow border-b border-paper-200 pb-1.5">Next of Kin Details</p>
+                      <div className="grid sm:grid-cols-3 gap-3">
+                        <div>
+                          <label htmlFor="nok-first" className="block text-xs font-semibold text-[#3e5759] mb-1">First Name *</label>
+                          <input id="nok-first" required value={obNokFirst} onChange={(e) => setObNokFirst(e.target.value)} className="input-base" />
+                        </div>
+                        <div>
+                          <label htmlFor="nok-mid" className="block text-xs font-semibold text-[#3e5759] mb-1">Middle Name</label>
+                          <input id="nok-mid" value={obNokMiddle} onChange={(e) => setObNokMiddle(e.target.value)} className="input-base" />
+                        </div>
+                        <div>
+                          <label htmlFor="nok-last" className="block text-xs font-semibold text-[#3e5759] mb-1">Last Name *</label>
+                          <input id="nok-last" required value={obNokLast} onChange={(e) => setObNokLast(e.target.value)} className="input-base" />
+                        </div>
+                      </div>
+                      <div className="grid sm:grid-cols-2 gap-3">
+                        <div>
+                          <label htmlFor="nok-phone" className="block text-xs font-semibold text-[#3e5759] mb-1">Emergency Phone Number *</label>
+                          <input id="nok-phone" required value={obNokPhone} onChange={(e) => setObNokPhone(e.target.value)} className="input-base" placeholder="0803 000 0000" />
+                        </div>
+                        <div>
+                          <label htmlFor="nok-rel" className="block text-xs font-semibold text-[#3e5759] mb-1">Relationship with Emergency Contact</label>
+                          <select id="nok-rel" value={obNokRelation} onChange={(e) => setObNokRelation(e.target.value)} className="select-base">
+                            <option value="">- Select -</option>
+                            {['Spouse', 'Parent', 'Child', 'Sibling', 'Relative', 'Friend', 'Other'].map((r) => (
+                              <option key={r} value={r}>{r}</option>
+                            ))}
+                          </select>
+                        </div>
+                      </div>
+                    </div>
+
+                    {/* 7. State & LGA Details */}
+                    <div className="space-y-3">
+                      <p className="eyebrow border-b border-paper-200 pb-1.5">State &amp; LGA Details</p>
+                      <div className="grid sm:grid-cols-2 gap-3">
+                        <div>
+                          <label htmlFor="ob-state-res" className="block text-xs font-semibold text-[#3e5759] mb-1">State of Residence</label>
+                          <input id="ob-state-res" value={obStateRes} onChange={(e) => setObStateRes(e.target.value)} className="input-base" />
+                        </div>
+                        <div>
+                          <label htmlFor="ob-lga-res" className="block text-xs font-semibold text-[#3e5759] mb-1">LGA of Residence</label>
+                          <select id="ob-lga-res" value={obLgaRes} onChange={(e) => setObLgaRes(e.target.value)} className="select-base">
+                            <option value="">- Select -</option>
+                            {lgas.map((l) => <option key={l} value={l}>{l}</option>)}
+                          </select>
+                        </div>
+                      </div>
                     </div>
 
                     <button
                       type="submit"
                       disabled={obSubmitting}
-                      className="w-full py-3 rounded-xl bg-brand-600 hover:bg-brand-700 text-white text-sm font-semibold disabled:opacity-50 transition-colors"
+                      className="w-full py-3.5 rounded-xl bg-brand-600 hover:bg-brand-700 text-white text-sm font-semibold disabled:opacity-50 transition-colors shadow-sm"
                     >
-                      {obSubmitting ? 'Registering & Preparing Card…' : 'Continue to Payment & Card Activation'}
+                      {obSubmitting ? 'Submitting Enrollment…' : 'Submit for Review & Continue to Payment'}
                     </button>
-                  </>
+                  </div>
                 )}
               </form>
             )}
@@ -678,10 +897,19 @@ export default function CitizenPortalPage() {
                     </span>
                   </div>
 
-                  <div>
-                    <p className="text-[11px] text-[#b5dfd8] uppercase">Beneficiary</p>
-                    <p className="font-editorial text-2xl">{obCard.fullName}</p>
-                    <p className="text-xs text-[#cfe3df] mt-0.5">{obCard.planType} · {obCard.lga} LGA</p>
+                  <div className="flex items-center justify-between gap-3">
+                    <div>
+                      <p className="text-[11px] text-[#b5dfd8] uppercase">Beneficiary</p>
+                      <p className="font-editorial text-2xl">{obCard.fullName}</p>
+                      <p className="text-xs text-[#cfe3df] mt-0.5">{obCard.planType} · {obCard.lga} LGA</p>
+                    </div>
+                    {obPassportPhoto && (
+                      <img
+                        src={obPassportPhoto}
+                        alt={obCard.fullName}
+                        className="w-16 h-16 rounded-xl object-cover border-2 border-white/30 shrink-0"
+                      />
+                    )}
                   </div>
 
                   <div className="p-3 rounded-xl bg-white/10 text-xs">
@@ -713,8 +941,12 @@ export default function CitizenPortalPage() {
                       setObStep('form');
                       setObCard(null);
                       setObPayment(null);
-                      setObName('');
+                      setObFirstName('');
+                      setObMiddleName('');
+                      setObLastName('');
                       setObPhone('');
+                      setObPassportPhoto(null);
+                      setObIdDocument(null);
                     }}
                     className="px-4 py-2 rounded-xl border border-paper-300 text-xs font-semibold"
                   >

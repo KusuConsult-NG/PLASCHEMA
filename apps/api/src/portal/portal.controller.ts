@@ -269,28 +269,67 @@ export class PortalController {
   async onboard(
     @Body()
     body: {
-      fullName: string;
+      fullName?: string;
+      title?: string;
+      firstName?: string;
+      middleName?: string;
+      lastName?: string;
       phoneNumber: string;
       email?: string;
       dateOfBirth?: string;
       gender?: string;
+      maritalStatus?: string;
       lga: string;
       facilityName?: string;
+      hmo?: string;
       planType: string;
+      idType?: string;
+      idNumber?: string;
+      passportPhotoDataUrl?: string;
+      idDocumentDataUrl?: string;
+      bloodGroup?: string;
+      genotype?: string;
+      residentialAddress?: string;
+      stateOfResidence?: string;
+      lgaOfResidence?: string;
+      nextOfKin?: {
+        firstName?: string;
+        middleName?: string;
+        lastName?: string;
+        phoneNumber?: string;
+        relationship?: string;
+      };
       mode?: 'new' | 'renewal';
     },
   ) {
-    const fullName = body?.fullName?.trim();
+    const firstName = body?.firstName?.trim() || '';
+    const middleName = body?.middleName?.trim() || '';
+    const lastName = body?.lastName?.trim() || '';
+    const fullName =
+      body?.fullName?.trim() ||
+      [firstName, middleName, lastName].filter(Boolean).join(' ').trim();
     const phone = normalizePhoneNumber(body?.phoneNumber || '');
     const lga = resolveLga(body?.lga);
     const planType = body?.planType?.trim() || 'Informal Sector (Individual)';
     const requestedFacility = body?.facilityName?.trim() || '';
 
-    if (!fullName || fullName.length < 2) throw new BadRequestException('Full name is required.');
+    if (!fullName || fullName.length < 2) throw new BadRequestException('First name and last name are required.');
     if (!phone) throw new BadRequestException('A valid Nigerian phone number is required.');
     if (!lga) {
       throw new BadRequestException(`Select a valid Plateau State LGA (${PLATEAU_LGAS.join(', ')}).`);
     }
+
+    const safeDataUrl = (val?: string) => {
+      if (!val || typeof val !== 'string') return null;
+      if (!val.startsWith('data:image/')) return null;
+      // Guard payload size (~2MB base64 max per image)
+      if (val.length > 2_800_000) {
+        throw new BadRequestException('Uploaded image is too large. Please use an image under 2MB.');
+      }
+      return val;
+    };
+    const passportPhoto = safeDataUrl(body.passportPhotoDataUrl);
+    const idDocument = safeDataUrl(body.idDocumentDataUrl);
 
     const org = await this.resolvePrimaryOrg();
     if (!org) throw new BadRequestException('PLASCHEMA portal is not initialised yet.');
@@ -326,18 +365,45 @@ export class PortalController {
       data: {
         fullName,
         ...(body.email?.trim() ? { email: body.email.trim() } : {}),
+        ...(body.residentialAddress?.trim() ? { address: body.residentialAddress.trim() } : {}),
         city: lga,
+        state: body.stateOfResidence?.trim() || 'Plateau',
         metadata: {
           ...prevMeta,
+          title: body.title?.trim() || prevMeta.title || null,
+          firstName: firstName || prevMeta.firstName || null,
+          middleName: middleName || prevMeta.middleName || null,
+          lastName: lastName || prevMeta.lastName || null,
           lga,
+          lgaOfResidence: body.lgaOfResidence?.trim() || lga,
+          stateOfResidence: body.stateOfResidence?.trim() || 'Plateau',
           planType,
+          hmo: body.hmo?.trim() || prevMeta.hmo || 'PLASCHEMA',
           dateOfBirth: body.dateOfBirth?.trim() || prevMeta.dateOfBirth || null,
           gender: body.gender?.trim() || prevMeta.gender || null,
+          maritalStatus: body.maritalStatus?.trim() || prevMeta.maritalStatus || null,
+          idType: body.idType?.trim() || prevMeta.idType || null,
+          idNumber: body.idNumber?.trim() || prevMeta.idNumber || null,
+          ...(passportPhoto ? { photoUrl: passportPhoto } : {}),
+          ...(idDocument ? { idDocumentUrl: idDocument } : {}),
+          bloodGroup: body.bloodGroup?.trim() || prevMeta.bloodGroup || null,
+          genotype: body.genotype?.trim() || prevMeta.genotype || null,
+          residentialAddress: body.residentialAddress?.trim() || prevMeta.residentialAddress || null,
+          nextOfKin: body.nextOfKin
+            ? {
+                firstName: body.nextOfKin.firstName?.trim() || '',
+                middleName: body.nextOfKin.middleName?.trim() || '',
+                lastName: body.nextOfKin.lastName?.trim() || '',
+                phoneNumber: body.nextOfKin.phoneNumber?.trim() || '',
+                relationship: body.nextOfKin.relationship?.trim() || '',
+              }
+            : prevMeta.nextOfKin || null,
           facility: finalFacility,
           facilityAssignedBy,
           facilityAssignedAt: new Date().toISOString(),
           effectiveFrom: prevMeta.effectiveFrom || effectiveFrom,
           expiresAt,
+          enrollmentStatus: 'PENDING_REVIEW',
           onboardingChannel: 'WEB_PORTAL',
           onboardingMode: body.mode || 'new',
         },
