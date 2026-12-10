@@ -2485,11 +2485,14 @@ export class AgentToolsService implements OnModuleInit, OnModuleDestroy {
         };
       }
 
-      const outcome = await this.enrolment.checkEnrolmentStatus({
-        phoneNumber: input.phoneNumber,
-        enrolleeId: input.enrolleeId,
-        nin: input.nin,
-      });
+      const outcome = await this.enrolment.checkEnrolmentStatus(
+        {
+          phoneNumber: input.phoneNumber,
+          enrolleeId: input.enrolleeId,
+          nin: input.nin,
+        },
+        organizationId,
+      );
 
       if (!outcome.live) {
         return {
