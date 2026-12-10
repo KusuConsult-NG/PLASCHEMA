@@ -98,7 +98,7 @@ interface EnrollmentCopy {
 
 const ENROLLMENT_COPY: Record<string, EnrollmentCopy> = {
   fullName: {
-    ask: 'Full name (as it will appear on their health ID card)',
+    ask: 'Full name (ONLY if not already on file — if the caller is returning and we already have their name, skip this step completely and start directly at age/DOB)',
     short: 'name',
     description: "The caller's full name as it will appear on their health card.",
   },
@@ -215,9 +215,11 @@ function enrollmentPromptSection(): string {
   const names = mandatory.map((f) => f.short).join(', ');
   return (
     'When a caller wants to register for a service this agency provides, collect ' +
-    'these details ONE AT A TIME in this exact order before calling register-enrollee:\n' +
+    'these details ONE AT A TIME in this exact order before calling register-enrollee ' +
+    '(SKIP any detail already on file for a returning caller — never ask again for their full name if we already have it; move straight to the next missing detail):\n' +
     `${numbered}\n\n` +
-    `Once you have every mandatory field (${names}), call register-enrollee. ` +
+    `Once you have every mandatory field (${names}), call register-enrollee immediately. ` +
+    'Do not say you have saved or noted a detail until register-enrollee has been called. ' +
     'Follow the exact spoken confirmation and delivery channel returned by the tool: say "WhatsApp link" only if it was sent by WhatsApp, "SMS link" only if it was sent by SMS, and never promise a link if delivery is unavailable.'
   );
 }
