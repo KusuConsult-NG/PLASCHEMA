@@ -1,0 +1,45 @@
+# Fly.io deployment manifest for PLASCHEMA Helpline API (@ace/api)
+app = "plaschema-api"
+primary_region = "lhr"
+
+[build]
+  dockerfile = "Dockerfile.api"
+
+[processes]
+  app = "sh -c 'npx prisma db push --schema=packages/database/prisma/schema.prisma --skip-generate && for m in $(grep -l SQL-ONLY-MIGRATION packages/database/prisma/migrations/*/migration.sql | sort); do npx prisma db execute --schema=packages/database/prisma/schema.prisma --file=\"$m\"; done && node scripts/sync-enum-values.js && exec node apps/api/dist/main.js'"
+
+[env]
+  NODE_ENV = "production"
+  PORT = "4000"
+  TRUST_PROXY = "1"
+  CORS_ORIGIN = "https://plaschema-web.fly.dev"
+  FRONTEND_URL = "https://plaschema-web.fly.dev"
+  API_BASE_URL = "https://plaschema-api.fly.dev"
+  STORAGE_DIR = "/data/files"
+  LOCAL_VOICE_PIPELINE = "1"
+  LOCAL_VOICE_LLM_MODEL = "gpt-4.1"
+  LOCAL_VOICE_MAX_CALLS = "20"
+  PAYMENT_PROVIDER = "mock"
+
+[[mounts]]
+  source = "plaschema_files"
+  destination = "/data/files"
+
+[http_service]
+  internal_port = 4000
+  force_https = true
+  auto_stop_machines = "off"
+  auto_start_machines = true
+  min_machines_running = 1
+
+  [[http_service.checks]]
+    grace_period = "45s"
+    interval = "30s"
+    method = "GET"
+    timeout = "5s"
+    path = "/api/health"
+
+[[vm]]
+  memory = "1gb"
+  cpu_kind = "shared"
+  cpus = 1

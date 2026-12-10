@@ -77,13 +77,43 @@ export class RenewalReminderService implements OnModuleInit, OnModuleDestroy {
 
   async listEnrolmentsAndRenewals(
     organizationId: string,
-    filters?: { tab?: string; search?: string },
+    filters?: {
+      tab?: string;
+      search?: string;
+      scheme?: string;
+      status?: string;
+      page?: number;
+      limit?: number;
+    },
   ) {
-    const contacts = await prisma.contact.findMany({
-      where: { organizationId },
-      orderBy: { updatedAt: 'desc' },
-      take: 500,
-    });
+    const [contacts, regGroups] = await Promise.all([
+      prisma.contact.findMany({
+        where: { organizationId },
+        orderBy: { updatedAt: 'desc' },
+        take: 500,
+      }),
+      prisma.enrolleeRecord
+        .groupBy({
+          by: ['scheme', 'status'],
+          where: { organizationId },
+          _count: { _all: true },
+        })
+        .catch(() => []),
+    ]);
+
+    let registryTotal = 0;
+    let registryActive = 0;
+    let registryPending = 0;
+    let registryInactive = 0;
+    const byScheme: Record<string, number> = { FORMAL: 0, BHCPF: 0, EQUITY: 0, INFORMAL: 0 };
+    for (const g of regGroups) {
+      const cnt = g._count._all;
+      registryTotal += cnt;
+      byScheme[g.scheme] = (byScheme[g.scheme] || 0) + cnt;
+      if (g.status === 'ACTIVE') registryActive += cnt;
+      else if (g.status === 'PENDING') registryPending += cnt;
+      else registryInactive += cnt;
+    }
 
     const nowMs = Date.now();
     const dayMs = 24 * 60 * 60 * 1000;
@@ -157,28 +187,120 @@ export class RenewalReminderService implements OnModuleInit, OnModuleDestroy {
         ? Math.round(((eligibleForCompliance - expiredCount) / eligibleForCompliance) * 100)
         : null;
 
-    const q = filters?.search?.trim().toLowerCase();
+    const q = filters?.search?.trim();
+    const qLower = q?.toLowerCase();
     const tab = filters?.tab?.toLowerCase();
+
+    // High-scale paginated registry view (330k+ enrollees)
+    if (tab === 'registry') {
+      const page = Math.max(1, Number(filters?.page || 1));
+      const limit = Math.min(100, Math.max(10, Number(filters?.limit || 50)));
+      const where: any = { organizationId };
+      if (filters?.scheme && filters.scheme !== 'ALL') {
+        where.scheme = filters.scheme.toUpperCase();
+      }
+      if (filters?.status && filters.status !== 'ALL') {
+        where.status = filters.status.toUpperCase();
+      }
+      if (q) {
+        where.OR = [
+          { enrollmentId: { contains: q, mode: 'insensitive' } },
+          { fullName: { contains: q, mode: 'insensitive' } },
+          { phoneNumber: { contains: q } },
+          { nin: { contains: q } },
+          { facilityName: { contains: q, mode: 'insensitive' } },
+          { lga: { contains: q, mode: 'insensitive' } },
+        ];
+      }
+
+      const [rows, totalMatching] = await Promise.all([
+        prisma.enrolleeRecord.findMany({
+          where,
+          orderBy: { createdAt: 'desc' },
+          skip: (page - 1) * limit,
+          take: limit,
+        }),
+        prisma.enrolleeRecord.count({ where }),
+      ]);
+
+      return {
+        summary: {
+          totalEnrollees: all.length + registryTotal,
+          activeCount: activeCount + registryActive,
+          pendingCount: pendingCount + registryPending,
+          expiringSoonCount,
+          expiredCount: expiredCount + registryInactive,
+          remindersSentCount,
+          renewalComplianceRate,
+          registryTotal,
+          byScheme,
+        },
+        pagination: {
+          page,
+          limit,
+          total: totalMatching,
+          totalPages: Math.max(1, Math.ceil(totalMatching / limit)),
+        },
+        enrolments: rows.map((r) => ({
+          contactId: r.id,
+          isRegistryRecord: true,
+          fullName: r.fullName,
+          title: r.title,
+          gender: r.gender,
+          maritalStatus: r.maritalStatus,
+          dateOfBirth: r.dateOfBirth,
+          phoneNumber: r.phoneNumber || '—',
+          email: null,
+          lga: r.lga,
+          stateOfResidence: 'Plateau',
+          lgaOfResidence: r.lga,
+          residentialAddress: r.address,
+          planType: r.category ? `${r.scheme} · ${r.category}` : r.scheme,
+          scheme: r.scheme,
+          hmo: r.hmo,
+          primaryFacility: r.facilityName,
+          idType: r.nin ? 'National Identity Number' : null,
+          idNumber: r.nin,
+          photoUrl: null,
+          idDocumentUrl: null,
+          bloodGroup: r.bloodGroup,
+          genotype: r.genotype,
+          nextOfKin: null,
+          enrolleeId: r.enrollmentId,
+          enrollmentStatus: r.status,
+          coverStatus: r.status,
+          paymentStatus: r.status === 'ACTIVE' ? 'PAID' : 'UNPAID',
+          expiresAt: null,
+          daysToExpiry: null,
+          lastRenewalReminderAt: null,
+          renewalRemindersSent: 0,
+          updatedAt: r.updatedAt.toISOString(),
+        })),
+      };
+    }
+
     const enrolments = all.filter((e) => {
       if (tab === 'renewals') {
         if (e.daysToExpiry === null || e.daysToExpiry > 30) return false;
       }
-      if (q) {
+      if (qLower) {
         const hay = `${e.fullName} ${e.phoneNumber} ${e.enrolleeId ?? ''} ${e.planType} ${e.lga ?? ''}`.toLowerCase();
-        if (!hay.includes(q)) return false;
+        if (!hay.includes(qLower)) return false;
       }
       return true;
     });
 
     return {
       summary: {
-        totalEnrollees: all.length,
-        activeCount,
-        pendingCount,
+        totalEnrollees: all.length + registryTotal,
+        activeCount: activeCount + registryActive,
+        pendingCount: pendingCount + registryPending,
         expiringSoonCount,
-        expiredCount,
+        expiredCount: expiredCount + registryInactive,
         remindersSentCount,
         renewalComplianceRate,
+        registryTotal,
+        byScheme,
       },
       enrolments,
     };
