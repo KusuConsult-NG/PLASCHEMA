@@ -1147,7 +1147,13 @@ export class VoiceSession {
     };
     this.deps.log('voice_local_language_answer', { chose: lang ?? 'none', words: said.split(/\s+/).length });
     if (!lang) {
-      if (!this.languageReasked && isGreetingReply(said)) {
+      const words = said.trim().split(/\s+/).filter(Boolean);
+      const isShortNoise =
+        words.length <= 2 &&
+        !/\b(help|enrol|enroll|register|card|hospital|clinic|pharmacy|emergency|complain|complaint|plan|plans|cost|price|status|facility|facilities|callback|agent|human|sick|drug|drugs|doctor|pay|payment|renew|renewal)\b/i.test(
+          said,
+        );
+      if (!this.languageReasked && (isGreetingReply(said) || isShortNoise)) {
         this.awaitingLanguage = true;
         this.languageReasked = true;
         this.messages.push({ role: 'user', content: said });
