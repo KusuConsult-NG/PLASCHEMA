@@ -253,6 +253,7 @@ model Organization {
   auditLogs          AuditLog[]
   serviceOptions     ServiceOption[]
   serviceLocations   ServiceLocation[]
+  enrolleeRecords    EnrolleeRecord[]
 
   // White-label webhook settings
   webhookUrl           String?
@@ -1489,4 +1490,54 @@ model SystemEvent {
 
   @@index([kind, createdAt])
   @@map("system_events")
+}
+
+/// High-scale indexed enrollee registry (330k+ PLASCHEMA enrollees across Formal,
+/// BHCPF, Equity, and Informal schemes). Enables < 10 ms indexed card verification,
+/// voice/WhatsApp status lookups, and paginated admin search without scanning JSON.
+model EnrolleeRecord {
+  id             String       @id @default(uuid())
+  organizationId String
+  organization   Organization @relation(fields: [organizationId], references: [id], onDelete: Cascade)
+
+  /// Deterministic idempotency key per imported row (e.g. "FORMAL:1234:Child:hash").
+  externalKey    String
+  /// PLASCHEMA Enrollment ID / Entity ID (not unique in Formal where dependents share IDs).
+  enrollmentId   String?
+  scheme         String       // FORMAL | BHCPF | EQUITY | INFORMAL
+  entityType     String?      // Principal | Spouse | Child | null
+  category       String?      // e.g. Indigents, Elderly 65+, Pregnant women, Retiree
+  sectorName     String?
+  subSectorName  String?
+
+  title          String?
+  fullName       String
+  gender         String?      // Female | Male | null
+  maritalStatus  String?
+  dateOfBirth    String?
+  phoneNumber    String?
+  nin            String?
+  bloodGroup     String?
+  genotype       String?
+  address        String?
+  ward           String?
+  lga            String?
+  facilityName   String?
+  hmo            String       @default("PLASCHEMA")
+
+  /// Canonical status: ACTIVE | PENDING | INACTIVE | NOT_ENROLLED | DECLINED | RETIRED
+  status         String       @default("ACTIVE")
+  rawStatus      String?
+  enrolledAt     String?
+  createdAt      DateTime     @default(now())
+  updatedAt      DateTime     @updatedAt
+
+  @@unique([organizationId, externalKey])
+  @@index([organizationId, enrollmentId])
+  @@index([organizationId, phoneNumber])
+  @@index([organizationId, nin])
+  @@index([organizationId, scheme, status])
+  @@index([organizationId, lga])
+  @@index([organizationId, facilityName])
+  @@map("enrollee_records")
 }

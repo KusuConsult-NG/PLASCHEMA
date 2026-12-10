@@ -160,6 +160,79 @@ export class ProviderVerificationService {
     });
 
     if (!match) {
+      // Fall back to the high-scale indexed EnrolleeRecord registry (330k+ enrollees).
+      const digitsOnly = rawQuery.replace(/\D/g, '');
+      const local0 =
+        digitsOnly.length === 13 && digitsOnly.startsWith('234')
+          ? `0${digitsOnly.slice(3)}`
+          : digitsOnly.length === 10 && /^[789]/.test(digitsOnly)
+            ? `0${digitsOnly}`
+            : digitsOnly;
+      const orClauses: any[] = [
+        { enrollmentId: { equals: rawQuery, mode: 'insensitive' } },
+      ];
+      if (local0.length >= 10) {
+        orClauses.push({ phoneNumber: local0 });
+        orClauses.push({ nin: local0 });
+      }
+
+      const reg = await prisma.enrolleeRecord.findFirst({
+        where: { organizationId, OR: orClauses },
+      });
+
+      if (reg) {
+        const regStatus = reg.status.toUpperCase();
+        const regEligibility: CardVerificationResult['eligibility'] =
+          regStatus === 'ACTIVE'
+            ? 'ELIGIBLE'
+            : regStatus === 'PENDING'
+              ? 'PENDING_PAYMENT'
+              : 'EXPIRED';
+        const schemeLabel =
+          reg.scheme === 'BHCPF'
+            ? 'BHCPF'
+            : reg.scheme === 'EQUITY'
+              ? 'Equity Program'
+              : reg.scheme === 'FORMAL'
+                ? 'Formal Sector'
+                : 'Informal Sector';
+        const isFreeScheme = reg.scheme === 'BHCPF' || reg.scheme === 'EQUITY';
+        const drugCopayPercent = isFreeScheme ? 0 : 10;
+        const regReason =
+          regEligibility === 'ELIGIBLE'
+            ? serviceType === 'pharmacy'
+              ? `Coverage is ACTIVE under ${schemeLabel}. Dispense covered formulary drugs (${drugCopayPercent}% enrollee drug co-payment applies).`
+              : `Coverage is ACTIVE under ${schemeLabel}. Proceed with covered care and quote verification code ${verificationCode} on claims.`
+            : regEligibility === 'PENDING_PAYMENT'
+              ? `Enrolment is currently PENDING (${reg.rawStatus || reg.status}). Do not bill PLASCHEMA until activated.`
+              : `Coverage is ${reg.rawStatus || reg.status} under ${schemeLabel}. Direct enrollee to renew via /portal or call 0700-700-1111.`;
+
+        return {
+          verified: regEligibility === 'ELIGIBLE',
+          eligibility: regEligibility,
+          verificationCode,
+          verifiedAt,
+          serviceType,
+          facilityName,
+          reason: regReason,
+          enrollee: {
+            contactId: reg.id,
+            enrolleeId: reg.enrollmentId || `REG-${reg.id.slice(0, 8).toUpperCase()}`,
+            fullName: reg.fullName,
+            phoneMasked: this.maskPhone(reg.phoneNumber || ''),
+            lga: reg.lga,
+            planType: reg.category ? `${schemeLabel} (${reg.category})` : schemeLabel,
+            primaryFacility: reg.facilityName,
+            coverStatus: regStatus,
+            effectiveFrom: reg.enrolledAt ? reg.enrolledAt.slice(0, 10) : null,
+            expiresAt: null,
+            daysRemaining: null,
+            drugCopayPercent,
+            photoUrl: null,
+          },
+        };
+      }
+
       return {
         verified: false,
         eligibility: 'NOT_FOUND',
