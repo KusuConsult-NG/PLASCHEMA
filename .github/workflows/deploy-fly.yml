@@ -4,7 +4,7 @@ on:
   workflow_dispatch:
     inputs:
       target:
-        description: 'Which app to deploy (all, api, web)'
+        description: 'Which app to deploy (all, api, web, bridge)'
         required: false
         default: 'all'
         type: choice
@@ -12,6 +12,7 @@ on:
           - all
           - api
           - web
+          - bridge
 
 concurrency:
   group: deploy-fly
@@ -79,3 +80,19 @@ jobs:
           done
           echo "plaschema-web healthcheck failed"
           exit 1
+
+  deploy-bridge:
+    name: Deploy plaschema-bridge
+    if: ${{ inputs.target == 'all' || inputs.target == 'bridge' || inputs.target == '' }}
+    runs-on: ubuntu-latest
+    env:
+      FLY_API_TOKEN: ${{ secrets.FLY_API_TOKEN }}
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v4
+
+      - name: Setup flyctl
+        uses: superfly/flyctl-actions/setup-flyctl@master
+
+      - name: Deploy plaschema-bridge
+        run: flyctl deploy --config fly.bridge.toml --remote-only --ha=false --yes

@@ -30,7 +30,7 @@ exten => s,1,NoOp(Inbound from PBX: caller=${CALLERID(num)} dialled=${EXTEN})
  ; plays the unavailable prompt cleanly instead of dropping the caller silently.
  same => n,Set(CURLOPT(conntimeout)=2)
  same => n,Set(CURLOPT(httptimeout)=4)
- same => n,Set(LV=${CURL(http://127.0.0.1:${API_PORT}/api/voice-local/register,secret=${LOCAL_VOICE_SECRET}&from=${URIENCODE(${CALLERID(num)})}&to=${URIENCODE(${TOLLFREE_E164})})})
+ same => n,Set(LV=${CURL(http://${API_HOST}:${API_PORT}/api/voice-local/register,secret=${LOCAL_VOICE_SECRET}&from=${URIENCODE(${CALLERID(num)})}&to=${URIENCODE(${TOLLFREE_E164})})})
  same => n,NoOp(voice-local register: ${LV})
  same => n,GotoIf($["${LV:0:3}" != "ok "]?unavailable)
  same => n,Set(REC_UUID=${LV:3})
@@ -51,8 +51,8 @@ exten => s,1,NoOp(Inbound from PBX: caller=${CALLERID(num)} dialled=${EXTEN})
  ; leg ending returns here (option g), whatever the reason.
  ; c(slin): 16-bit linear at 8 kHz, which is what the voice line reads and
  ; writes.
- same => n,Dial(AudioSocket/127.0.0.1:${AUDIOSOCKET_PORT}/${REC_UUID}/c(slin),,g)
- same => n,Set(LVO=${CURL(http://127.0.0.1:${API_PORT}/api/voice-local/outcome/${REC_UUID}?secret=${LOCAL_VOICE_SECRET})})
+ same => n,Dial(AudioSocket/${AUDIOSOCKET_HOST}:${AUDIOSOCKET_PORT}/${REC_UUID}/c(slin),,g)
+ same => n,Set(LVO=${CURL(http://${API_HOST}:${API_PORT}/api/voice-local/outcome/${REC_UUID}?secret=${LOCAL_VOICE_SECRET})})
  same => n,NoOp(voice-local outcome: ${LVO})
  ; Live human agent takeover: the AI announced the transfer and ended AudioSocket
  ; with `transfer <target>`. Bridge the still-connected caller straight to the
@@ -88,7 +88,7 @@ exten => s,1,NoOp(Inbound from PBX: caller=${CALLERID(num)} dialled=${EXTEN})
 [call-recording-upload]
 exten => s,1,NoOp(Uploading full call recording: uuid=${REC_UUID})
  same => n,StopMixMonitor()
- same => n,ExecIf($["${REC_UUID}" != ""]?System(curl -fsS --max-time 30 -X POST -H "Content-Type: audio/wav" -H "X-Local-Voice-Secret: ${LOCAL_VOICE_SECRET}" --data-binary @/tmp/rec-${REC_UUID}.wav "http://127.0.0.1:${API_PORT}/api/voice-local/recording/${REC_UUID}" >/dev/null 2>&1; rm -f /tmp/rec-${REC_UUID}.wav))
+ same => n,ExecIf($["${REC_UUID}" != ""]?System(curl -fsS --max-time 30 -X POST -H "Content-Type: audio/wav" -H "X-Local-Voice-Secret: ${LOCAL_VOICE_SECRET}" --data-binary @/tmp/rec-${REC_UUID}.wav "http://${API_HOST}:${API_PORT}/api/voice-local/recording/${REC_UUID}" >/dev/null 2>&1; rm -f /tmp/rec-${REC_UUID}.wav))
  same => n,Return()
 
 ; ── The waiting room ──────────────────────────────────────────────────────
@@ -124,7 +124,7 @@ exten => s,1,NoOp(Every line busy: ${GROUP_COUNT(inbound)} active, ${GROUP_COUNT
  same => n,Set(U=${UNLOCK(ace-queue)})
  same => n,Set(QSTART=${EPOCH})
  same => n,Set(CHANNEL(hangup_handler_push)=queue-gone,s,1)
- same => n,Set(QEV=${CURL(http://127.0.0.1:${API_PORT}/api/voice-local/queue-event,secret=${LOCAL_VOICE_SECRET}&event=joined&ticket=${MYT}&waiting=${GROUP_COUNT(waiting)})})
+ same => n,Set(QEV=${CURL(http://${API_HOST}:${API_PORT}/api/voice-local/queue-event,secret=${LOCAL_VOICE_SECRET}&event=joined&ticket=${MYT}&waiting=${GROUP_COUNT(waiting)})})
  same => n,Playback(${QUEUE_SOUNDS}/queue-hold)
  same => n,ExecIf($["${PLAYBACKSTATUS}" != "SUCCESS"]?Playback(pls-hold-while-try))
  same => n,Set(QANN=$[${EPOCH} + 60])
@@ -142,7 +142,7 @@ exten => s,1,NoOp(Every line busy: ${GROUP_COUNT(inbound)} active, ${GROUP_COUNT
  same => n,Set(GROUP()=inbound)
  same => n,Set(U=${UNLOCK(ace-queue)})
  same => n,Set(CHANNEL(hangup_handler_pop)=)
- same => n,Set(QEV=${CURL(http://127.0.0.1:${API_PORT}/api/voice-local/queue-event,secret=${LOCAL_VOICE_SECRET}&event=admitted&ticket=${MYT}&wait=$[${EPOCH} - ${QSTART}])})
+ same => n,Set(QEV=${CURL(http://${API_HOST}:${API_PORT}/api/voice-local/queue-event,secret=${LOCAL_VOICE_SECRET}&event=admitted&ticket=${MYT}&wait=$[${EPOCH} - ${QSTART}])})
  same => n,Goto(bridge,s,admitted)
  same => n(notyet),Set(U=${UNLOCK(ace-queue)})
  same => n,GotoIf($[${EPOCH} < ${QANN}]?tone)
@@ -156,13 +156,13 @@ exten => s,1,NoOp(Every line busy: ${GROUP_COUNT(inbound)} active, ${GROUP_COUNT
  same => n(timeout),Set(CHANNEL(hangup_handler_pop)=)
  same => n,Set(GLOBAL(QGONE_${MYT})=1)
  same => n,Set(GROUP()=)
- same => n,Set(QEV=${CURL(http://127.0.0.1:${API_PORT}/api/voice-local/queue-event,secret=${LOCAL_VOICE_SECRET}&event=timeout&ticket=${MYT}&wait=$[${EPOCH} - ${QSTART}])})
+ same => n,Set(QEV=${CURL(http://${API_HOST}:${API_PORT}/api/voice-local/queue-event,secret=${LOCAL_VOICE_SECRET}&event=timeout&ticket=${MYT}&wait=$[${EPOCH} - ${QSTART}])})
  same => n,Goto(callback)
  ; The waiting room itself is full: straight to the callback.
  same => n(full),Set(GROUP()=)
  same => n,Answer()
- same => n,Set(QEV=${CURL(http://127.0.0.1:${API_PORT}/api/voice-local/queue-event,secret=${LOCAL_VOICE_SECRET}&event=full)})
- same => n(callback),Set(QCB=${CURL(http://127.0.0.1:${API_PORT}/api/voice-local/queue-callback,secret=${LOCAL_VOICE_SECRET}&from=${URIENCODE(${CALLERID(num)})}&to=${URIENCODE(${TOLLFREE_E164})})})
+ same => n,Set(QEV=${CURL(http://${API_HOST}:${API_PORT}/api/voice-local/queue-event,secret=${LOCAL_VOICE_SECRET}&event=full)})
+ same => n(callback),Set(QCB=${CURL(http://${API_HOST}:${API_PORT}/api/voice-local/queue-callback,secret=${LOCAL_VOICE_SECRET}&from=${URIENCODE(${CALLERID(num)})}&to=${URIENCODE(${TOLLFREE_E164})})})
  same => n,NoOp(queue callback: ${QCB})
  same => n,GotoIf($["${QCB:0:3}" = "ok "]?promised)
  ; No number to call back (withheld) or the API did not answer: ask them to call again.
@@ -176,5 +176,5 @@ exten => s,1,NoOp(Every line busy: ${GROUP_COUNT(inbound)} active, ${GROUP_COUNT
 ; A caller who hangs up in the waiting room: their ticket is skipped.
 [queue-gone]
 exten => s,1,Set(GLOBAL(QGONE_${MYT})=1)
- same => n,Set(QEV=${CURL(http://127.0.0.1:${API_PORT}/api/voice-local/queue-event,secret=${LOCAL_VOICE_SECRET}&event=abandoned&ticket=${MYT}&wait=$[${EPOCH} - ${QSTART}])})
+ same => n,Set(QEV=${CURL(http://${API_HOST}:${API_PORT}/api/voice-local/queue-event,secret=${LOCAL_VOICE_SECRET}&event=abandoned&ticket=${MYT}&wait=$[${EPOCH} - ${QSTART}])})
  same => n,Return()
