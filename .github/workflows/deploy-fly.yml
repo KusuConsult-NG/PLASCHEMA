@@ -1,14 +1,6 @@
 name: Deploy PLASCHEMA to Fly.io
 
 on:
-  push:
-    branches:
-      - main
-      - feat/enrollee-registry-and-importer
-    paths:
-      - 'fly.api.toml'
-      - 'fly.web.toml'
-      - '.github/workflows/deploy-fly.yml'
   workflow_dispatch:
     inputs:
       target:
