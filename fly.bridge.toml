@@ -1,0 +1,26 @@
+# Fly.io deployment manifest for PLASCHEMA Asterisk 20 SIP Bridge
+app = "plaschema-bridge"
+primary_region = "lhr"
+
+[build]
+  dockerfile = "deploy/single-server/bridge/Dockerfile"
+
+[env]
+  LOCAL_VOICE = "1"
+  API_HOST = "plaschema-api.internal"
+  API_PORT = "4000"
+  AUDIOSOCKET_HOST = "plaschema-api.internal"
+  AUDIOSOCKET_PORT = "9092"
+  MAX_CONCURRENT_CALLS = "20"
+  RECORD_CALLS = "1"
+
+[[services]]
+  protocol = "udp"
+  internal_port = 5060
+  [[services.ports]]
+    port = 5060
+
+[[vm]]
+  memory = "512mb"
+  cpu_kind = "shared"
+  cpus = 1

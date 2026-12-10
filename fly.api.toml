@@ -19,6 +19,7 @@ primary_region = "lhr"
   LOCAL_VOICE_PIPELINE = "1"
   LOCAL_VOICE_LLM_MODEL = "gpt-4.1"
   LOCAL_VOICE_MAX_CALLS = "20"
+  AUDIOSOCKET_HOST = "::"
   PAYMENT_PROVIDER = "mock"
 
 [[mounts]]
