@@ -11,6 +11,7 @@ primary_region = "lhr"
 [env]
   NODE_ENV = "production"
   PORT = "4000"
+  LISTEN_HOST = "::"
   TRUST_PROXY = "1"
   CORS_ORIGIN = "https://plaschema-web.fly.dev"
   FRONTEND_URL = "https://plaschema-web.fly.dev"
