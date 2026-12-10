@@ -5,8 +5,8 @@ primary_region = "lhr"
 [build]
   dockerfile = "Dockerfile.api"
 
-[deploy]
-  release_command = "sh -c 'npx prisma db push --schema=packages/database/prisma/schema.prisma --skip-generate && for m in $(grep -l SQL-ONLY-MIGRATION packages/database/prisma/migrations/*/migration.sql | sort); do npx prisma db execute --schema=packages/database/prisma/schema.prisma --file=\"$m\"; done && node scripts/sync-enum-values.js'"
+[processes]
+  app = "sh -c 'npx prisma db push --schema=packages/database/prisma/schema.prisma --skip-generate && for m in $(grep -l SQL-ONLY-MIGRATION packages/database/prisma/migrations/*/migration.sql | sort); do npx prisma db execute --schema=packages/database/prisma/schema.prisma --file=\"$m\"; done && node scripts/sync-enum-values.js && exec node apps/api/dist/main.js'"
 
 [env]
   NODE_ENV = "production"

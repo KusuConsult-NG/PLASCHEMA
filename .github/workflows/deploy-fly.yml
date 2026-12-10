@@ -44,7 +44,7 @@ jobs:
           flyctl machine list --app plaschema-db --json | jq -r '.[0].id' | xargs -r -I{} flyctl machine start {} --app plaschema-db || true
 
       - name: Deploy plaschema-api
-        run: flyctl deploy --config fly.api.toml --remote-only --yes
+        run: flyctl deploy --config fly.api.toml --remote-only --ha=false --yes
 
       - name: Verify API healthcheck
         run: |
@@ -73,7 +73,7 @@ jobs:
         uses: superfly/flyctl-actions/setup-flyctl@master
 
       - name: Deploy plaschema-web
-        run: flyctl deploy --config fly.web.toml --remote-only --yes
+        run: flyctl deploy --config fly.web.toml --remote-only --ha=false --yes
 
       - name: Verify Web dashboard responds
         run: |
