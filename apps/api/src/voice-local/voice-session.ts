@@ -1453,9 +1453,9 @@ export class VoiceSession {
         }
       }
       for (let round = 0; round < MAX_TOOL_ROUNDS && !abort.signal.aborted; round++) {
-        // Keep sentences whole instead of slicing mid-sentence at commas so
-        // speech cadence sounds warm and human rather than choppy.
-        const splitter = new SentenceSplitter({ firstAtComma: false });
+        // Keep sentences whole by default; set LOCAL_VOICE_FIRST_AT_COMMA=1 to
+        // stream TTS from the first clause/comma for lower time-to-first-audio.
+        const splitter = new SentenceSplitter({ firstAtComma: firstAtCommaEnabled() });
         let text = '';
         let calls: ToolCall[] = [];
         const held: string[] = [];
@@ -1880,6 +1880,8 @@ export class VoiceSession {
         first_clip_ms: this.turnFirstClip ? this.turnFirstClip - this.turnStartedAt : null,
         model_ms: this.turnFirstText ? this.turnFirstText - this.turnStartedAt : null,
         first_audio_ms: this.turnFirstAudio - this.turnStartedAt,
+        llm_prompt_tokens: this.llmUsage.prompt,
+        llm_cached_tokens: this.llmUsage.cached,
         chars: text.length,
         cached,
       });
@@ -2670,6 +2672,11 @@ export const PREFETCH_MAX_MS = 900;
 /** LOCAL_VOICE_PREFETCH_SEARCH=0 turns the line's own search off. */
 export function prefetchSearchEnabled(): boolean {
   return !/^(0|off|false|no)$/i.test(process.env.LOCAL_VOICE_PREFETCH_SEARCH?.trim() ?? '');
+}
+
+/** LOCAL_VOICE_FIRST_AT_COMMA=1 streams TTS from the first clause/comma for lower TTFB. */
+export function firstAtCommaEnabled(): boolean {
+  return /^(1|on|true|yes)$/i.test(process.env.LOCAL_VOICE_FIRST_AT_COMMA?.trim() ?? '');
 }
 
 export function spellingPatienceMs(): number {
