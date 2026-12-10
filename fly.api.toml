@@ -22,6 +22,7 @@ primary_region = "lhr"
   LOCAL_VOICE_MAX_CALLS = "20"
   SPITCH_VOICE = "lucy"
   SPITCH_FEMALE_VOICE = "lucy"
+  LOCAL_VOICE_PRONOUNCE = "PLASCHEMA=Plas chair ma"
   AUDIOSOCKET_HOST = "::"
   PAYMENT_PROVIDER = "mock"
 
