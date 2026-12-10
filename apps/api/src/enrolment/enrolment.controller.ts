@@ -19,8 +19,19 @@ export class EnrolmentController {
     @Req() req: { user: AuthUser },
     @Query('tab') tab?: string,
     @Query('search') search?: string,
+    @Query('scheme') scheme?: string,
+    @Query('status') status?: string,
+    @Query('page') page?: string,
+    @Query('limit') limit?: string,
   ) {
-    return this.renewals.listEnrolmentsAndRenewals(req.user.organizationId, { tab, search });
+    return this.renewals.listEnrolmentsAndRenewals(req.user.organizationId, {
+      tab,
+      search,
+      scheme,
+      status,
+      page: page ? Number(page) : undefined,
+      limit: limit ? Number(limit) : undefined,
+    });
   }
 
   @Post(':contactId/renewal-reminder')

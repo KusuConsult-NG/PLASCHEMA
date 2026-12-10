@@ -25,6 +25,8 @@ import {
 
 interface EnrolmentItem {
   contactId: string;
+  isRegistryRecord?: boolean;
+  scheme?: string;
   fullName: string;
   title: string | null;
   gender: string | null;
@@ -71,10 +73,15 @@ interface EnrolmentSummary {
   expiredCount: number;
   remindersSentCount: number;
   renewalComplianceRate: number | null;
+  registryTotal?: number;
+  byScheme?: Record<string, number>;
 }
 
 export default function EnrolmentsPage() {
-  const [tab, setTab] = useState<'all' | 'renewals'>('all');
+  const [tab, setTab] = useState<'all' | 'renewals' | 'registry'>('all');
+  const [scheme, setScheme] = useState<'ALL' | 'BHCPF' | 'FORMAL' | 'EQUITY' | 'INFORMAL'>('ALL');
+  const [page, setPage] = useState(1);
+  const [pagination, setPagination] = useState<{ page: number; limit: number; total: number; totalPages: number } | null>(null);
   const [search, setSearch] = useState('');
   const [summary, setSummary] = useState<EnrolmentSummary | null>(null);
   const [items, setItems] = useState<EnrolmentItem[]>([]);
@@ -108,18 +115,25 @@ export default function EnrolmentsPage() {
     try {
       const params = new URLSearchParams();
       if (tab === 'renewals') params.set('tab', 'renewals');
+      if (tab === 'registry') {
+        params.set('tab', 'registry');
+        if (scheme !== 'ALL') params.set('scheme', scheme);
+        params.set('page', String(page));
+        params.set('limit', '50');
+      }
       if (search.trim()) params.set('search', search.trim());
       const res = await apiFetch(`${API_URL}/api/enrolments?${params.toString()}`);
       if (!res.ok) throw new Error(`HTTP ${res.status}`);
       const data = await res.json();
       setSummary(data.summary ?? null);
+      setPagination(data.pagination ?? null);
       setItems(Array.isArray(data.enrolments) ? data.enrolments : []);
     } catch (e: any) {
       setError(e?.message || 'Could not load enrolments.');
     } finally {
       setLoading(false);
     }
-  }, [tab, search]);
+  }, [tab, scheme, page, search]);
 
   useEffect(() => {
     void load();
@@ -340,17 +354,27 @@ export default function EnrolmentsPage() {
       <div className="flex flex-wrap items-center justify-between gap-3">
         <div className="flex p-1 rounded-xl bg-paper-200 dark:bg-surface-raised">
           <button
-            onClick={() => setTab('all')}
+            onClick={() => { setTab('all'); setPage(1); }}
             className={`px-3.5 py-1.5 rounded-lg text-xs font-semibold transition-colors ${
               tab === 'all'
                 ? 'bg-white dark:bg-surface-card text-[#0e2a2d] dark:text-white shadow-sm'
                 : 'text-[#556b6d] dark:text-[#94b3b0] hover:text-[#0e2a2d] dark:hover:text-white'
             }`}
           >
-            All Enrolments
+            Self-Service &amp; Review
           </button>
           <button
-            onClick={() => setTab('renewals')}
+            onClick={() => { setTab('registry'); setPage(1); }}
+            className={`px-3.5 py-1.5 rounded-lg text-xs font-semibold transition-colors ${
+              tab === 'registry'
+                ? 'bg-white dark:bg-surface-card text-[#0e2a2d] dark:text-white shadow-sm'
+                : 'text-[#556b6d] dark:text-[#94b3b0] hover:text-[#0e2a2d] dark:hover:text-white'
+            }`}
+          >
+            Enrollee Registry{summary?.registryTotal ? ` (${summary.registryTotal.toLocaleString()})` : ''}
+          </button>
+          <button
+            onClick={() => { setTab('renewals'); setPage(1); }}
             className={`px-3.5 py-1.5 rounded-lg text-xs font-semibold transition-colors ${
               tab === 'renewals'
                 ? 'bg-white dark:bg-surface-card text-[#0e2a2d] dark:text-white shadow-sm'
@@ -365,12 +389,36 @@ export default function EnrolmentsPage() {
           <Search className="w-4 h-4 text-[#556b6d] dark:text-[#94b3b0] absolute left-3.5 top-1/2 -translate-y-1/2" />
           <input
             value={search}
-            onChange={(e) => setSearch(e.target.value)}
-            placeholder="Search enrollee name, ID, phone, LGA…"
+            onChange={(e) => { setSearch(e.target.value); setPage(1); }}
+            placeholder="Search name, Enrollment ID, phone, NIN, LGA…"
             className="input-base pl-10"
           />
         </div>
       </div>
+
+      {tab === 'registry' && (
+        <div className="flex flex-wrap items-center gap-2">
+          {([
+            ['ALL', 'All Schemes', summary?.registryTotal],
+            ['BHCPF', 'BHCPF', summary?.byScheme?.BHCPF],
+            ['FORMAL', 'Formal Sector', summary?.byScheme?.FORMAL],
+            ['EQUITY', 'Equity Program', summary?.byScheme?.EQUITY],
+            ['INFORMAL', 'Informal Sector', summary?.byScheme?.INFORMAL],
+          ] as const).map(([key, label, count]) => (
+            <button
+              key={key}
+              onClick={() => { setScheme(key); setPage(1); }}
+              className={`px-3 py-1.5 rounded-full text-xs font-semibold border transition-colors ${
+                scheme === key
+                  ? 'bg-brand-600 text-white border-brand-600'
+                  : 'bg-white dark:bg-surface-card text-[#3e5759] dark:text-[#b9d3cf] border-paper-300 dark:border-surface-border hover:border-brand-400'
+              }`}
+            >
+              {label}{typeof count === 'number' ? ` (${count.toLocaleString()})` : ''}
+            </button>
+          ))}
+        </div>
+      )}
 
       {/* Table */}
       <div className="card-base overflow-hidden">
@@ -507,39 +555,69 @@ export default function EnrolmentsPage() {
                         )}
                       </td>
                       <td className="px-5 py-3.5 text-right whitespace-nowrap space-x-2">
-                        <button
-                          onClick={() => {
-                            setReviewModal(item);
-                            setReviewNote('');
-                          }}
-                          disabled={busyId === item.contactId}
-                          className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-lg border border-brand-300 dark:border-brand-700 bg-brand-50/70 dark:bg-brand-950/40 text-xs font-semibold text-brand-800 dark:text-brand-200 hover:bg-brand-100 dark:hover:bg-brand-900/50 disabled:opacity-50"
-                        >
-                          <ClipboardCheck className="w-3.5 h-3.5" />
-                          Review
-                        </button>
-                        <button
-                          onClick={() => void openCard(item.contactId)}
-                          disabled={busyId === item.contactId}
-                          className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-lg border border-paper-300 dark:border-surface-border text-xs font-semibold text-[#0e2a2d] dark:text-[#dcebe8] hover:border-brand-400 disabled:opacity-50"
-                        >
-                          <CreditCard className="w-3.5 h-3.5" />
-                          ID Card
-                        </button>
-                        <button
-                          onClick={() => void sendReminder(item.contactId, item.fullName)}
-                          disabled={busyId === item.contactId}
-                          className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-lg bg-brand-50 dark:bg-surface-raised text-brand-800 dark:text-brand-200 text-xs font-semibold hover:bg-brand-100 dark:hover:bg-surface-border disabled:opacity-50"
-                        >
-                          <Bell className="w-3.5 h-3.5" />
-                          {busyId === item.contactId ? 'Sending…' : 'Send Reminder'}
-                        </button>
+                        {item.isRegistryRecord ? (
+                          <span className="badge-slate">Registry Record</span>
+                        ) : (
+                          <>
+                            <button
+                              onClick={() => {
+                                setReviewModal(item);
+                                setReviewNote('');
+                              }}
+                              disabled={busyId === item.contactId}
+                              className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-lg border border-brand-300 dark:border-brand-700 bg-brand-50/70 dark:bg-brand-950/40 text-xs font-semibold text-brand-800 dark:text-brand-200 hover:bg-brand-100 dark:hover:bg-brand-900/50 disabled:opacity-50"
+                            >
+                              <ClipboardCheck className="w-3.5 h-3.5" />
+                              Review
+                            </button>
+                            <button
+                              onClick={() => void openCard(item.contactId)}
+                              disabled={busyId === item.contactId}
+                              className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-lg border border-paper-300 dark:border-surface-border text-xs font-semibold text-[#0e2a2d] dark:text-[#dcebe8] hover:border-brand-400 disabled:opacity-50"
+                            >
+                              <CreditCard className="w-3.5 h-3.5" />
+                              ID Card
+                            </button>
+                            <button
+                              onClick={() => void sendReminder(item.contactId, item.fullName)}
+                              disabled={busyId === item.contactId}
+                              className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-lg bg-brand-50 dark:bg-surface-raised text-brand-800 dark:text-brand-200 text-xs font-semibold hover:bg-brand-100 dark:hover:bg-surface-border disabled:opacity-50"
+                            >
+                              <Bell className="w-3.5 h-3.5" />
+                              {busyId === item.contactId ? 'Sending…' : 'Send Reminder'}
+                            </button>
+                          </>
+                        )}
                       </td>
                     </tr>
                   );
                 })}
               </tbody>
             </table>
+            {tab === 'registry' && pagination && (
+              <div className="px-5 py-3.5 border-t border-paper-200 dark:border-surface-border flex flex-wrap items-center justify-between gap-3 text-xs text-[#556b6d] dark:text-[#94b3b0]">
+                <span>
+                  Showing page <strong>{pagination.page.toLocaleString()}</strong> of{' '}
+                  <strong>{pagination.totalPages.toLocaleString()}</strong> ({pagination.total.toLocaleString()} matching records)
+                </span>
+                <div className="flex items-center gap-2">
+                  <button
+                    disabled={page <= 1 || loading}
+                    onClick={() => setPage((p) => Math.max(1, p - 1))}
+                    className="px-3 py-1.5 rounded-lg border border-paper-300 dark:border-surface-border font-semibold disabled:opacity-40"
+                  >
+                    Previous
+                  </button>
+                  <button
+                    disabled={page >= pagination.totalPages || loading}
+                    onClick={() => setPage((p) => p + 1)}
+                    className="px-3 py-1.5 rounded-lg border border-paper-300 dark:border-surface-border font-semibold disabled:opacity-40"
+                  >
+                    Next
+                  </button>
+                </div>
+              </div>
+            )}
           </div>
         )}
       </div>
