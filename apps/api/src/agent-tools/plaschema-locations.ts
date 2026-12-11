@@ -26,6 +26,173 @@ export const PLATEAU_CANONICAL_LGAS: readonly string[] = [
   'Wase',
 ];
 
+export interface ResolvedCommunityLocation {
+  community: string;
+  postalCode: string;
+  ward: string;
+  lga: string;
+}
+
+/**
+ * Plateau State community → official NIPOST postal code → ward + LGA mapping.
+ * Callers only state their community (never asked for postal code, ward, or LGA);
+ * update-caller-profile resolves the postal code, ward, and LGA automatically.
+ */
+const COMMUNITY_POSTAL_MAP: Readonly<Record<string, ResolvedCommunityLocation>> = {
+  // Jos South (930101–930103)
+  'rantya': { community: 'Rantya', postalCode: '930103', ward: 'Gyel B', lga: 'Jos South' },
+  'state lowcost': { community: 'State Lowcost', postalCode: '930103', ward: 'Gyel B', lga: 'Jos South' },
+  'rantya state lowcost': { community: 'Rantya, State Lowcost', postalCode: '930103', ward: 'Gyel B', lga: 'Jos South' },
+  'gyel': { community: 'Gyel', postalCode: '930101', ward: 'Gyel A', lga: 'Jos South' },
+  'gyel a': { community: 'Gyel A', postalCode: '930101', ward: 'Gyel A', lga: 'Jos South' },
+  'gyel b': { community: 'Gyel B', postalCode: '930103', ward: 'Gyel B', lga: 'Jos South' },
+  'bukuru': { community: 'Bukuru', postalCode: '930101', ward: 'Bukuru', lga: 'Jos South' },
+  'rayfield': { community: 'Rayfield', postalCode: '930103', ward: 'Du', lga: 'Jos South' },
+  'du': { community: 'Du', postalCode: '930103', ward: 'Du', lga: 'Jos South' },
+  'dadin kowa': { community: 'Dadin Kowa', postalCode: '930103', ward: 'Gyel A', lga: 'Jos South' },
+  'dadín kowa': { community: 'Dadin Kowa', postalCode: '930103', ward: 'Gyel A', lga: 'Jos South' },
+  'zarmaganda': { community: 'Zarmaganda', postalCode: '930103', ward: 'Gyel B', lga: 'Jos South' },
+  'hwolshe': { community: 'Hwolshe', postalCode: '930103', ward: 'Gyel A', lga: 'Jos South' },
+  'anglo jos': { community: 'Anglo Jos', postalCode: '930103', ward: 'Gyel A', lga: 'Jos South' },
+  'zawan': { community: 'Zawan', postalCode: '930101', ward: 'Zawan', lga: 'Jos South' },
+  'vom': { community: 'Vom', postalCode: '930102', ward: 'Vwang', lga: 'Jos South' },
+  'vwang': { community: 'Vwang', postalCode: '930102', ward: 'Vwang', lga: 'Jos South' },
+  'kuru': { community: 'Kuru', postalCode: '930102', ward: 'Kuru', lga: 'Jos South' },
+  'mararaba jama': { community: "Mararaba Jama'a", postalCode: '930102', ward: 'Kuru', lga: 'Jos South' },
+  'shen': { community: 'Shen', postalCode: '930103', ward: 'Shen', lga: 'Jos South' },
+  'turu': { community: 'Turu', postalCode: '930102', ward: 'Turu', lga: 'Jos South' },
+
+  // Jos North (930105, 930251–930283)
+  'tudun wada': { community: 'Tudun Wada', postalCode: '930105', ward: 'Tudun Wada / Kabong', lga: 'Jos North' },
+  'kabong': { community: 'Kabong', postalCode: '930105', ward: 'Tudun Wada / Kabong', lga: 'Jos North' },
+  'gada biyu': { community: 'Gada Biyu', postalCode: '930105', ward: 'Tudun Wada / Kabong', lga: 'Jos North' },
+  'farin gada': { community: 'Farin Gada', postalCode: '930105', ward: 'Naraguta B', lga: 'Jos North' },
+  'angwan rogo': { community: 'Angwan Rogo', postalCode: '930105', ward: 'Naraguta B', lga: 'Jos North' },
+  'angwan rukuba': { community: 'Angwan Rukuba', postalCode: '930105', ward: 'Naraguta B', lga: 'Jos North' },
+  'rock haven': { community: 'Rock Haven', postalCode: '930105', ward: 'Tudun Wada / Kabong', lga: 'Jos North' },
+  'rockhaven': { community: 'Rock Haven', postalCode: '930105', ward: 'Tudun Wada / Kabong', lga: 'Jos North' },
+  'terminus': { community: 'Terminus', postalCode: '930253', ward: 'Gangare', lga: 'Jos North' },
+  'gangare': { community: 'Gangare', postalCode: '930253', ward: 'Gangare', lga: 'Jos North' },
+  'dogon dutse': { community: 'Dogon Dutse', postalCode: '930105', ward: 'Naraguta B', lga: 'Jos North' },
+  'nasarawa gwong': { community: 'Nasarawa Gwong', postalCode: '930105', ward: 'Naraguta A', lga: 'Jos North' },
+  'gwong': { community: 'Gwong', postalCode: '930105', ward: 'Naraguta A', lga: 'Jos North' },
+  'jenta': { community: 'Jenta', postalCode: '930251', ward: 'Jenta Adamu', lga: 'Jos North' },
+  'jenta adam': { community: 'Jenta Adamu', postalCode: '930251', ward: 'Jenta Adamu', lga: 'Jos North' },
+  'jenta mangoro': { community: 'Jenta Mangoro', postalCode: '930251', ward: 'Jenta Mangoro', lga: 'Jos North' },
+  'bauchi road': { community: 'Bauchi Road', postalCode: '930105', ward: 'Naraguta B', lga: 'Jos North' },
+  'lamingo': { community: 'Lamingo', postalCode: '930105', ward: 'Jos Jarawa', lga: 'Jos North' },
+  'jos': { community: 'Jos', postalCode: '930105', ward: 'Jos Central', lga: 'Jos North' },
+
+  // Jos East (930108)
+  'federe': { community: 'Federe', postalCode: '930108', ward: 'Federe', lga: 'Jos East' },
+  'fobur': { community: 'Fobur', postalCode: '930108', ward: 'Fobur', lga: 'Jos East' },
+  'shere': { community: 'Shere', postalCode: '930108', ward: 'Shere East', lga: 'Jos East' },
+  'angware': { community: 'Angware', postalCode: '930108', ward: 'Angware', lga: 'Jos East' },
+
+  // Barkin Ladi (932106)
+  'barkin ladi': { community: 'Barkin Ladi', postalCode: '932106', ward: 'Barkin Ladi', lga: 'Barkin Ladi' },
+  'heipang': { community: 'Heipang', postalCode: '932106', ward: 'Heipang', lga: 'Barkin Ladi' },
+  'foron': { community: 'Foron', postalCode: '932106', ward: 'Foron', lga: 'Barkin Ladi' },
+  'ropp': { community: 'Ropp', postalCode: '932106', ward: 'Ropp', lga: 'Barkin Ladi' },
+  'fan': { community: 'Fan', postalCode: '932106', ward: 'Fan', lga: 'Barkin Ladi' },
+  'gashish': { community: 'Gashish', postalCode: '932106', ward: 'Gashish', lga: 'Barkin Ladi' },
+
+  // Bassa (930113)
+  'bassa': { community: 'Bassa', postalCode: '930113', ward: 'Bassa', lga: 'Bassa' },
+  'miango': { community: 'Miango', postalCode: '930113', ward: 'Miango', lga: 'Bassa' },
+  'rukuba': { community: 'Rukuba', postalCode: '930113', ward: 'Kishika', lga: 'Bassa' },
+  'jebbu bassa': { community: 'Jebbu Bassa', postalCode: '930113', ward: 'Bassa', lga: 'Bassa' },
+  'jengre': { community: 'Jengre', postalCode: '930114', ward: 'Jengre', lga: 'Bassa' },
+
+  // Mangu (932101)
+  'mangu': { community: 'Mangu', postalCode: '932101', ward: 'Mangu I', lga: 'Mangu' },
+  'gindiri': { community: 'Gindiri', postalCode: '932102', ward: 'Gindiri I', lga: 'Mangu' },
+  'panyam': { community: 'Panyam', postalCode: '932103', ward: 'Panyam', lga: 'Mangu' },
+  'ampang west': { community: 'Ampang West', postalCode: '932101', ward: 'Ampang West', lga: 'Mangu' },
+  'pushit': { community: 'Pushit', postalCode: '932101', ward: 'Pushit', lga: 'Mangu' },
+  'kerang': { community: 'Kerang', postalCode: '932101', ward: 'Kerang', lga: 'Mangu' },
+
+  // Pankshin (933101)
+  'pankshin': { community: 'Pankshin', postalCode: '933101', ward: 'Pankshin Central', lga: 'Pankshin' },
+  'wuseli': { community: 'Wuseli', postalCode: '933101', ward: 'Wuseli', lga: 'Pankshin' },
+  'chip': { community: 'Chip', postalCode: '933102', ward: 'Chip', lga: 'Pankshin' },
+  'fior': { community: 'Fier', postalCode: '933101', ward: 'Fier', lga: 'Pankshin' },
+
+  // Kanam (942104)
+  'dengi': { community: 'Dengi', postalCode: '942104', ward: 'Dengi', lga: 'Kanam' },
+  'kanam': { community: 'Kanam', postalCode: '942104', ward: 'Kanam', lga: 'Kanam' },
+  'kantana': { community: 'Kantana', postalCode: '942104', ward: 'Kantana', lga: 'Kanam' },
+
+  // Kanke (933104)
+  'kanke': { community: 'Kanke', postalCode: '933104', ward: 'Kwal', lga: 'Kanke' },
+  'kabwir': { community: 'Kabwir', postalCode: '933104', ward: 'Kabwir Pada', lga: 'Kanke' },
+  'kwali': { community: 'Kwali', postalCode: '933104', ward: 'Kwal', lga: 'Kanke' },
+  'ampang east': { community: 'Ampang East', postalCode: '933104', ward: 'Ampang East', lga: 'Kanke' },
+
+  // Bokkos (932104)
+  'bokkos': { community: 'Bokkos', postalCode: '932104', ward: 'Bokkos', lga: 'Bokkos' },
+  'mushere': { community: 'Mushere', postalCode: '932104', ward: 'Mushere', lga: 'Bokkos' },
+  'daffo': { community: 'Daffo', postalCode: '932104', ward: 'Daffo', lga: 'Bokkos' },
+  'richa': { community: 'Richa', postalCode: '932104', ward: 'Richa', lga: 'Bokkos' },
+
+  // Riyom (931101)
+  'riyom': { community: 'Riyom', postalCode: '931101', ward: 'Riyom', lga: 'Riyom' },
+  'hoss': { community: 'Hoss', postalCode: '931101', ward: 'Riyom', lga: 'Riyom' },
+  'bachit': { community: 'Bachit', postalCode: '931101', ward: 'Bachit', lga: 'Riyom' },
+  'ganawuri': { community: 'Ganawuri', postalCode: '931101', ward: 'Bum', lga: 'Riyom' },
+
+  // Mikang (940105)
+  'mikang': { community: 'Mikang', postalCode: '940105', ward: 'Tunkus', lga: 'Mikang' },
+  'tunkus': { community: 'Tunkus', postalCode: '940105', ward: 'Tunkus', lga: 'Mikang' },
+  'piapung': { community: 'Piapung', postalCode: '940105', ward: 'Piapung', lga: 'Mikang' },
+
+  // Qua'an Pan (940106)
+  'baap': { community: 'Baap', postalCode: '940106', ward: 'Doemak', lga: "Qua'an Pan" },
+  'namu': { community: 'Namu', postalCode: '940106', ward: 'Namu', lga: "Qua'an Pan" },
+  'kwalla': { community: 'Kwalla', postalCode: '940106', ward: 'Kwalla', lga: "Qua'an Pan" },
+  'doemak': { community: 'Doemak', postalCode: '940106', ward: 'Doemak', lga: "Qua'an Pan" },
+
+  // Shendam (940101)
+  'shendam': { community: 'Shendam', postalCode: '940101', ward: 'Shendam Central', lga: 'Shendam' },
+  'yelwa': { community: 'Yelwa', postalCode: '940102', ward: 'Yelwa', lga: 'Shendam' },
+  'kalong': { community: 'Kalong', postalCode: '940101', ward: 'Kalong', lga: 'Shendam' },
+
+  // Langtang North & South (941101, 941105)
+  'langtang': { community: 'Langtang', postalCode: '941101', ward: 'Langtang Central', lga: 'Langtang North' },
+  'langtang north': { community: 'Langtang', postalCode: '941101', ward: 'Langtang Central', lga: 'Langtang North' },
+  'mabudi': { community: 'Mabudi', postalCode: '941105', ward: 'Mabudi', lga: 'Langtang South' },
+  'langtang south': { community: 'Mabudi', postalCode: '941105', ward: 'Mabudi', lga: 'Langtang South' },
+
+  // Wase (942101)
+  'wase': { community: 'Wase', postalCode: '942101', ward: 'Wase', lga: 'Wase' },
+  'bashar': { community: 'Bashar', postalCode: '942102', ward: 'Bashar', lga: 'Wase' },
+};
+
+/**
+ * Resolve a Plateau State community name to its official postal code, ward, and LGA.
+ * Matches exact normalized names first, then longest substring match.
+ */
+export function resolveCommunityToLocation(input: string): ResolvedCommunityLocation | null {
+  const norm = (input || '')
+    .toLowerCase()
+    .replace(/['’`]/g, '')
+    .replace(/[^a-z0-9\s]/g, ' ')
+    .replace(/\s+/g, ' ')
+    .trim();
+  if (!norm) return null;
+  if (COMMUNITY_POSTAL_MAP[norm]) return COMMUNITY_POSTAL_MAP[norm];
+  // Match longest known community name contained in the caller's phrase
+  let best: ResolvedCommunityLocation | null = null;
+  let bestLen = 0;
+  for (const [key, loc] of Object.entries(COMMUNITY_POSTAL_MAP)) {
+    if (key.length > bestLen && new RegExp(`\\b${key.replace(/[.*+?^${}()|[\]\\]/g, '\\$&')}\\b`, 'i').test(norm)) {
+      best = loc;
+      bestLen = key.length;
+    }
+  }
+  return best;
+}
+
 /** Well-known Plateau State communities/wards mapped to their canonical LGA. */
 const COMMUNITY_TO_LGA: Readonly<Record<string, string>> = {
   // Jos North
@@ -43,9 +210,9 @@ const COMMUNITY_TO_LGA: Readonly<Record<string, string>> = {
   'rock haven': 'Jos North',
   'bauchi road': 'Jos North',
   'lamingo': 'Jos North',
-  'rantya': 'Jos North',
 
   // Jos South
+  'rantya': 'Jos South',
   'bukuru': 'Jos South',
   'rayfield': 'Jos South',
   'gyel': 'Jos South',

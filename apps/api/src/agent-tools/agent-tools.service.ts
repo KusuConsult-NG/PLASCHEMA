@@ -57,6 +57,7 @@ import {
   type TeamPersona,
 } from './agent-tool-catalog';
 import { plaschemaTeamForComplaint } from './plaschema-routing';
+import { resolveCommunityToLocation } from './plaschema-locations';
 import { prisma, normalizePhoneNumber, phoneNumberVariants, ensureContactForPhone, isPlaceholderContactName, loadServiceCatalogue, locationsInLga, resolveLocation, resolveLga, upsertEnrollee, findAvailableSlots, serviceHoursFrom, formatLagos, BUSY_BOOKING_STATUSES, callbackReference, bookingReference, newReference, bestFaqMatch, combineFaqAndKnowledge, stitchChunks, nextServiceTime, outboundContactHoursFrom, OPEN_CALLBACK_STATUSES, wantsAnonymity, withCitizenCallbackLock } from '@ace/database';
 import { TicketPriority } from '@ace/shared-types';
 import { SchedulingService } from '../scheduling/scheduling.service';
@@ -812,6 +813,18 @@ export class AgentToolsService implements OnModuleInit, OnModuleDestroy {
       const prevMeta = (contact.metadata as Record<string, any>) || {};
       const metaUpdates: Record<string, any> = {};
 
+      // Auto-resolve community → Plateau State postal code → ward + LGA so callers
+      // only state their community (never asked for postal code, ward, or LGA).
+      const communityMatch = body.community?.trim() ? resolveCommunityToLocation(body.community.trim()) : null;
+      const effectiveCommunity = body.community?.trim() || prevMeta.community || '';
+      const effectiveWard = body.ward?.trim() || communityMatch?.ward || prevMeta.ward || '';
+      const effectiveLga = body.lga?.trim()
+        ? resolveLga(body.lga) ?? body.lga.trim()
+        : communityMatch?.lga || contact.city || '';
+      if (communityMatch?.postalCode) {
+        metaUpdates.postalCode = communityMatch.postalCode;
+      }
+
       // A location on file is what the next call greets the caller with
       // ("Are you still calling from …?"), so CHANGING one takes a read-back of
       // the whole location and a yes. 26 Nov 2026: "I am in Gyel B", heard as
@@ -820,9 +833,9 @@ export class AgentToolsService implements OnModuleInit, OnModuleDestroy {
       // Filling a part that was empty, or restating what is there, needs none.
       const same = (a: unknown, b: unknown) => String(a ?? '').trim().toLowerCase() === String(b ?? '').trim().toLowerCase();
       const next = {
-        community: body.community?.trim() || prevMeta.community || '',
-        ward: body.ward?.trim() || prevMeta.ward || '',
-        lga: body.lga?.trim() ? resolveLga(body.lga) ?? body.lga.trim() : contact.city || '',
+        community: effectiveCommunity,
+        ward: effectiveWard,
+        lga: effectiveLga,
       };
       const changes =
         (!!body.community?.trim() && !!prevMeta.community && !same(next.community, prevMeta.community)) ||
@@ -853,9 +866,13 @@ export class AgentToolsService implements OnModuleInit, OnModuleDestroy {
         // The State's spelling when the words name an LGA, so the dashboard and
         // every report count the same place once; the caller's words otherwise.
         updateData.city = resolveLga(body.lga) ?? body.lga.trim();
+      } else if (communityMatch?.lga && !contact.city) {
+        updateData.city = communityMatch.lga;
       }
       if (body.ward?.trim()) {
         metaUpdates.ward = body.ward.trim();
+      } else if (communityMatch?.ward && !prevMeta.ward) {
+        metaUpdates.ward = communityMatch.ward;
       }
       if (body.community?.trim()) {
         metaUpdates.community = body.community.trim();
@@ -931,14 +948,17 @@ export class AgentToolsService implements OnModuleInit, OnModuleDestroy {
       const profile = profileOf(updated);
       const stillNeeded = profile.missing.filter((f) => f !== 'fullName');
       const location = missingPhrase(profile, LOCATION_FIELDS);
-      const nextQuestion = !profile.values.lga
-        ? 'Ask which Local Government Area of Plateau State they are calling from.'
-        : location
-          ? `Ask for their ${location}.`
+      const nextQuestion = !profile.values.community
+        ? 'Ask which community in Plateau State they are calling from (never ask for postal code, ward, or LGA — pass community to update-caller-profile so the system maps it automatically).'
+        : !profile.values.lga
+          ? 'That community was not in the postal code map; ask which Local Government Area of Plateau State it is in.'
           : !profile.followUp
-              ? 'Ask whether they are comfortable with us using the number they are calling from for follow-up; if not, take another number and read it back.'
-              : null;
+            ? 'Ask whether they are comfortable with us using the number they are calling from for follow-up; if not, take another number and read it back.'
+            : null;
       const updatedMeta = (updated.metadata as Record<string, any>) || {};
+      const repeatLocationNote = communityMatch
+        ? `Mapped ${profile.values.community} (postal code ${updatedMeta.postalCode}) to ${profile.values.ward} ward, ${updated.city}. Repeat the community, ward, and LGA warmly to the caller (never ask them for a postal code). `
+        : '';
 
       return {
         ok: true,
@@ -950,6 +970,7 @@ export class AgentToolsService implements OnModuleInit, OnModuleDestroy {
           lga: updated.city,
           ward: profile.values.ward,
           community: profile.values.community,
+          postalCode: updatedMeta.postalCode ?? null,
           followUp: profile.followUp,
           address: updated.address,
           occupation: updatedMeta.occupation ?? null,
@@ -958,8 +979,10 @@ export class AgentToolsService implements OnModuleInit, OnModuleDestroy {
           phoneConfirmedForFollowUp: updatedMeta.phoneConfirmedForFollowUp ?? null,
           stillMissing: stillNeeded,
           ...(nextQuestion
-            ? { instruction: `Saved. Next: ${nextQuestion}` }
-            : {}),
+            ? { instruction: `Saved. ${repeatLocationNote}Next: ${nextQuestion}` }
+            : repeatLocationNote
+              ? { instruction: repeatLocationNote.trim() }
+              : {}),
         },
       };
     } catch (e) {
