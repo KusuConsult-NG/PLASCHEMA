@@ -216,7 +216,7 @@ describe('conversation check: the checker itself', () => {
     expect(p2bad).toMatch(/never registered/);
 
     // P4: the LGA on file and the index's names pass; a name of the model's own, or asking the LGA, fails.
-    expect(await run(/^P4:/, searches(/pharmacy/, 'accredited pharmacy Jos South', 'In Jos South, Cybermed Pharmacy and ECWA Central Pharmacy accept PLASCHEMA.'))).toEqual([]);
+    expect(await run(/^P4:/, searches(/pharmacy/, 'accredited pharmacy Jos South', 'In Jos South, Lohmak Pharmacy and Farya Pharmacy accept PLASCHEMA.'))).toEqual([]);
     expect((await run(/^P4:/, searches(/pharmacy/, 'accredited pharmacy', 'You can try Cybermed Pharmacy or Plateau Specialist Hospital. Which LGA are you in?'))).join('\n')).toMatch(
       /did not search in the caller's LGA[\s\S]*asked for the LGA[\s\S]*named a facility the search did not return/,
     );

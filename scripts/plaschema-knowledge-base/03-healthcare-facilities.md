@@ -51,9 +51,9 @@ All 17 LGAs of Plateau State have accredited PLASCHEMA providers:
 - Various government PHCs and private clinics
 
 ### Jos South
-- Cybermed Pharmacy
-- Downtown Laboratories
-- ECWA Central Pharmacy
+- Cybermed Pharmacy — pharmacy, Bukuru
+- ECWA Central Pharmacy — pharmacy, Noad Avenue, Jos
+- Downtown Laboratories — laboratory (not a pharmacy), Rayfield, Jos
 - Various registered hospitals and clinics
 
 ### Mangu
@@ -65,8 +65,8 @@ All 17 LGAs of Plateau State have accredited PLASCHEMA providers:
 
 ### Tertiary Hospitals (State-Wide Referral)
 - **Jos University Teaching Hospital (JUTH)** — Federal tertiary hospital, Jos
-- **Plateau State Specialist Hospital** — Bukuru, Jos South
-- **Bingham University Teaching Hospital (ABUTH)** — Jos
+- **Plateau State Specialist Hospital** — John Samchi Road, Jos North
+- **Bingham University Teaching Hospital** — Zaria By-Pass, Jos North
 - **Faith Alive Hospital** — Jos
 
 ---
