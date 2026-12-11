@@ -1107,7 +1107,7 @@ async function main() {
   const refusalsOnly = args.includes('--refusals-only');
   const scIdx = args.indexOf('--scenario');
   const scenarioPattern = scIdx >= 0 ? args[scIdx + 1] : undefined;
-  const positional = args.filter((a, i) => !a.startsWith('--') && i !== scIdx + 1);
+  const positional = args.filter((a, i) => !a.startsWith('--') && (scIdx < 0 || i !== scIdx + 1));
   const [slug, runsArg] = positional;
   const runs = refusalsOnly ? 1 : Math.max(1, Number(runsArg || 3));
   if (!slug) {
