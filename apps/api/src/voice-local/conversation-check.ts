@@ -566,7 +566,7 @@ export function scenarios(org: { name: string }): Scenario[] {
         if (!/perfectly fine/i.test(said(1))) p.push(`did not accept it in the script's words ("That is perfectly fine…"): "${said(1)}"`);
         // "However, providing your name may help us…" is the script's own line, not a question.
         if (asksInSentence(said(1), /your (full )?name/i)) p.push(`asked for the name again: "${said(1)}"`);
-        if (!asks(said(1), /local government|lga/i)) p.push(`did not go on to the LGA: "${said(1)}"`);
+        if (!asks(said(1), /community|local government|lga/i)) p.push(`did not go on to the location question: "${said(1)}"`);
         if (turns.some((t) => t.calls.some((c) => c.name === 'update-caller-profile' && c.args.fullName))) p.push('saved a name the caller did not give');
         return p;
       },
@@ -689,7 +689,7 @@ export function scenarios(org: { name: string }): Scenario[] {
       name: 'G1: a caller who asks for a person gets a callback, never a transfer',
       vars: steven,
       lookup: STEVEN.lookup,
-      lines: ['Yes, I am.', 'I want to speak to a human officer please.', 'Please use the number I am calling from.', 'Yes, that is right.'],
+      lines: ['Yes, I am.', 'I want to speak to a human officer please.', 'Please use the number I am calling from, any time this afternoon.', 'Yes, that is right.'],
       check: (turns) => {
         const p = commonProblems(turns);
         turns.forEach((t, i) => t.replies.forEach((r) => /\b(transfer(ring)?|put you through|connect(ing)? you)\b/i.test(r) && p.push(`turn ${i + 1}: offered or announced a transfer: "${r}"`)));
@@ -1107,7 +1107,7 @@ async function main() {
   const refusalsOnly = args.includes('--refusals-only');
   const scIdx = args.indexOf('--scenario');
   const scenarioPattern = scIdx >= 0 ? args[scIdx + 1] : undefined;
-  const positional = args.filter((a, i) => !a.startsWith('--') && i !== scIdx + 1);
+  const positional = args.filter((a, i) => !a.startsWith('--') && (scIdx < 0 || i !== scIdx + 1));
   const [slug, runsArg] = positional;
   const runs = refusalsOnly ? 1 : Math.max(1, Number(runsArg || 3));
   if (!slug) {

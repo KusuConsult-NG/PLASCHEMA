@@ -474,6 +474,32 @@ describe('the session enforces it', () => {
     expect(t.logs).toContain('voice_local_lga_saved');
   });
 
+  it('saves an LGA given in answer to the community question, when the agent then asks for the community', async () => {
+    const t = await session((m) => {
+      const u = lastUser(m);
+      if (/complain/.test(u)) return [{ type: 'text', delta: 'Please, which community in Plateau State are you calling from?' }];
+      if (/Jos South/.test(u)) return [{ type: 'text', delta: 'Alright, Jos South. Which community in Jos South are you calling from?' }];
+      return [{ type: 'text', delta: 'Okay.' }];
+    });
+    await t.say('I want to complain about a clinic.');
+    await t.say('Jos South.');
+    await t.s.finish('completed');
+    expect(t.tools).toEqual([{ name: 'update-caller-profile', args: { lga: 'Jos South' } }]);
+  });
+
+  it('does not save an LGA given for where a clinic is', async () => {
+    const t = await session((m) => {
+      const u = lastUser(m);
+      if (/clinic/.test(u)) return [{ type: 'text', delta: 'Which community is the clinic in?' }];
+      if (/Jos South/.test(u)) return [{ type: 'text', delta: 'Thank you. Which community in Jos South is it?' }];
+      return [{ type: 'text', delta: 'Okay.' }];
+    });
+    await t.say('A clinic refused to treat me.');
+    await t.say('Jos South.');
+    await t.s.finish('completed');
+    expect(t.tools).toEqual([]);
+  });
+
   it('does not save an LGA mentioned outside an answer to the LGA question, or one the agent saved itself', async () => {
     const t = await session((m) => {
       const u = lastUser(m);
