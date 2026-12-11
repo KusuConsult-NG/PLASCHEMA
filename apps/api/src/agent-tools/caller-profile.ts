@@ -198,9 +198,23 @@ export function callerVariablesFor(profile: CallerProfile): CallerVariables {
  */
 export function welcomeLineFor(profile: CallerProfile): string {
   if (!profile.name) return WELCOME_DEFAULT;
-  const opening = `Welcome back, ${profile.name}.`;
-  if (!profile.values.lga) return `${opening} Please, which Local Government Area of Plateau State are you calling from?`;
-  const location = missingPhrase(profile, LOCATION_FIELDS);
-  if (location) return `${opening} Could you tell me your ${location}?`;
-  return `${opening} Are you still calling from ${locationPhrase(profile)}?`;
+  return `Welcome back, ${profile.name}. ${locationQuestionFor(profile)}`;
+}
+
+/** PHASE 2's question: the caller is asked for their community, never their postal code or ward. */
+export const COMMUNITY_QUESTION = 'Please, which community in Plateau State are you calling from?';
+/** Asked only when the community on file was not in the postal code map, so no LGA came with it. */
+export const LGA_QUESTION = 'Please, which Local Government Area of Plateau State are you calling from?';
+
+/**
+ * The location question for a caller we know (PHASE 2, owner's decision of
+ * 11 Dec 2026): their community first, because update-caller-profile maps it to
+ * its ward and LGA; the LGA only when the community did not map; otherwise a
+ * confirmation of what is on file. A ward is never asked for: a community the
+ * map does not know is kept without one.
+ */
+export function locationQuestionFor(profile: CallerProfile): string {
+  if (!profile.values.community) return COMMUNITY_QUESTION;
+  if (!profile.values.lga) return LGA_QUESTION;
+  return `Are you still calling from ${locationPhrase(profile)}?`;
 }

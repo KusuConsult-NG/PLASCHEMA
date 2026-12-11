@@ -82,10 +82,10 @@ describe('the bridge asks who is calling before the agent answers', () => {
     expect(f.sip_welcome).toBe('Welcome back, Amina Dachung. Are you still calling from Angwan Rogo, Naraguta B ward, Jos North?');
   });
 
-  it('greets a partly profiled caller by name and asks only for what is missing', async () => {
+  it('greets a partly profiled caller by name and asks only for their community, never the ward', async () => {
     const f = fields((await ask('+2348031234002')).text);
     expect(f.sip_callerstatus).toBe('partial');
-    expect(f.sip_welcome).toMatch(/^Welcome back, Gyang Bot\. Could you tell me your ward and community\?$/);
+    expect(f.sip_welcome).toBe('Welcome back, Gyang Bot. Please, which community in Plateau State are you calling from?');
   });
 
   it('a caller nobody knows hears the default question, and nothing about anyone else', async () => {

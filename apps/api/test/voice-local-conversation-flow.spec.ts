@@ -334,10 +334,11 @@ describe('a report is registered only after a clear yes', () => {
   const prompt = agentPromptFor(plateau as any);
   const local = callSystemPrompt(plateau as any, { id: 'x', name: 'Gwaman' } as any, { sip_callerstatus: 'new' }, new Date('2026-11-27T19:00:00Z'));
 
-  it('says what is and is not a yes, asks the closing question first, and saves the LGA when named', () => {
+  it('says what is and is not a yes, asks the closing question first, and saves the community when named', () => {
     expect(prompt).toMatch(/"No", "Nothing else", a correction or anything unclear is NOT a yes/);
     expect(prompt).toMatch(/always ask the PHASE 3 closing question \("Is there any additional information, evidence or detail/);
-    expect(local).toMatch(/clearly names their Local Government Area, call update-caller-profile with that lga in the SAME reply/);
+    expect(local).toMatch(/When a caller names their community, call update-caller-profile with that community in the SAME reply/);
+    expect(local).toMatch(/Never ask the caller for their ward or postal code/);
   });
 
   it('may open with the script\'s own short acknowledgements (ready on disk), varied, and not when the caller asked something', () => {
