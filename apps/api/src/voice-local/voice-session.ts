@@ -1729,11 +1729,19 @@ export class VoiceSession {
    * moved on to ward and community without saving it (conversation check,
    * 28 Nov 2026: 2 of 3 new callers). Saved here, once. A change to a location
    * already on file is still refused by the tool until it is read back.
+   * Since onboarding asks the community first, the same holds for an LGA given
+   * in answer to "which community … are you calling from?" (conversation check,
+   * 11 Dec 2026: "Jos South", then the agent asked the community, 3 of 3 new
+   * callers, nothing saved). Only that onboarding question counts: a community
+   * asked about a facility or an incident is not where the caller lives.
    */
   private async saveNamedLga(calls: ToolCall[], told: string): Promise<void> {
-    if (!/\b(ward|gunduma)\b/i.test(told)) return;
-    if (calls.some((c) => c.function.name === 'update-caller-profile' && /"lga"\s*:/.test(c.function.arguments || ''))) return;
-    if (!/local government area|\bLGA\b|[kƙ]aramar hukuma/i.test(agentWordsBeforeCaller(this.messages))) return;
+    if (!/\b(ward|gunduma|community|unguwa\w*)\b/i.test(told)) return;
+    if (calls.some((c) => c.function.name === 'update-caller-profile' && /"(lga|community)"\s*:/.test(c.function.arguments || ''))) return;
+    const asked = agentWordsBeforeCaller(this.messages);
+    const askedLga = /local government area|\bLGA\b|[kƙ]aramar hukuma/i.test(asked);
+    const askedCommunity = /\bcommunity\b[^?]*\b(calling|call) from\b|\bunguwa\b[^?]*\bkake kira\b|\bcommunity\b[^?]*\bdey call from\b/i.test(asked);
+    if (!askedLga && !askedCommunity) return;
     const lga = lgaNamed(lastCallerWords(this.messages), PLATEAU_LGAS);
     if (!lga || this.lgaSaved === lga) return;
     this.lgaSaved = lga;

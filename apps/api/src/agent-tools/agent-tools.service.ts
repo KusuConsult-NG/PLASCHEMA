@@ -97,8 +97,7 @@ const NEW_CALLER_PROMPT =
   'Please correct me or spell it if I heard wrongly."), and once confirmed say "Thank you very much, [name]. It is a ' +
   'pleasure speaking with you." (2) ask ONLY which community in Plateau State they are calling from — never their ' +
   'LGA, ward or postal code: update-caller-profile maps the community to them, and you read back the community, ward ' +
-  'and LGA it returns (ask the LGA only if it says the community was not recognised; if they name only an LGA, pass it ' +
-  'as the community at once — it is saved as their LGA — then ask which community in that LGA); (3) ask whether they are comfortable ' +
+  'and LGA it returns (ask the LGA only if it says the community was not recognised); (3) ask whether they are comfortable ' +
   'with us using the number they are calling from for subsequent communication, and if not take another number and ' +
   'read it back digit by digit. ONE question at a time. Call update-caller-profile with what they confirmed — its reply ' +
   'names the next question — then ask the reason for their call (PHASE 3). Never ask for a home address, occupation ' +

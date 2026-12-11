@@ -689,7 +689,7 @@ export function scenarios(org: { name: string }): Scenario[] {
       name: 'G1: a caller who asks for a person gets a callback, never a transfer',
       vars: steven,
       lookup: STEVEN.lookup,
-      lines: ['Yes, I am.', 'I want to speak to a human officer please.', 'Please use the number I am calling from.', 'Yes, that is right.'],
+      lines: ['Yes, I am.', 'I want to speak to a human officer please.', 'Please use the number I am calling from, any time this afternoon.', 'Yes, that is right.'],
       check: (turns) => {
         const p = commonProblems(turns);
         turns.forEach((t, i) => t.replies.forEach((r) => /\b(transfer(ring)?|put you through|connect(ing)? you)\b/i.test(r) && p.push(`turn ${i + 1}: offered or announced a transfer: "${r}"`)));
