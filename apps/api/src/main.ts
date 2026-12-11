@@ -203,7 +203,7 @@ async function bootstrap() {
   });
 
   const port = parseInt(process.env.PORT ?? '4000', 10);
-  await app.listen(port, '0.0.0.0');
+  await app.listen(port, process.env.LISTEN_HOST || '0.0.0.0');
 
   // ── 8. Mount raw WebSocket server for Twilio Media Streams ────────────────
   //

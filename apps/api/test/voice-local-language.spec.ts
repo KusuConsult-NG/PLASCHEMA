@@ -498,6 +498,14 @@ describe('review of #183 (30 Nov 2026)', () => {
       'Barka da sake dawowa, Ada. Za ka iya faɗa min mazabarka da unguwarka?',
     );
     expect(welcomeBackFor('Welcome back, Ada. Could you tell me your ward and community?', 'pcm').text).toBe('Welcome back, Ada. Abeg, tell me your ward and community.');
+    // PHASE 2 asks only the community (11 Dec 2026): the welcome that asks it, in each language.
+    expect(welcomeBackFor('Welcome back, Ada. Please, which community in Plateau State are you calling from?', 'ha')).toEqual({
+      text: 'Barka da sake dawowa, Ada. Daga wace unguwa ta Jihar Filato kake kira?',
+      general: false,
+    });
+    expect(welcomeBackFor('Welcome back, Ada. Please, which community in Plateau State are you calling from?', 'pcm').text).toBe(
+      'Welcome back, Ada. Abeg, which community for Plateau State you dey call from?',
+    );
     // Nothing to personalise: the general welcome.
     expect(welcomeBackFor('How may I help you today?', 'ha')).toEqual({ text: welcomeFor('ha'), general: true });
     expect(welcomeBackFor(undefined, 'pcm')).toEqual({ text: welcomeFor('pcm'), general: true });

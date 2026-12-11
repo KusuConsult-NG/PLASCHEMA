@@ -231,12 +231,13 @@ export function welcomeFor(lang: CallLanguage, defaultWelcome?: string): string 
 export function welcomeBackFor(english: string | undefined, lang: CallLanguage): { text: string; general: boolean } {
   const general = { text: welcomeFor(lang), general: true };
   if (lang === 'en') return { text: welcomeFor('en', english), general: false };
-  const m = /^Welcome back, (.+)\. (?:Are you still calling from (.+)\?|(Please, which Local Government Area of Plateau State are you calling from\?)|Could you tell me your (.+)\?)$/.exec((english ?? '').trim());
+  const m = /^Welcome back, (.+)\. (?:Are you still calling from (.+)\?|(Please, which Local Government Area of Plateau State are you calling from\?)|(Please, which community in Plateau State are you calling from\?)|Could you tell me your (.+)\?)$/.exec((english ?? '').trim());
   if (!m) return general;
-  const [, name, place, noLga, missing] = m;
+  const [, name, place, noLga, noCommunity, missing] = m;
   if (lang === 'ha') {
     const hello = `Barka da sake dawowa, ${name}.`;
     if (place) return { text: `${hello} Har yanzu daga ${place} kake kira?`, general: false };
+    if (noCommunity) return { text: `${hello} Daga wace unguwa ta Jihar Filato kake kira?`, general: false };
     if (noLga) return { text: `${hello} Daga wace Ƙaramar Hukuma ta Jihar Filato kake kira?`, general: false };
     const missingHa =
       missing === 'ward and community'
@@ -251,6 +252,7 @@ export function welcomeBackFor(english: string | undefined, lang: CallLanguage):
   }
   const hello = `Welcome back, ${name}.`;
   if (place) return { text: `${hello} You still dey call from ${place}?`, general: false };
+  if (noCommunity) return { text: `${hello} Abeg, which community for Plateau State you dey call from?`, general: false };
   if (noLga) return { text: `${hello} Abeg, which Local Government Area for Plateau State you dey call from?`, general: false };
   return { text: `${hello} Abeg, tell me your ${missing}.`, general: false };
 }
@@ -845,7 +847,8 @@ export class VoiceSession {
         this.continuationTimer = null;
         if (!this.continuing || this.outcome) return;
         this.continuing = false;
-        if (!this.responding) {
+        const lastMsg = this.messages[this.messages.length - 1];
+        if (!this.responding && lastMsg?.role !== 'assistant') {
           this.beginTurnClock();
           void this.respond();
         }
@@ -1147,7 +1150,13 @@ export class VoiceSession {
     };
     this.deps.log('voice_local_language_answer', { chose: lang ?? 'none', words: said.split(/\s+/).length });
     if (!lang) {
-      if (!this.languageReasked && isGreetingReply(said)) {
+      const words = said.trim().split(/\s+/).filter(Boolean);
+      const isShortNoise =
+        words.length <= 2 &&
+        !/\b(help|enrol|enroll|register|card|hospital|clinic|pharmacy|emergency|complain|complaint|plan|plans|cost|price|status|facility|facilities|callback|agent|human|sick|drug|drugs|doctor|pay|payment|renew|renewal)\b/i.test(
+          said,
+        );
+      if (!this.languageReasked && (isGreetingReply(said) || isShortNoise)) {
         this.awaitingLanguage = true;
         this.languageReasked = true;
         this.messages.push({ role: 'user', content: said });
@@ -1702,6 +1711,10 @@ export class VoiceSession {
         const joined = queued.join(' ').trim();
         if (joined && this.maybeHandleMidCallLanguageSwitch(joined)) {
           // Handled as explicit switch, confirmation prompt, or confirmed switch.
+        } else if (queued.length === 0 && this.messages[this.messages.length - 1]?.role === 'assistant') {
+          // A continuation arrived after the reply was already spoken and recorded;
+          // do not fire a second LLM reply with no new caller turn in between.
+          this.deps.log('voice_local_duplicate_reply_skipped');
         } else {
           for (const said of queued) this.messages.push({ role: 'user', content: said });
           this.beginTurnClock();
