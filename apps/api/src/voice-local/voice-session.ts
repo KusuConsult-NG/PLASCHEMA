@@ -845,7 +845,8 @@ export class VoiceSession {
         this.continuationTimer = null;
         if (!this.continuing || this.outcome) return;
         this.continuing = false;
-        if (!this.responding) {
+        const lastMsg = this.messages[this.messages.length - 1];
+        if (!this.responding && lastMsg?.role !== 'assistant') {
           this.beginTurnClock();
           void this.respond();
         }
@@ -1147,7 +1148,13 @@ export class VoiceSession {
     };
     this.deps.log('voice_local_language_answer', { chose: lang ?? 'none', words: said.split(/\s+/).length });
     if (!lang) {
-      if (!this.languageReasked && isGreetingReply(said)) {
+      const words = said.trim().split(/\s+/).filter(Boolean);
+      const isShortNoise =
+        words.length <= 2 &&
+        !/\b(help|enrol|enroll|register|card|hospital|clinic|pharmacy|emergency|complain|complaint|plan|plans|cost|price|status|facility|facilities|callback|agent|human|sick|drug|drugs|doctor|pay|payment|renew|renewal)\b/i.test(
+          said,
+        );
+      if (!this.languageReasked && (isGreetingReply(said) || isShortNoise)) {
         this.awaitingLanguage = true;
         this.languageReasked = true;
         this.messages.push({ role: 'user', content: said });
@@ -1702,6 +1709,10 @@ export class VoiceSession {
         const joined = queued.join(' ').trim();
         if (joined && this.maybeHandleMidCallLanguageSwitch(joined)) {
           // Handled as explicit switch, confirmation prompt, or confirmed switch.
+        } else if (queued.length === 0 && this.messages[this.messages.length - 1]?.role === 'assistant') {
+          // A continuation arrived after the reply was already spoken and recorded;
+          // do not fire a second LLM reply with no new caller turn in between.
+          this.deps.log('voice_local_duplicate_reply_skipped');
         } else {
           for (const said of queued) this.messages.push({ role: 'user', content: said });
           this.beginTurnClock();
