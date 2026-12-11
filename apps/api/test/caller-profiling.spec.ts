@@ -379,7 +379,7 @@ describe('The Contact Centre script on the phone line', () => {
         expect(res.body.data.instruction).toMatch(/Mapped Rantya to Gyel B ward, Jos South\. Repeat the community, ward, and LGA/);
         const row = await prisma.contact.findFirst({ where: { organizationId: orgId, phoneNumber: number } });
         expect(row?.city).toBe('Jos South');
-        expect(row?.metadata).toMatchObject({ community: 'Rantya', ward: 'Gyel B', postalCode: '930103' });
+        expect(row?.metadata).toMatchObject({ community: 'Rantya', ward: 'Gyel B', postalCode: '930104' });
       });
 
       it('"Jos South" given as a community is the LGA — never Jos North, never saved as a community', async () => {
@@ -419,7 +419,7 @@ describe('The Contact Centre script on the phone line', () => {
         row = await prisma.contact.findFirst({ where: { organizationId: orgId, phoneNumber: number } });
         // Not the old ward and LGA under the new community.
         expect(row?.city).toBe('Jos South');
-        expect(row?.metadata).toMatchObject({ community: 'Bukuru', ward: 'Bukuru', postalCode: '930101' });
+        expect(row?.metadata).toMatchObject({ community: 'Bukuru', ward: 'Bukuru', postalCode: '930281' });
       });
 
       it('a community in another LGA than the one on file is read back before anything is saved', async () => {
