@@ -626,7 +626,12 @@ describe('The Contact Centre script on the phone line', () => {
 
       it('a road that collapsed last week is a complaint — no emergency numbers read out', async () => {
         const res = await post('create-ticket', report());
-        expect(res.body.speak).not.toMatch(/SEMA|1 1 2|urgent incident/i);
+        // The reference is random and read digit by digit: on 11 Dec 2026 it was
+        // 11213, "1 1 2 1 3", and matched the emergency number below. Taken out
+        // first, so only an emergency number the line reads out can match.
+        const spokenRef = String(res.body.data.ticketNumber).split('').join(' ');
+        const said = String(res.body.speak).split(spokenRef).join('<reference>');
+        expect(said).not.toMatch(/SEMA|1 1 2|urgent incident/i);
         expect(res.body.data.incidentKind).toBeUndefined();
       });
 
