@@ -97,8 +97,11 @@ describe('C8: a new caller is asked their name even when the model asks "anythin
     'Za ka so karin bayani?',
     'You fit need any other information?',
     'You want make I help you with any other thing?',
+    'Would you like more details or help with registration?',
+    'Would you like to know how to register, or do you have another question?',
+    'Would you like more information about the plan?',
   ])('generic: %s', (q) => expect(isGenericMoreQuestion(q)).toBe(true));
-  it.each(['Which ward are you calling from?', 'Would you like to hear the remaining two events?', 'Is that correct?'])('not generic: %s', (q) =>
+  it.each(['Which ward are you calling from?', 'Would you like to hear the remaining two events?', 'Is that correct?', 'Shall I continue?', 'May I have your full name, please?'])('not generic: %s', (q) =>
     expect(isGenericMoreQuestion(q)).toBe(false),
   );
 });
