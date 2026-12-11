@@ -81,7 +81,9 @@ const COMMUNITY_POSTAL_MAP: Readonly<Record<string, ResolvedCommunityLocation>> 
   'jenta mangoro': { community: 'Jenta Mangoro', postalCode: '930251', ward: 'Jenta Mangoro', lga: 'Jos North' },
   'bauchi road': { community: 'Bauchi Road', postalCode: '930105', ward: 'Naraguta B', lga: 'Jos North' },
   'lamingo': { community: 'Lamingo', postalCode: '930105', ward: 'Jos Jarawa', lga: 'Jos North' },
-  'jos': { community: 'Jos', postalCode: '930105', ward: 'Jos Central', lga: 'Jos North' },
+  // No bare 'jos': it names three LGAs (Jos North, Jos South, Jos East), and as
+  // a key it matched inside "Jos South" and "Jos East" and put those callers in
+  // Jos North (11 Dec 2026).
 
   // Jos East (930108)
   'federe': { community: 'Federe', postalCode: '930108', ward: 'Federe', lga: 'Jos East' },
@@ -159,38 +161,91 @@ const COMMUNITY_POSTAL_MAP: Readonly<Record<string, ResolvedCommunityLocation>> 
 
   // Langtang North & South (941101, 941105)
   'langtang': { community: 'Langtang', postalCode: '941101', ward: 'Langtang Central', lga: 'Langtang North' },
-  'langtang north': { community: 'Langtang', postalCode: '941101', ward: 'Langtang Central', lga: 'Langtang North' },
   'mabudi': { community: 'Mabudi', postalCode: '941105', ward: 'Mabudi', lga: 'Langtang South' },
-  'langtang south': { community: 'Mabudi', postalCode: '941105', ward: 'Mabudi', lga: 'Langtang South' },
 
   // Wase (942101)
   'wase': { community: 'Wase', postalCode: '942101', ward: 'Wase', lga: 'Wase' },
   'bashar': { community: 'Bashar', postalCode: '942102', ward: 'Bashar', lga: 'Wase' },
 };
 
-/**
- * Resolve a Plateau State community name to its official postal code, ward, and LGA.
- * Matches exact normalized names first, then longest substring match.
- */
-export function resolveCommunityToLocation(input: string): ResolvedCommunityLocation | null {
-  const norm = (input || '')
+function normalizePlace(input: string): string {
+  return (input || '')
     .toLowerCase()
     .replace(/['’`]/g, '')
     .replace(/[^a-z0-9\s]/g, ' ')
     .replace(/\s+/g, ' ')
     .trim();
+}
+
+/** Each LGA as it appears in normalised words ("Qua'an Pan" → "quaan pan"), longest first. */
+const LGA_WORDS: ReadonlyArray<{ key: string; lga: string }> = PLATEAU_CANONICAL_LGAS.map((lga) => ({
+  key: normalizePlace(lga),
+  lga,
+})).sort((a, b) => b.key.length - a.key.length);
+
+function wordRe(key: string): RegExp {
+  return new RegExp(`\\b${key.replace(/[.*+?^${}()|[\]\\]/g, '\\$&')}\\b`);
+}
+
+/**
+ * The LGAs named in what the caller said, and the words left once they are
+ * taken out ("Bukuru, Jos South" → Jos South, "bukuru"). Whole words only, so
+ * "Jos" alone names no LGA.
+ */
+export function splitLgaFromPlace(input: string): { lgas: string[]; rest: string } {
+  let rest = normalizePlace(input);
+  const lgas: string[] = [];
+  for (const { key, lga } of LGA_WORDS) {
+    const re = wordRe(key);
+    if (re.test(rest)) {
+      lgas.push(lga);
+      rest = rest.replace(new RegExp(re.source, 'g'), ' ').replace(/\s+/g, ' ').trim();
+    }
+  }
+  return { lgas, rest };
+}
+
+/**
+ * The one LGA a caller's place words name when they name an LGA and nothing
+ * else ("Jos South", "I'm in Jos East LGA"), or null. Lets update-caller-profile
+ * treat "Jos South" given as a community as the LGA it is.
+ */
+export function lgaOnlyPlace(input: string): string | null {
+  const { lgas, rest } = splitLgaFromPlace(input);
+  if (lgas.length !== 1) return null;
+  const leftover = rest.replace(/\b(i|im|am|in|at|from|live|living|the|of|lga|local|government|area|plateau|state)\b/g, ' ').trim();
+  return leftover ? null : lgas[0];
+}
+
+/**
+ * Resolve a Plateau State community name to its postal code, ward, and LGA.
+ *
+ * An LGA named in the same words is taken out before matching, and a community
+ * whose LGA is not the one the caller named is no match: "Hwolshe, Jos North"
+ * returns null (the caller is asked) rather than a Jos South ward. A town that
+ * shares its LGA's name ("Mangu", "Bassa") still matches as a whole phrase.
+ * Exact normalised names first, then the longest community contained in the
+ * phrase.
+ */
+export function resolveCommunityToLocation(input: string): ResolvedCommunityLocation | null {
+  const norm = normalizePlace(input);
   if (!norm) return null;
   if (COMMUNITY_POSTAL_MAP[norm]) return COMMUNITY_POSTAL_MAP[norm];
+  const { lgas, rest } = splitLgaFromPlace(norm);
+  if (lgas.length > 1) return null;
+  const fits = (loc: ResolvedCommunityLocation) => lgas.length === 0 || loc.lga === lgas[0];
+  if (!rest) return null;
+  if (COMMUNITY_POSTAL_MAP[rest]) return fits(COMMUNITY_POSTAL_MAP[rest]) ? COMMUNITY_POSTAL_MAP[rest] : null;
   // Match longest known community name contained in the caller's phrase
   let best: ResolvedCommunityLocation | null = null;
   let bestLen = 0;
   for (const [key, loc] of Object.entries(COMMUNITY_POSTAL_MAP)) {
-    if (key.length > bestLen && new RegExp(`\\b${key.replace(/[.*+?^${}()|[\]\\]/g, '\\$&')}\\b`, 'i').test(norm)) {
+    if (key.length > bestLen && wordRe(key).test(rest)) {
       best = loc;
       bestLen = key.length;
     }
   }
-  return best;
+  return best && fits(best) ? best : null;
 }
 
 /** Well-known Plateau State communities/wards mapped to their canonical LGA. */
