@@ -156,6 +156,9 @@ const MACHINE_FACING: Array<{ method: string; path: string; calledBy: string }> 
   { method: 'GET', path: '/api/payments/status/:reference', calledBy: 'Operator/API verifying an enrolment payment status' },
   { method: 'GET', path: '/api/public/payments/verify/:reference', calledBy: 'Enrollee browser redirected from Paystack checkout callback_url' },
 
+  // ── Enrollee registry bulk import (admin CLI / HTTPS batch importer) ────
+  { method: 'POST', path: '/api/enrolments/registry/batch', calledBy: 'PLASCHEMA admin CLI / bulk enrollee registry importer (OWNER/ADMIN JWT)' },
+
   // ── Automation workflows (API-only; dashboard builder removed as not relevant to PLASCHEMA) ──
   { method: 'GET', path: '/api/workflows/capabilities', calledBy: 'API-only workflow engine (dashboard builder removed for PLASCHEMA)' },
   { method: 'GET', path: '/api/workflows', calledBy: 'API-only workflow engine (dashboard builder removed for PLASCHEMA)' },

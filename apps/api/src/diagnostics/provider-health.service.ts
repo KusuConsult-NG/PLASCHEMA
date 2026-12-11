@@ -111,20 +111,34 @@ export function modelRefusal(status: number | undefined, body: string, provider 
   return `HTTP ${status ?? '?'}.`;
 }
 
-/** A provider answered, or it did not. Never throws — a failed check is data. */
+/**
+ * A provider answered, or it did not. Never throws — a failed check is data.
+ * Includes a 1-retry guard on transient network/5xx/timeout blips so 1-second
+ * vendor hiccups do not trigger false uptime alerts.
+ */
 async function probe(
   url: string,
   init: RequestInit & { headers?: Record<string, string> }
 ): Promise<{ ok: boolean; status?: number; body?: string; error?: string }> {
-  try {
-    const res = await fetch(url, { ...init, signal: AbortSignal.timeout(TIMEOUT_MS) });
-    if (res.ok) return { ok: true, status: res.status };
-    const body = await res.text().catch(() => '');
-    // Long enough to read the reason (Gemini puts "free_tier" ~600 characters in).
-    return { ok: false, status: res.status, body: body.slice(0, 2000) };
-  } catch (err: any) {
-    return { ok: false, error: err?.message ?? String(err) };
-  }
+  const attempt = async () => {
+    try {
+      const res = await fetch(url, { ...init, signal: AbortSignal.timeout(TIMEOUT_MS) });
+      if (res.ok) return { ok: true, status: res.status };
+      const body = await res.text().catch(() => '');
+      // Long enough to read the reason (Gemini puts "free_tier" ~600 characters in).
+      return { ok: false, status: res.status, body: body.slice(0, 2000) };
+    } catch (err: any) {
+      return { ok: false, error: err?.message ?? String(err) };
+    }
+  };
+
+  const first = await attempt();
+  if (first.ok) return first;
+  // Retry once only on transient network errors or 5xx/429 (never on 400/401/403/404).
+  const transient = !first.status || first.status >= 500 || first.status === 429;
+  if (!transient) return first;
+  await new Promise((r) => setTimeout(r, 300));
+  return attempt();
 }
 
 @Injectable()

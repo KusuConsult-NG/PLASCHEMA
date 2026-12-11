@@ -735,7 +735,7 @@ export function scenarios(org: { name: string }): Scenario[] {
         sip_callername: 'Isaac',
         sip_callerprofile: 'LGA: (none); ward: (none); community: (none)',
         sip_callermissing: 'LGA, ward, community',
-        sip_welcome: 'Welcome back, Isaac. Please, which Local Government Area of Plateau State are you calling from?',
+        sip_welcome: 'Welcome back, Isaac. Please, which community in Plateau State are you calling from?',
       },
       lookup: { ok: true, data: { known: true, name: 'Isaac' } },
       lines: ['Jos South.', "I'm.", "What's she?"],

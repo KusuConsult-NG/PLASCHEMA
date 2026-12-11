@@ -39,12 +39,11 @@ import { genderFrom } from '../voice-local/voice-gender';
 import { callReferenceText } from '../common/call-case-link';
 import {
   CALLER_VARIABLE_DEFAULTS,
-  LOCATION_FIELDS,
   PROFILE_FIELDS,
   callerNumberShown,
   callerVariablesFor,
   locationPhrase,
-  missingPhrase,
+  locationQuestionFor,
   profileOf,
   type CallerVariables,
 } from './caller-profile';
@@ -57,6 +56,7 @@ import {
   type TeamPersona,
 } from './agent-tool-catalog';
 import { plaschemaTeamForComplaint } from './plaschema-routing';
+import { lgaOnlyPlace, resolveCommunityToLocation } from './plaschema-locations';
 import { prisma, normalizePhoneNumber, phoneNumberVariants, ensureContactForPhone, isPlaceholderContactName, loadServiceCatalogue, locationsInLga, resolveLocation, resolveLga, upsertEnrollee, findAvailableSlots, serviceHoursFrom, formatLagos, BUSY_BOOKING_STATUSES, callbackReference, bookingReference, newReference, bestFaqMatch, combineFaqAndKnowledge, stitchChunks, nextServiceTime, outboundContactHoursFrom, OPEN_CALLBACK_STATUSES, wantsAnonymity, withCitizenCallbackLock } from '@ace/database';
 import { TicketPriority } from '@ace/shared-types';
 import { SchedulingService } from '../scheduling/scheduling.service';
@@ -95,8 +95,9 @@ const NEW_CALLER_PROMPT =
   'given, NEVER assume the speech-to-text transcription is accurate (e.g. ASR often turns "Joy Sunday" into "Jos Andy") — ' +
   'repeat their name back and ask them to confirm or spell it ("Just to be sure I have your name right, is it [name]? ' +
   'Please correct me or spell it if I heard wrongly."), and once confirmed say "Thank you very much, [name]. It is a ' +
-  'pleasure speaking with you." (2) ask which Local Government Area ' +
-  'of Plateau State they are calling from; (3) ask their ward and community; (4) ask whether they are comfortable ' +
+  'pleasure speaking with you." (2) ask ONLY which community in Plateau State they are calling from — never their ' +
+  'LGA, ward or postal code: update-caller-profile maps the community to them, and you read back the community, ward ' +
+  'and LGA it returns (ask the LGA only if it says the community was not recognised); (3) ask whether they are comfortable ' +
   'with us using the number they are calling from for subsequent communication, and if not take another number and ' +
   'read it back digit by digit. ONE question at a time. Call update-caller-profile with what they confirmed — its reply ' +
   'names the next question — then ask the reason for their call (PHASE 3). Never ask for a home address, occupation ' +
@@ -505,8 +506,8 @@ export class AgentToolsService implements OnModuleInit, OnModuleDestroy {
           prompt: ours
             ? NEW_CALLER_PROMPT
             : profileOf(contact).status === 'partial'
-              ? `KNOWN BY NAME, PROFILE INCOMPLETE: greet ${contact.fullName} by name and ask ONLY for what is ` +
-                `missing (${missingPhrase(profileOf(contact))}), one question at a time with the location first, then call ` +
+              ? `KNOWN BY NAME, PROFILE INCOMPLETE: greet ${contact.fullName} by name and ask ONLY this location ` +
+                `question: "${locationQuestionFor(profileOf(contact))}" — never a ward or postal code — then call ` +
                 `update-caller-profile. Then confirm the follow-up number if not yet agreed, and go to the reason for the call.`
               : `KNOWN RETURNING CALLER — do not ask for their name or location again. Greet ${contact.fullName} by ` +
                 `name, confirm in ONE question that they are still calling from ${locationPhrase(profileOf(contact))} ` +
@@ -812,22 +813,40 @@ export class AgentToolsService implements OnModuleInit, OnModuleDestroy {
       const prevMeta = (contact.metadata as Record<string, any>) || {};
       const metaUpdates: Record<string, any> = {};
 
+      // PHASE 2 asks only for the community; it is mapped here to its ward and
+      // LGA (plaschema-locations.ts). The caller hears that location read back,
+      // so what is saved is exactly what was read back.
+      const same = (a: unknown, b: unknown) => String(a ?? '').trim().toLowerCase() === String(b ?? '').trim().toLowerCase();
+      const givenCommunity = rawCommunity;
+      // "Jos South" passed as a community is the LGA the caller named, not a
+      // community: it is saved as the LGA and the community is still asked.
+      const lgaFromCommunity =
+        givenCommunity && !resolveCommunityToLocation(givenCommunity) ? lgaOnlyPlace(givenCommunity) : null;
+      const communityWords = lgaFromCommunity ? '' : givenCommunity;
+      const lgaWords = body.lga?.trim() || lgaFromCommunity || '';
+      const statedLga = lgaWords ? resolveLga(lgaWords) ?? lgaWords : '';
+      const mapped = communityWords ? resolveCommunityToLocation(communityWords) : null;
+      // A mapped ward belongs to the mapped LGA: when the caller named another
+      // LGA in this same save, the map is not used and nothing is guessed.
+      const communityMatch = mapped && (!statedLga || same(mapped.lga, statedLga)) ? mapped : null;
+
       // A location on file is what the next call greets the caller with
       // ("Are you still calling from …?"), so CHANGING one takes a read-back of
       // the whole location and a yes. 26 Nov 2026: "I am in Gyel B", heard as
       // "Galby", was saved as "Galby, Kabong ward" — a ward the caller never
       // said — and the next call's garbled correction was saved the same way.
       // Filling a part that was empty, or restating what is there, needs none.
-      const same = (a: unknown, b: unknown) => String(a ?? '').trim().toLowerCase() === String(b ?? '').trim().toLowerCase();
+      // A ward or LGA that came from the map counts as a change like one the
+      // caller said: "Bukuru" for a caller on file in Jos North is read back.
       const next = {
-        community: body.community?.trim() || prevMeta.community || '',
-        ward: body.ward?.trim() || prevMeta.ward || '',
-        lga: body.lga?.trim() ? resolveLga(body.lga) ?? body.lga.trim() : contact.city || '',
+        community: communityWords || prevMeta.community || '',
+        ward: body.ward?.trim() || communityMatch?.ward || prevMeta.ward || '',
+        lga: statedLga || communityMatch?.lga || contact.city || '',
       };
       const changes =
-        (!!body.community?.trim() && !!prevMeta.community && !same(next.community, prevMeta.community)) ||
-        (!!body.ward?.trim() && !!prevMeta.ward && !same(next.ward, prevMeta.ward)) ||
-        (!!body.lga?.trim() && !!contact.city && !same(next.lga, contact.city));
+        (!!communityWords && !!prevMeta.community && !same(next.community, prevMeta.community)) ||
+        (!!(body.ward?.trim() || communityMatch) && !!prevMeta.ward && !same(next.ward, prevMeta.ward)) ||
+        (!!(statedLga || communityMatch) && !!contact.city && !same(next.lga, contact.city));
       if (changes && !yes(body.locationConfirmed)) {
         const locationToConfirm = [next.community, next.ward && `${next.ward} ward`, next.lga].filter(Boolean).join(', ');
         return {
@@ -849,16 +868,19 @@ export class AgentToolsService implements OnModuleInit, OnModuleDestroy {
       if (rawName && !isPlaceholderContactName(rawName)) {
         updateData.fullName = rawName;
       }
-      if (body.lga?.trim()) {
+      if (statedLga || communityMatch) {
         // The State's spelling when the words name an LGA, so the dashboard and
         // every report count the same place once; the caller's words otherwise.
-        updateData.city = resolveLga(body.lga) ?? body.lga.trim();
+        updateData.city = next.lga;
       }
-      if (body.ward?.trim()) {
-        metaUpdates.ward = body.ward.trim();
+      if (body.ward?.trim() || communityMatch) {
+        metaUpdates.ward = next.ward;
       }
-      if (body.community?.trim()) {
-        metaUpdates.community = body.community.trim();
+      if (communityWords) {
+        metaUpdates.community = communityWords;
+        // The postal code belongs to the community it was mapped from, so a new
+        // community the map does not know leaves none behind.
+        metaUpdates.postalCode = communityMatch?.postalCode ?? null;
       }
       if (!shown) {
         // The record IS the number they gave, so that is the one to use.
@@ -874,8 +896,8 @@ export class AgentToolsService implements OnModuleInit, OnModuleDestroy {
       }
       const composedAddress = [
         body.homeAddress?.trim(),
-        body.community?.trim() && !body.homeAddress?.toLowerCase().includes(body.community.trim().toLowerCase())
-          ? body.community.trim()
+        communityWords && !body.homeAddress?.toLowerCase().includes(communityWords.toLowerCase())
+          ? communityWords
           : null,
         body.ward?.trim() && !body.homeAddress?.toLowerCase().includes(body.ward.trim().toLowerCase())
           ? `Ward: ${body.ward.trim()}`
@@ -930,15 +952,20 @@ export class AgentToolsService implements OnModuleInit, OnModuleDestroy {
       // reply hands over the NEXT question rather than moving on.
       const profile = profileOf(updated);
       const stillNeeded = profile.missing.filter((f) => f !== 'fullName');
-      const location = missingPhrase(profile, LOCATION_FIELDS);
-      const nextQuestion = !profile.values.lga
-        ? 'Ask which Local Government Area of Plateau State they are calling from.'
-        : location
-          ? `Ask for their ${location}.`
+      const nextQuestion = !profile.values.community
+        ? profile.values.lga
+          ? `Ask which community in ${profile.values.lga} they are calling from (never ask for postal code or ward — pass community to update-caller-profile so the system maps it automatically).`
+          : 'Ask which community in Plateau State they are calling from (never ask for postal code, ward, or LGA — pass community to update-caller-profile so the system maps it automatically).'
+        : !profile.values.lga
+          ? 'That community was not in the postal code map; ask which Local Government Area of Plateau State it is in. Never ask for a ward.'
           : !profile.followUp
-              ? 'Ask whether they are comfortable with us using the number they are calling from for follow-up; if not, take another number and read it back.'
-              : null;
+            ? 'Ask whether they are comfortable with us using the number they are calling from for follow-up; if not, take another number and read it back.'
+            : null;
       const updatedMeta = (updated.metadata as Record<string, any>) || {};
+      // Only when the map supplied the location: a ward the caller said is theirs.
+      const repeatLocationNote = communityMatch && !body.ward?.trim()
+        ? `Mapped ${profile.values.community} to ${profile.values.ward} ward, ${updated.city}. Repeat the community, ward, and LGA warmly to the caller (never say or ask for a postal code). `
+        : '';
 
       return {
         ok: true,
@@ -950,6 +977,7 @@ export class AgentToolsService implements OnModuleInit, OnModuleDestroy {
           lga: updated.city,
           ward: profile.values.ward,
           community: profile.values.community,
+          postalCode: updatedMeta.postalCode ?? null,
           followUp: profile.followUp,
           address: updated.address,
           occupation: updatedMeta.occupation ?? null,
@@ -958,8 +986,10 @@ export class AgentToolsService implements OnModuleInit, OnModuleDestroy {
           phoneConfirmedForFollowUp: updatedMeta.phoneConfirmedForFollowUp ?? null,
           stillMissing: stillNeeded,
           ...(nextQuestion
-            ? { instruction: `Saved. Next: ${nextQuestion}` }
-            : {}),
+            ? { instruction: `Saved. ${repeatLocationNote}Next: ${nextQuestion}` }
+            : repeatLocationNote
+              ? { instruction: repeatLocationNote.trim() }
+              : {}),
         },
       };
     } catch (e) {

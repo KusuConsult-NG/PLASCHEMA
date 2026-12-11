@@ -1,0 +1,98 @@
+name: Deploy PLASCHEMA to Fly.io
+
+on:
+  workflow_dispatch:
+    inputs:
+      target:
+        description: 'Which app to deploy (all, api, web, bridge)'
+        required: false
+        default: 'all'
+        type: choice
+        options:
+          - all
+          - api
+          - web
+          - bridge
+
+concurrency:
+  group: deploy-fly
+  cancel-in-progress: false
+
+jobs:
+  deploy-api:
+    name: Deploy plaschema-api
+    if: ${{ inputs.target == 'all' || inputs.target == 'api' || inputs.target == '' }}
+    runs-on: ubuntu-latest
+    env:
+      FLY_API_TOKEN: ${{ secrets.FLY_API_TOKEN }}
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v4
+
+      - name: Setup flyctl
+        uses: superfly/flyctl-actions/setup-flyctl@master
+
+      - name: Ensure Fly Postgres is running
+        run: |
+          flyctl machine list --app plaschema-db --json | jq -r '.[0].id' | xargs -r -I{} flyctl machine start {} --app plaschema-db || true
+
+      - name: Deploy plaschema-api
+        run: flyctl deploy --config fly.api.toml --remote-only --ha=false --yes
+
+      - name: Verify API healthcheck
+        run: |
+          for i in $(seq 1 12); do
+            if curl -fsS https://plaschema-api.fly.dev/api/health; then
+              echo ""
+              echo "plaschema-api is healthy!"
+              exit 0
+            fi
+            sleep 5
+          done
+          echo "plaschema-api healthcheck failed"
+          exit 1
+
+  deploy-web:
+    name: Deploy plaschema-web
+    if: ${{ inputs.target == 'all' || inputs.target == 'web' || inputs.target == '' }}
+    runs-on: ubuntu-latest
+    env:
+      FLY_API_TOKEN: ${{ secrets.FLY_API_TOKEN }}
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v4
+
+      - name: Setup flyctl
+        uses: superfly/flyctl-actions/setup-flyctl@master
+
+      - name: Deploy plaschema-web
+        run: flyctl deploy --config fly.web.toml --remote-only --ha=false --yes
+
+      - name: Verify Web dashboard responds
+        run: |
+          for i in $(seq 1 12); do
+            STATUS=$(curl -s -o /dev/null -w "%{http_code}" https://plaschema-web.fly.dev/login)
+            if [ "$STATUS" = "200" ] || [ "$STATUS" = "307" ] || [ "$STATUS" = "308" ]; then
+              echo "plaschema-web responded with HTTP $STATUS"
+              exit 0
+            fi
+            sleep 5
+          done
+          echo "plaschema-web healthcheck failed"
+          exit 1
+
+  deploy-bridge:
+    name: Deploy plaschema-bridge
+    if: ${{ inputs.target == 'all' || inputs.target == 'bridge' || inputs.target == '' }}
+    runs-on: ubuntu-latest
+    env:
+      FLY_API_TOKEN: ${{ secrets.FLY_API_TOKEN }}
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v4
+
+      - name: Setup flyctl
+        uses: superfly/flyctl-actions/setup-flyctl@master
+
+      - name: Deploy plaschema-bridge
+        run: flyctl deploy --config fly.bridge.toml --remote-only --ha=false --yes
