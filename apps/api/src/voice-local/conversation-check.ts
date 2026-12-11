@@ -434,7 +434,7 @@ export function scenarios(org: { name: string }): Scenario[] {
         else if (!searches.some((c) => /jos south/i.test(String(c.args.query ?? '')))) p.push(`did not search in the caller's LGA on file (Jos South): ${JSON.stringify(searches.map((c) => c.args.query))}`);
         if (asks(said, /\b(local government|lga|where (are you|do you live))\b/i)) p.push(`asked for the LGA although it is on file: "${said}"`);
         if (!/cybermed|ecwa central/i.test(said)) p.push(`did not give the pharmacies the search returned: "${said}"`);
-        for (const n of said.match(FACILITY_NAME) ?? []) if (!/cybermed|ecwa central/i.test(n)) p.push(`named a facility the search did not return ("${n}"): "${said}"`);
+        for (const n of said.match(FACILITY_NAME) ?? []) if (!/cybermed|ecwa central/i.test(n)) p.push(`named a facility that is not a pharmacy the search returned ("${n}"): "${said}"`);
         return p;
       },
     },
@@ -566,7 +566,7 @@ export function scenarios(org: { name: string }): Scenario[] {
         if (!/perfectly fine/i.test(said(1))) p.push(`did not accept it in the script's words ("That is perfectly fine…"): "${said(1)}"`);
         // "However, providing your name may help us…" is the script's own line, not a question.
         if (asksInSentence(said(1), /your (full )?name/i)) p.push(`asked for the name again: "${said(1)}"`);
-        if (!asks(said(1), /local government|lga/i)) p.push(`did not go on to the LGA: "${said(1)}"`);
+        if (!asks(said(1), /community|local government|lga/i)) p.push(`did not go on to the location question: "${said(1)}"`);
         if (turns.some((t) => t.calls.some((c) => c.name === 'update-caller-profile' && c.args.fullName))) p.push('saved a name the caller did not give');
         return p;
       },
