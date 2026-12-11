@@ -49,7 +49,7 @@ describe('lgaOnlyPlace / splitLgaFromPlace', () => {
 /**
  * Postal codes are NIPOST's, as published per LGA (zipcode.com.ng, 11 Dec 2026).
  * Before that, a third of the table carried another LGA's code (Bokkos had
- * Panyam's 932104, Wase had Dengi's 942101) and Tudun Wada had rural Gwong's.
+ * Panyam's 932104, Bashar had 942102) and Tudun Wada had rural Gwong's.
  */
 describe('community postal codes follow NIPOST', () => {
   it('uses the code NIPOST gives the place', () => {
@@ -59,7 +59,7 @@ describe('community postal codes follow NIPOST', () => {
     expect(code('Rayfield')).toBe('930252');
     expect(code('Vom')).toBe('930103');
     expect(code('Bokkos')).toBe('932112');
-    expect(code('Wase')).toBe('942105');
+    expect(code('Bashar')).toBe('942108');
     expect(code('Mabudi')).toBe('941109');
   });
 
@@ -104,5 +104,44 @@ describe('community postal codes follow NIPOST', () => {
       })
       .map(([key, loc]) => `${key}: ${loc.postalCode} (${loc.lga})`);
     expect(outside).toEqual([]);
+  });
+});
+
+/**
+ * Wards are INEC's registration areas (fixtures/inec-plateau-wards.json, from
+ * the CVR polling-unit locator). Before 11 Dec 2026, 27 rows named a ward INEC
+ * does not have ("Zawan", "Kuru", "Fobur") or the wrong one: Dadin Kowa and
+ * Anglo Jos were put in Gyel A, but INEC lists their polling units in Zawan B.
+ */
+describe('community wards follow INEC', () => {
+  // eslint-disable-next-line @typescript-eslint/no-var-requires
+  const INEC: { wards: Record<string, string[]> } = require('./fixtures/inec-plateau-wards.json');
+  const norm = (w: string) =>
+    w.toUpperCase().replace(/['’()]/g, '').replace(/\bII\b|\b11\b/g, '2').replace(/\bI\b/g, '1').replace(/[\s/-]+/g, ' ').trim()
+      // INEC's own spellings of two names the table writes the usual way.
+      .replace(/^BARAKIN LADI$/, 'BARKIN LADI').replace(/^PAN YAM$/, 'PANYAM');
+
+  it('names only wards INEC has, in the right LGA', () => {
+    const wrong = Object.entries(COMMUNITY_POSTAL_MAP)
+      .filter(([, loc]) => !(INEC.wards[loc.lga] ?? []).some((w) => norm(w) === norm(loc.ward)))
+      .map(([key, loc]) => `${key}: ${loc.ward} (${loc.lga})`);
+    expect(wrong).toEqual([]);
+  });
+
+  it('puts a community in the ward INEC lists its polling units in', () => {
+    const ward = (said: string) => resolveCommunityToLocation(said)?.ward;
+    expect(ward('Tudun Wada')).toBe('Tudun Wada / Kabong');
+    expect(ward('Rantya')).toBe('Gyel B');
+    expect(ward('Dadin Kowa')).toBe('Zawan B');
+    expect(ward('Anglo Jos')).toBe('Zawan B');
+    expect(ward('Hwolshe')).toBe('Giring');
+    expect(ward('Angwan Rogo')).toBe('Naraguta B');
+  });
+
+  it('leaves out a place INEC spreads over several wards, so the caller is asked', () => {
+    expect(resolveCommunityToLocation('Bauchi Road')).toBeNull();
+    // A town that names its LGA is then taken as the LGA.
+    expect(resolveCommunityToLocation('Wase')).toBeNull();
+    expect(lgaOnlyPlace('Wase')).toBe('Wase');
   });
 });
