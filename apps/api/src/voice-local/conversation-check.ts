@@ -434,7 +434,7 @@ export function scenarios(org: { name: string }): Scenario[] {
         else if (!searches.some((c) => /jos south/i.test(String(c.args.query ?? '')))) p.push(`did not search in the caller's LGA on file (Jos South): ${JSON.stringify(searches.map((c) => c.args.query))}`);
         if (asks(said, /\b(local government|lga|where (are you|do you live))\b/i)) p.push(`asked for the LGA although it is on file: "${said}"`);
         if (!/cybermed|ecwa central/i.test(said)) p.push(`did not give the pharmacies the search returned: "${said}"`);
-        for (const n of said.match(FACILITY_NAME) ?? []) if (!/cybermed|ecwa central/i.test(n)) p.push(`named a facility that is not a pharmacy the search returned ("${n}"): "${said}"`);
+        for (const n of said.match(FACILITY_NAME) ?? []) if (!/cybermed|ecwa central/i.test(n)) p.push(`named a facility the search did not return ("${n}"): "${said}"`);
         return p;
       },
     },
