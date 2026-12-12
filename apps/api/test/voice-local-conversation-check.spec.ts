@@ -210,7 +210,9 @@ describe('conversation check: the checker itself', () => {
       return greet;
     }, 'Your complaint has been registered. Your reference number is 4 8 2 1 3.');
     expect(await run(/^P2:/, p2)).toEqual([]);
-    const reAsks = model((said, msgs) => (isResult(msgs[msgs.length - 1]) ? [{ type: 'text', delta: 'Okay.' }] : /General Hospital/.test(said) ? [{ type: 'text', delta: 'When did this incident occur?' }] : greet));
+    // "When did this incident occur?" is now held by the line itself (voice-session isWhenItHappenedQuestion), so the
+    // check is shown a re-ask the line lets through: the amount the caller already gave.
+    const reAsks = model((said, msgs) => (isResult(msgs[msgs.length - 1]) ? [{ type: 'text', delta: 'Okay.' }] : /General Hospital/.test(said) ? [{ type: 'text', delta: 'How much were you asked to pay?' }] : greet));
     const p2bad = (await run(/^P2:/, reAsks)).join('\n');
     expect(p2bad).toMatch(/asked again what the caller already said/);
     expect(p2bad).toMatch(/never registered/);
