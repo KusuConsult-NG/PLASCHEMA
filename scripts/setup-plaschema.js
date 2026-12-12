@@ -75,7 +75,7 @@ const FAQS = [
   { q: 'How do I file a complaint with PLASCHEMA?', a: 'To file a complaint: Call 0700-700-1111 (available 24/7), email info@plaschema.pl.gov.ng or support@plaschema.pl.gov.ng, or visit PLASCHEMA headquarters in Jos, Plateau State. Have ready: your PLASCHEMA ID, the facility name and location, date of incident, and a clear description of what happened.', cat: 'Complaints' },
   { q: 'Can I go to any hospital, or must I use a specific one?', a: 'You must access care through your registered Primary Healthcare Facility (PHCP) first. Your PHCP doctor will issue a referral to a secondary or tertiary hospital if needed. Exception: In an emergency, go directly to the nearest PLASCHEMA-accredited hospital — no referral is needed.', cat: 'Facilities' },
   { q: 'How do I verify my PLASCHEMA enrollment status?', a: 'You can verify your enrollment by calling 0700-700-1111, checking the PLASCHEMABeneficiary+ portal at https://plaschema.pl.gov.ng, or visiting any PLASCHEMA office.', cat: 'Enrollment' },
-  { q: 'I lost my PLASCHEMA ID card. What do I do?', a: 'Call 0700-700-1111 or visit any PLASCHEMA office with your identification documents (valid ID and NIN) to request a replacement ID card.', cat: 'Enrollment' },
+  { q: 'I lost my PLASCHEMA ID card. What do I do?', a: 'Call the PLASCHEMA helpline, 0700-700-1111, to request a replacement card on the call. You are asked your full name, your date of birth and your PLASCHEMA enrolment number or NIN, which are checked against your enrolment records; you do not need to visit an office. A PLASCHEMA officer then contacts you about your new card.', cat: 'Enrollment' },
   { q: 'What are the PLASCHEMA contact details?', a: 'PLASCHEMA contact details: Toll-free phone (24/7): 0700-700-1111, Email: info@plaschema.pl.gov.ng, Website: https://plaschema.pl.gov.ng, Enrollment portal: https://enrollments.plaschema.app, Address: Jos, Plateau State, Nigeria. Office hours: Monday to Friday, 8:00 AM – 4:00 PM.', cat: 'General' },
   { q: 'What is the Equity Program?', a: 'The Equity Program is a free healthcare plan funded by the Plateau State Government for the poorest and most vulnerable residents: pregnant women from the poorest households, children under 5 years, elderly persons above 65, and persons with disabilities. Eligibility is determined through government community targeting.', cat: 'Benefits' },
   { q: 'What is BHCPF?', a: 'BHCPF stands for Basic Healthcare Provision Fund. It is a free plan for vulnerable populations who cannot afford regular premiums. It covers basic outpatient services, essential medicines, maternal and child health, and referrals. Access is through designated Primary Healthcare Centres across all 17 LGAs.', cat: 'Benefits' },
@@ -132,7 +132,7 @@ async function main() {
   if (!APPLY) {
     const existing = await prisma.organization.findFirst({
       where: { OR: [{ slug: 'ace-demo' }, { slug: 'plaschema' }, { name: 'Kusu Consult' }, { name: 'PLASCHEMA' }] },
-      select: { id: true, name: true, slug: true, _count: { select: { faqEntries: true } } },
+      select: { id: true, name: true, slug: true, aiPersonaPrompt: true, welcomeMessage: true, timezone: true, _count: { select: { faqEntries: true, knowledgeDocuments: true } } },
     });
     console.log('REPORT ONLY -- nothing has been written. Re-run with --apply to write.\n');
     if (!existing) {
@@ -141,7 +141,14 @@ async function main() {
       console.log('  Organization   : "' + existing.name + '" (slug ' + existing.slug + ')');
       console.log('  Would rename to: "PLASCHEMA" (slug plaschema)');
       console.log('  Would DELETE   : ' + existing._count.faqEntries + ' FaqEntry row(s), replaced with ' + FAQS.length);
+      // Whether --apply would change what is live, by length and sameness only: the text itself is not printed.
+      const differs = (live, mine) => (live || '') === mine ? 'same as this script' : 'DIFFERENT (live ' + (live || '').length + ' chars, script ' + mine.length + ' chars)';
+      console.log('  aiPersonaPrompt: ' + differs(existing.aiPersonaPrompt, PERSONA_PROMPT));
+      console.log('  welcomeMessage : ' + differs(existing.welcomeMessage, WELCOME_MESSAGE));
+      console.log('  timezone       : ' + (existing.timezone === 'Africa/Lagos' ? 'same' : 'DIFFERENT (live ' + existing.timezone + ')'));
+      console.log('  Knowledge docs : ' + existing._count.knowledgeDocuments + ' live');
       console.log('  Would overwrite: aiPersonaPrompt, welcomeMessage, timezone');
+      console.log('  Would sync     : the ElevenLabs agent and its post-call webhook');
       console.log('  Would load     : ' + fs.readdirSync(KB_DIR).filter(f => f.endsWith('.md')).length + ' knowledge document(s)');
     }
     return;

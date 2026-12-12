@@ -9,10 +9,10 @@ still state-government-specific and the order in which it is being changed.
 
 - `CLAUDE.md`, `AGENTS.md`: identity is the PLASCHEMA Helpline. State-only invariants (Governor
   greeting, 58 MDAs, 545 projects, 200 personas) are removed or marked as inherited.
-- `.github/workflows/production-monitor.yml` and `keep-warm.yml`: the schedules are off and the
-  fallback URL `contact.plateaustate.gov.ng` is removed. Before this, the fork would have pinged
-  the State's live server every 5 and 30 minutes and opened alert issues in this repository. Set
-  the `API_BASE_URL` repository variable and restore the schedules once PLASCHEMA is deployed.
+- `.github/workflows/keep-warm.yml`: the fallback URL `contact.plateaustate.gov.ng` is removed.
+  Since 12 Dec 2026 it holds the production monitor too (production-monitor.yml was never
+  registered by GitHub, so it never ran) and runs every 5 minutes against PLASCHEMA's own
+  `https://plaschema-api.fly.dev`, which the `API_BASE_URL` repository variable can override.
 - `scripts/setup-plaschema.js`: now the primary setup script (it still writes only after a report
   and `--apply`, and refuses a non-local database unless told otherwise).
 - The Jest cache that was committed upstream (`apps/api/.jest-cache`) is not copied, and is ignored.

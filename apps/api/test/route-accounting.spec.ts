@@ -147,6 +147,7 @@ const MACHINE_FACING: Array<{ method: string; path: string; calledBy: string }> 
   { method: 'POST', path: '/api/agent-tools/check-availability', calledBy: 'ElevenLabs agent (webhook tool)' },
   { method: 'POST', path: '/api/agent-tools/search-knowledge', calledBy: 'ElevenLabs agent (webhook tool)' },
   { method: 'POST', path: '/api/agent-tools/register-enrollee', calledBy: 'ElevenLabs agent (webhook tool)' },
+  { method: 'POST', path: '/api/agent-tools/request-card-replacement', calledBy: 'ElevenLabs agent (webhook tool)' },
   { method: 'POST', path: '/api/agent-tools/check-enrolment-status', calledBy: 'ElevenLabs agent (webhook tool)' },
   { method: 'POST', path: '/api/agent-tools/handoff', calledBy: 'ElevenLabs agent (webhook tool)' },
 
@@ -224,7 +225,7 @@ const MACHINE_FACING: Array<{ method: string; path: string; calledBy: string }> 
   // readiness is deep and answers 503 without a database.
   { method: 'GET', path: '/api/health', calledBy: 'Container liveness probe' },
   { method: 'GET', path: '/api/health/ready', calledBy: 'Load balancer readiness probe' },
-  { method: 'GET', path: '/api/health/voice', calledBy: 'Production monitor outside the server (GitHub Actions, production-monitor.yml): ok / degraded / down only' },
+  { method: 'GET', path: '/api/health/voice', calledBy: 'Production monitor outside the server (GitHub Actions, keep-warm.yml): ok / degraded / down only' },
   { method: 'GET', path: '/api/monitoring/alerts', calledBy: 'Production monitor outside the server (GitHub Actions, check-production.sh), with MONITOR_TOKEN: this server\'s own alert ids, severities and titles' },
   { method: 'POST', path: '/api/monitoring/heartbeat', calledBy: 'Production monitor outside the server (GitHub Actions), with MONITOR_TOKEN' },
 ];
