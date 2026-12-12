@@ -13,6 +13,17 @@ on:
           - api
           - web
           - bridge
+          # Not deploys: run scripts/setup-plaschema.js on the live plaschema-api
+          # machine. setup-report writes nothing; setup-apply writes to production
+          # (renames the organization, re-seeds its FAQs, overwrites the persona,
+          # greeting and timezone, reloads the knowledge documents, re-syncs the
+          # ElevenLabs agent and webhook) and needs confirm = APPLY.
+          - setup-report
+          - setup-apply
+      confirm:
+        description: 'For setup-apply only: type APPLY'
+        required: false
+        default: ''
 
 concurrency:
   group: deploy-fly
@@ -96,3 +107,45 @@ jobs:
 
       - name: Deploy plaschema-bridge
         run: flyctl deploy --config fly.bridge.toml --remote-only --ha=false --yes
+
+  setup-plaschema:
+    name: setup-plaschema (${{ inputs.target }})
+    if: ${{ inputs.target == 'setup-report' || inputs.target == 'setup-apply' }}
+    runs-on: ubuntu-latest
+    env:
+      FLY_API_TOKEN: ${{ secrets.FLY_API_TOKEN }}
+    steps:
+      - name: Refuse apply without confirmation
+        if: ${{ inputs.target == 'setup-apply' && inputs.confirm != 'APPLY' }}
+        run: |
+          echo "setup-apply needs confirm=APPLY. Nothing was run."
+          exit 1
+
+      - name: Setup flyctl
+        uses: superfly/flyctl-actions/setup-flyctl@master
+
+      - name: Ensure Fly Postgres is running
+        run: |
+          flyctl machine list --app plaschema-db --json | jq -r '.[0].id' | xargs -r -I{} flyctl machine start {} --app plaschema-db || true
+
+      - name: Run the script on plaschema-api
+        env:
+          # The production database is not local, so the script's own guard needs
+          # this flag even to report; --apply is what makes it write.
+          ARGS: ${{ inputs.target == 'setup-apply' && '--apply --i-am-pointing-at-a-shared-database' || '--i-am-pointing-at-a-shared-database' }}
+        run: |
+          flyctl ssh console --app plaschema-api -C "sh -c 'cd /app && node scripts/setup-plaschema.js $ARGS'"
+
+      - name: Verify API healthcheck
+        if: ${{ inputs.target == 'setup-apply' }}
+        run: |
+          for i in $(seq 1 12); do
+            if curl -fsS https://plaschema-api.fly.dev/api/health; then
+              echo ""
+              echo "plaschema-api is healthy"
+              exit 0
+            fi
+            sleep 5
+          done
+          echo "plaschema-api healthcheck failed"
+          exit 1
