@@ -231,6 +231,9 @@ export function callbackPromisedText(minutes: number): string {
   return `In ${Math.round(minutes / 1440)} days`;
 }
 
+/** Failed identity checks for a replacement card, per agency and calling number (in this process). */
+const cardReplacementTries = new Map<string, { fails: number; until: number }>();
+
 @Injectable()
 export class AgentToolsService implements OnModuleInit, OnModuleDestroy {
   private readonly log = new Logger('AgentTools');
@@ -2570,6 +2573,104 @@ export class AgentToolsService implements OnModuleInit, OnModuleDestroy {
       };
     } catch (e) {
       return this.failed('check_enrolment_status', e);
+    }
+  }
+
+  /**
+   * A lost or damaged ID card, settled on the call (owner, 12 Dec 2026): the
+   * caller's name and date of birth are checked against the register PLASCHEMA
+   * lodged, found by their enrolment ID, NIN or calling number, and a matching
+   * caller's replacement request is registered with a reference. Two
+   * mismatches on one number stop further tries for 30 minutes, so the line
+   * cannot be used to guess another person's details; the caller is offered a
+   * desk-officer callback instead. Nothing the caller said is logged, and the
+   * request text holds no NIN or date of birth.
+   */
+  async requestCardReplacement(
+    organizationId: string,
+    input: { phoneNumber: string; fullName?: string; dateOfBirth?: string; enrolleeId?: string; nin?: string; conversationId?: string },
+  ): Promise<ToolResult> {
+    const CALLBACK = 'Would you like a PLASCHEMA desk officer to call you back to arrange your replacement card?';
+    try {
+      if (!input.fullName?.trim() || !input.dateOfBirth?.trim()) {
+        return {
+          ok: false,
+          speak: '',
+          data: {
+            verified: false,
+            instruction: 'Nothing was checked. Ask the caller, one question at a time, for what is missing: their full name and their date of birth. Then call this again.',
+          },
+        };
+      }
+      if (!this.enrolment) {
+        return { ok: false, speak: `I cannot check enrolment records on this line right now. ${CALLBACK}`, data: { verified: false, unavailable: true } };
+      }
+      const key = `${organizationId}:${String(input.phoneNumber ?? '').replace(/\D/g, '')}`;
+      const tries = cardReplacementTries.get(key);
+      if (tries && tries.until > Date.now() && tries.fails >= 2) {
+        return { ok: false, speak: `I'm sorry, I could not confirm those details on this call. ${CALLBACK}`, data: { verified: false, locked: true } };
+      }
+      const outcome = await this.enrolment.verifyEnrolleeIdentity(organizationId, input);
+      if (!outcome.registry) {
+        return { ok: false, speak: `I cannot check enrolment records on this line right now. ${CALLBACK}`, data: { verified: false, unavailable: true } };
+      }
+      if (!outcome.verified) {
+        const fails = (tries && tries.until > Date.now() ? tries.fails : 0) + 1;
+        cardReplacementTries.set(key, { fails, until: Date.now() + 30 * 60_000 });
+        return fails >= 2
+          ? { ok: false, speak: `I'm sorry, I could not confirm those details on this call. ${CALLBACK}`, data: { verified: false, locked: true } }
+          : {
+              ok: false,
+              speak: "I'm sorry, those details do not match our records. Could you tell me your date of birth again, and your PLASCHEMA enrolment number or your NIN?",
+              data: {
+                verified: false,
+                instruction: 'Never tell the caller which detail did not match, and never read any record detail to them. Ask again as said, then call this again with what they tell you.',
+              },
+            };
+      }
+      cardReplacementTries.delete(key);
+      const contact = await this.contactFor(organizationId, input.phoneNumber, input.fullName);
+      if (!contact) {
+        return { ok: false, speak: `I'm sorry, I could not register the request just now. ${CALLBACK}`, data: { verified: true } };
+      }
+      const ticket = await this.crm.createTicket(organizationId, {
+        contactId: contact.id,
+        subject: 'Replacement ID card',
+        description:
+          'Replacement PLASCHEMA ID card requested on a phone call. The caller confirmed their name and date of birth against ' +
+          `the enrollee register (record ${outcome.recordId}${outcome.enrolleeId ? `, enrolment ${outcome.enrolleeId}` : ''}).`,
+        priority: TicketPriority.MEDIUM,
+        caseFields: {
+          caseStage: 'CLASSIFIED',
+          category: 'id_card_replacement',
+          isSensitive: false,
+          isAnonymous: false,
+          lga: null,
+          ward: null,
+          community: null,
+          summary: null,
+          dueAt: new Date(Date.now() + 7 * 86_400_000),
+          channel: 'VOICE',
+          openedBy: 'system:voice-agent',
+          eventBody:
+            'Opened from a phone call after the caller was matched to the enrollee register.' +
+            (input.conversationId?.trim() ? callReferenceText(input.conversationId.trim()) : ''),
+        },
+      });
+      const ref = spokenReference(ticket.ticketNumber);
+      return {
+        ok: true,
+        speak:
+          `Thank you. I have confirmed your details and registered your request for a replacement PLASCHEMA ID card. ` +
+          `Your reference number is ${ref}. I repeat, ${ref}. A PLASCHEMA officer will contact you about your new card. Is there anything else I can help you with?`,
+        data: {
+          verified: true,
+          ticketNumber: ticket.ticketNumber,
+          instruction: 'Say this exactly, reading the reference slowly, and wait for their answer. Do not name a fee, a date or a place to collect the card: PLASCHEMA will tell them.',
+        },
+      };
+    } catch (e) {
+      return this.failed('request_card_replacement', e);
     }
   }
 }

@@ -1132,7 +1132,7 @@ describe('The Contact Centre script on the phone line', () => {
     it('every one of the tools is given 25 seconds', () => {
       const catalog = agentToolCatalog({ baseUrl: 'https://api.example.test', authorization: 'Bearer test-key' });
       expect(Object.keys(catalog).sort()).toEqual([...TOOL_NAMES].sort());
-      expect(TOOL_NAMES).toHaveLength(14);
+      expect(TOOL_NAMES).toHaveLength(15);
       for (const name of TOOL_NAMES) {
         const config = catalog[name].toolConfig;
         const timeout = config.type === 'webhook' ? config.responseTimeoutSecs : `not a webhook (${config.type})`;

@@ -147,6 +147,7 @@ const MACHINE_FACING: Array<{ method: string; path: string; calledBy: string }> 
   { method: 'POST', path: '/api/agent-tools/check-availability', calledBy: 'ElevenLabs agent (webhook tool)' },
   { method: 'POST', path: '/api/agent-tools/search-knowledge', calledBy: 'ElevenLabs agent (webhook tool)' },
   { method: 'POST', path: '/api/agent-tools/register-enrollee', calledBy: 'ElevenLabs agent (webhook tool)' },
+  { method: 'POST', path: '/api/agent-tools/request-card-replacement', calledBy: 'ElevenLabs agent (webhook tool)' },
   { method: 'POST', path: '/api/agent-tools/check-enrolment-status', calledBy: 'ElevenLabs agent (webhook tool)' },
   { method: 'POST', path: '/api/agent-tools/handoff', calledBy: 'ElevenLabs agent (webhook tool)' },
 

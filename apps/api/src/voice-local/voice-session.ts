@@ -2193,6 +2193,7 @@ export const WRITE_TOOLS = new Set([
   'create-ticket',
   'request-callback',
   'register-enrollee',
+  'request-card-replacement',
 ]);
 
 /**
@@ -2419,8 +2420,11 @@ export const UNISSUED_REFERENCE_NOTE =
 /**
  * A generic closing question after an answer ("Is there anything else I can help you with today?", "Za ka so wani
  * abu dabam?", "You need any other thing?"): swapped for the name question while a new caller's name is needed.
+ * Also an offer of more on the same subject ("Would you like more details or help with registration?", "…, or do you
+ * have another question?"): conversation check C8, 11 Dec 2026, 2 of 5 new callers were never asked their name.
  */
-const GENERIC_MORE = /\b(anything else|any other (?:thing|question|information|way)|something else|wani abu(?: kuma| dabam| daban)?|karin bayani|ƙarin bayani|other thing)\b[^?]*\?\s*$/i;
+const GENERIC_MORE =
+  /\b(anything else|any other (?:thing|question|information|way)|something else|another question|more (?:details|information)|help with (?:registration|enrol+ment|enrol+ing)|how to (?:register|enrol+)|wani abu(?: kuma| dabam| daban)?|karin bayani|ƙarin bayani|other thing)\b[^?]*\?\s*$/i;
 export function isGenericMoreQuestion(sentence: string): boolean {
   return GENERIC_MORE.test(sentence.trim());
 }
