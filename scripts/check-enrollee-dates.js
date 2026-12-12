@@ -26,6 +26,33 @@ const { readDates, localPhone } = require(path.join(__dirname, '..', 'apps', 'ap
 const prisma = new PrismaClient();
 const BATCH = 5000;
 
+const THIS_YEAR = new Date().getUTCFullYear();
+const daysIn = (y, m) => new Date(Date.UTC(y, m, 0)).getUTCDate();
+
+function yearFirst(s, dob, readable) {
+  const m = /^(\d{4})[-/.](\d{1,2})[-/.](\d{1,2})/.exec(dob);
+  if (!m) return;
+  const y = +m[1];
+  const a = +m[2];
+  const b = +m[3];
+  if (y < 1900) s.years.before1900++;
+  else if (y < 1940) s.years.y1900to1939++;
+  else if (y < 2010) s.years.y1940to2009++;
+  else if (y <= THIS_YEAR) s.years.y2010toNow++;
+  else s.years.future++;
+  if (b > 12 && a <= 12) s.isoLastOver12++;
+  else if (a > 12 && b <= 12) s.isoMiddleOver12++;
+  else if (a <= 12 && b <= 12) s.isoBothUpTo12++;
+  if (readable) return;
+  const r = s.rejected;
+  if (y < 1900) r.yearBefore1900++;
+  else if (y > 2100 || y > THIS_YEAR) r.yearInFuture++;
+  else if (a === 0 || b === 0) r.monthOrDayZero++;
+  else if (a > 12) r.middleOver12++;
+  else if (b > daysIn(y, a)) r.dayTooLargeForMonth++;
+  else r.other++;
+}
+
 const shape = (s) => s.replace(/[0-9]/g, '9').replace(/[A-Za-z]/g, 'a').slice(0, 24);
 
 function blank() {
@@ -38,6 +65,16 @@ function blank() {
     slashMonthFirst: 0, // second part > 12: the export wrote the month first
     slashAmbiguous: 0, // both parts 1-12: read day first
     shapes: new Map(),
+    // Year-first dates (1985-03-04): which slot holds the day? A value over 12
+    // in the last slot proves year-month-day; one in the middle slot proves
+    // year-day-month.
+    isoLastOver12: 0,
+    isoMiddleOver12: 0,
+    isoBothUpTo12: 0,
+    // Why a year-first date is rejected (each date counted once, first reason).
+    rejected: { yearBefore1900: 0, yearInFuture: 0, monthOrDayZero: 0, middleOver12: 0, dayTooLargeForMonth: 0, other: 0 },
+    // Years of every year-first date, readable or not.
+    years: { before1900: 0, y1900to1939: 0, y1940to2009: 0, y2010toNow: 0, future: 0 },
     withEnrolmentId: 0,
     withNin: 0,
     withPhone: 0,
@@ -71,6 +108,7 @@ async function main() {
       if (!dob) s.dobEmpty++;
       else if (readDates(dob).length) {
         s.dobReadable++;
+        yearFirst(s, dob, true);
         const m = /^(\d{1,2})[-/. ](\d{1,2})[-/. ](\d{2,4})$/.exec(dob);
         if (m) {
           const a = +m[1];
@@ -81,6 +119,7 @@ async function main() {
         }
       } else {
         s.dobUnreadable++;
+        yearFirst(s, dob, false);
         const sh = shape(dob);
         s.shapes.set(sh, (s.shapes.get(sh) || 0) + 1);
       }
@@ -110,6 +149,14 @@ async function main() {
     if (s.slashDayFirst + s.slashMonthFirst + s.slashAmbiguous) {
       console.log(`  slash dates             : day first ${s.slashDayFirst}, MONTH FIRST ${s.slashMonthFirst}, either ${s.slashAmbiguous} (read day first)`);
     }
+    const iso = s.isoLastOver12 + s.isoMiddleOver12 + s.isoBothUpTo12;
+    if (iso) {
+      console.log(`  year-first dates        : day in LAST slot ${s.isoLastOver12} (year-month-day), day in MIDDLE slot ${s.isoMiddleOver12} (year-day-month), either ${s.isoBothUpTo12}`);
+      const y = s.years;
+      console.log(`  years                   : before 1900 ${y.before1900}, 1900-1939 ${y.y1900to1939}, 1940-2009 ${y.y1940to2009}, 2010-${THIS_YEAR} ${y.y2010toNow}, future ${y.future}`);
+    }
+    const rj = Object.entries(s.rejected).filter(([, v]) => v);
+    if (rj.length) console.log(`  why rejected            : ${rj.map(([k, v]) => `${k} ${v}`).join(', ')}`);
     const top = [...s.shapes.entries()].sort((x, y) => y[1] - x[1]).slice(0, 8);
     if (top.length) console.log(`  unreadable shapes       : ${top.map(([k, v]) => `"${k}" x${v}`).join(', ')}`);
     console.log(`  can be looked up by     : enrolment no. ${pct(s.withEnrolmentId, s.records)}, NIN ${pct(s.withNin, s.records)}, phone ${pct(s.withPhone, s.records)}; none ${s.withNoIdentifier}`);
