@@ -20,6 +20,9 @@ on:
           # ElevenLabs agent and webhook) and needs confirm = APPLY.
           - setup-report
           - setup-apply
+          # Not a deploy: read-only check that the lost-card identity check can
+          # read the enrollee register's dates of birth (counts only, no data).
+          - check-enrollee-dates
       confirm:
         description: 'For setup-apply only: type APPLY'
         required: false
@@ -149,3 +152,22 @@ jobs:
           done
           echo "plaschema-api healthcheck failed"
           exit 1
+
+  check-enrollee-dates:
+    name: check-enrollee-dates (read-only)
+    if: ${{ inputs.target == 'check-enrollee-dates' }}
+    runs-on: ubuntu-latest
+    env:
+      FLY_API_TOKEN: ${{ secrets.FLY_API_TOKEN }}
+    steps:
+      - name: Setup flyctl
+        uses: superfly/flyctl-actions/setup-flyctl@master
+
+      - name: Ensure Fly Postgres is running
+        run: |
+          flyctl machine list --app plaschema-db --json | jq -r '.[0].id' | xargs -r -I{} flyctl machine start {} --app plaschema-db || true
+
+      - name: Count readable dates of birth on plaschema-api
+        # Prints counts and date shapes only: never a value from a record.
+        run: |
+          flyctl ssh console --app plaschema-api -C "sh -c 'cd /app && node scripts/check-enrollee-dates.js'"
