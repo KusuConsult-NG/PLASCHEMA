@@ -49,7 +49,6 @@ import {
 } from './caller-profile';
 import {
   dynamicVariablesFor,
-  isPlaschemaOrg,
   renderWelcome,
   welcomeBackMessageFor,
   type AgentOrganization,
@@ -104,40 +103,13 @@ const NEW_CALLER_PROMPT =
   'or preferred language. Speak English only, whatever language they use. If they open with an active emergency, safety comes first.';
 
 /**
- * The office a case is marked for, by the category it was filed under.
- *
- * Keyed on `caseClassFor`'s categories rather than on a second set of word
- * lists: a second classifier would mark "the ward's water pipe" for the
- * Ministry of Health ("ward") while filing it as WATER, and the caller would
- * be told one office while the case said another.
+ * Every case is marked for one of PLASCHEMA's own teams (`plaschema-routing.ts`).
+ * An emergency still in progress goes to the Enrollee Support Desk, which calls
+ * the caller back; the caller is told on the call to ring 112 or the right
+ * emergency service themselves (`spoken-replies.ts`). No State ministry or
+ * agency is ever named as the office a case is marked for.
  */
-const WORKS = 'Plateau State Ministry of Works / Jos Metropolitan Development Board (JMDB)';
-const CIVIL_SERVICE = 'Office of the Head of Civil Service / Relevant Supervised MDA';
-const CENTRAL_DESK = 'Plateau State Ministry of Information and Communication (Central Citizen Desk)';
-const MDA_FOR_CATEGORY: Record<string, string> = {
-  infrastructure: WORKS, roads: WORKS, water: WORKS, electricity: WORKS, waste: WORKS, project: WORKS, environment: WORKS,
-  health: 'Plateau State Ministry of Health / PLASCHEMA',
-  education: 'Plateau State Ministry of Education / SUBEB',
-  public_administration: CIVIL_SERVICE,
-  misconduct: CIVIL_SERVICE,
-  service_delay: CIVIL_SERVICE,
-  security: 'Operation Enduring Peace / Operation Rainbow / Nigeria Police Force (Plateau Command)',
-  fire: 'Plateau State Fire Service',
-  disaster: 'Plateau State Emergency Management Agency (SEMA)',
-};
-const EMERGENCY_MDA: Record<string, string> = {
-  security: MDA_FOR_CATEGORY.security,
-  fire: MDA_FOR_CATEGORY.fire,
-  disaster: MDA_FOR_CATEGORY.disaster,
-  medical: 'Plateau State Ministry of Health / Emergency Medical Services',
-};
-const SECTOR_LABEL: Record<string, string> = {
-  infrastructure: 'Infrastructure', roads: 'Infrastructure', water: 'Infrastructure', electricity: 'Infrastructure',
-  waste: 'Infrastructure', project: 'Infrastructure', environment: 'Infrastructure',
-  health: 'Healthcare', education: 'Education', public_administration: 'Public Administration',
-  misconduct: 'Public Administration', service_delay: 'Public Administration',
-  security: 'Security', fire: 'Fire', disaster: 'Disaster',
-};
+const EMERGENCY_TEAM = 'Enrollee Support Desk';
 
 /**
  * A caller whose number does not show — withheld, or a forwarded call that
@@ -1643,27 +1615,17 @@ export class AgentToolsService implements OnModuleInit, OnModuleDestroy {
         };
       }
 
-      // Which office/team the case is marked for (Phase 8).
-      // For PLASCHEMA, route to PLASCHEMA's own teams (Quality Assurance & Standards,
-      // Enrolment & ID Cards, Claims & Billing, Provider Network, Enrollee Support Desk)
-      // instead of Plateau State Government MDAs.
-      const orgRecord = await prisma.organization
-        .findUnique({ where: { id: organizationId }, select: { name: true, slug: true } })
-        .catch(() => null);
-      const isPlaschema = orgRecord ? isPlaschemaOrg(orgRecord) : false;
+      // Which PLASCHEMA team the case is marked for (Phase 8).
       const routedToMda =
         input.targetMda?.trim() ||
-        (kind ? EMERGENCY_MDA[kind] : undefined) ||
-        (isPlaschema
-          ? plaschemaTeamForComplaint(text, {
+        (kind
+          ? EMERGENCY_TEAM
+          : plaschemaTeamForComplaint(text, {
               category: input.category,
               impact: input.impact,
               institution: input.institution,
-            })
-          : MDA_FOR_CATEGORY[cls.category] || CENTRAL_DESK);
-      const sector = kind
-        ? `Emergency (${kind})`
-        : input.category?.trim() || (isPlaschema ? 'Healthcare' : SECTOR_LABEL[cls.category] || 'General Public Service');
+            }));
+      const sector = kind ? `Emergency (${kind})` : input.category?.trim() || 'Healthcare';
 
       // A report is filed against the person who made it. When the number this
       // call comes from does not show (withheld, or our own line on a

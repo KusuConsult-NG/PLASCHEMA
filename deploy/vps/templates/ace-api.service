@@ -1,5 +1,5 @@
 [Unit]
-Description=Citizen Contact Centre API
+Description=PLASCHEMA Helpline API
 After=network-online.target postgresql.service redis-server.service qdrant.service
 Wants=network-online.target
 Requires=postgresql.service

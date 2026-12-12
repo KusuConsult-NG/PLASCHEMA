@@ -32,6 +32,7 @@ import { AgentToolsService } from '../src/agent-tools/agent-tools.service';
 import { WorkflowTriggerModule } from '../src/workflows/workflow-trigger.module';
 import { AGENT_KEY_PREFIX } from '../src/agent-tools/agent-key.guard';
 import { caseClassFor } from '../src/agent-tools/call-report';
+import { PLASCHEMA_TEAMS } from '../src/agent-tools/plaschema-routing';
 import {
   SYSTEM_PROMPT,
   TOOL_NAMES,
@@ -612,8 +613,8 @@ describe('The Contact Centre script on the phone line', () => {
           ward: 'Vom',
           community: 'Vom Junction',
           channel: 'VOICE',
-          // What the caller was told is what the case says.
-          responsibleMda: 'Plateau State Ministry of Works / Jos Metropolitan Development Board (JMDB)',
+          // Not a PLASCHEMA matter, so the general desk, never a State ministry.
+          responsibleMda: 'Enrollee Support Desk',
           summary: 'A collapsed culvert and potholes at Vom Junction, Vom ward, Jos South, since last week.',
         });
         expect(c?.description).toMatch(/Effect: Traders cannot reach the market/);
@@ -660,7 +661,8 @@ describe('The Contact Centre script on the phone line', () => {
         expect(res.body.ok).toBe(true);
         expect(res.body.data.incidentKind).toBe('fire');
         const c = await caseFor(res.body.data.ticketNumber);
-        expect(c?.responsibleMda).toBe('Plateau State Fire Service');
+        // Marked for PLASCHEMA's own desk: the caller is told to ring 112 themselves.
+        expect(c?.responsibleMda).toBe('Enrollee Support Desk');
         expect(c?.events[0]?.body).toMatch(/emergency still in progress, without a read-back/);
       });
 
@@ -673,20 +675,21 @@ describe('The Contact Centre script on the phone line', () => {
         expect(res.body.data.filed).toBe(false);
       });
 
-      it('marks the office from the same classification as the category — "ward" in a water report is not a hospital', async () => {
+      it('marks every case for a PLASCHEMA team, never a State ministry', async () => {
         const res = await post(
           'create-ticket',
           report({ description: 'There has been no water from the public tap in our ward for a month.' })
         );
         const c = await caseFor(res.body.data.ticketNumber);
         expect(c?.category).toBe('water');
-        expect(c?.responsibleMda).toMatch(/Ministry of Works/);
+        expect(PLASCHEMA_TEAMS as readonly string[]).toContain(c?.responsibleMda);
+        expect(c?.responsibleMda).not.toMatch(/Ministry|Board|JMDB|Citizen Desk/);
       });
 
       it('an office the caller names is the one the case is marked for', async () => {
-        const res = await post('create-ticket', report({ targetMda: 'Plateau State Water Board' }));
-        expect(res.body.data.routedToMda).toBe('Plateau State Water Board');
-        expect((await caseFor(res.body.data.ticketNumber))?.responsibleMda).toBe('Plateau State Water Board');
+        const res = await post('create-ticket', report({ targetMda: 'Claims & Billing' }));
+        expect(res.body.data.routedToMda).toBe('Claims & Billing');
+        expect((await caseFor(res.body.data.ticketNumber))?.responsibleMda).toBe('Claims & Billing');
       });
 
       it('an attack is an incident whether or not it is still going on', async () => {

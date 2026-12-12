@@ -73,7 +73,7 @@ export function assertUsableAgencyName(raw: string): string {
 
   if (name.length === 0) {
     throw new AgencyNameError(
-      'An agency name is required — it is the first thing the assistant says to a citizen.'
+      'An agency name is required — it is the first thing the assistant says to a caller.'
     );
   }
   if (name.length < 2) {
@@ -97,9 +97,9 @@ export function assertUsableAgencyName(raw: string): string {
     if (shape.test(name)) {
       throw new AgencyNameError(
         `"${name}" looks like a placeholder rather than an agency name. ` +
-        'This name is spoken to every citizen who calls and printed on their ' +
+        'This name is spoken to every caller and printed on their ' +
         'identity card, so it is refused rather than stored. Use the real name ' +
-        'of the ministry, department or agency.'
+        'of the organisation.'
       );
     }
   }

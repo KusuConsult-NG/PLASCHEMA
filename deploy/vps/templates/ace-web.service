@@ -1,5 +1,5 @@
 [Unit]
-Description=Citizen Contact Centre dashboard
+Description=PLASCHEMA Helpline dashboard
 After=network-online.target ace-api.service
 
 [Service]

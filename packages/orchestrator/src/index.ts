@@ -1229,7 +1229,7 @@ export function buildSynthesisSystemPrompt(input: {
     ? ''
     : `- NOTHING in our records matched this message, so you do not have the answer. Do NOT answer it ` +
       `from your own knowledge: you do not know this agency's services, fees, offices, documents or ` +
-      `hours, and a confident wrong answer about government costs the citizen a wasted journey. ` +
+      `hours, and a confident wrong answer about cover, premiums or facilities costs the enrollee a wasted journey. ` +
       `Instead, say briefly that you want to make sure you give them the right information, and ask ` +
       `ONE specific question that would narrow it down — which service, which office or town, or what ` +
       `they are trying to get done. If they have already been asked once and it still does not match, ` +
@@ -1934,7 +1934,7 @@ export class ConversationOrchestrator {
         const tod = hour >= 5 && hour < 12 ? 'Good morning' : hour >= 12 && hour < 17 ? 'Good afternoon' : 'Good evening';
         synthesizedReply = synthesizedReply
           .replace(/\{greeting\}/g, tod)
-          .replace(/\{name\}/g, 'Nanpan')
+          .replace(/\{name\}/g, 'Sarah')
           .replace(/<break\s+[^>]*\/>/gi, ' ')
           .replace(/<\/?governor>/gi, ' ')
           .replace(/Our virtual assistant,\s*[^.,]+,\s*will help you now\.\s*/gi, '')

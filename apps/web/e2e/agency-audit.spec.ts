@@ -55,7 +55,7 @@ const SUSPENSION = {
   id: 'aud-2',
   action: 'platform.agency.suspended',
   origin: 'platform',
-  actor: 'Platform operator (operating ministry)',
+  actor: 'Platform operator',
   actorIsOwnStaff: false,
   targetType: 'Organization',
   targetId: 'org-1',
@@ -108,9 +108,9 @@ test.describe('Settings — activity log', () => {
     // `exact` on both, because getByText is a case-insensitive SUBSTRING
     // match: a bare 'THIS AGENCY' also matches the page's own "Configure this
     // agency's identity…" blurb and the "By this agency (1)" filter button,
-    // and 'MINISTRY' matches the sentence about the operating ministry.
+    // and 'PLATFORM OPERATOR' matches the sentence about the platform operator.
     await expect(page.getByText('THIS AGENCY', { exact: true })).toBeVisible();
-    await expect(page.getByText('MINISTRY', { exact: true })).toBeVisible();
+    await expect(page.getByText('PLATFORM OPERATOR', { exact: true })).toBeVisible();
     await expect(page.getByText('agency.member.role_changed')).toBeVisible();
     await expect(page.getByText('platform.agency.suspended')).toBeVisible();
   });
@@ -139,13 +139,13 @@ test.describe('Settings — activity log', () => {
     // Without this, somebody reads an unnamed actor as the record being vague
     // rather than as a boundary being held deliberately.
     await expect(page.getByText(/names the role and not the person/i)).toBeVisible();
-    await expect(page.getByText('Platform operator (operating ministry)')).toBeVisible();
+    await expect(page.getByText('Platform operator', { exact: true })).toBeVisible();
   });
 
   test('filters to just what was done to the agency', async ({ page }) => {
     await openActivityLog(page);
 
-    await page.getByRole('button', { name: /By the ministry/ }).click();
+    await page.getByRole('button', { name: /By the platform operator/ }).click();
 
     await expect(page.getByText('platform.agency.suspended')).toBeVisible();
     await expect(page.getByText('agency.member.role_changed')).toHaveCount(0);

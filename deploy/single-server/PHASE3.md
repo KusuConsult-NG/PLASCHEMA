@@ -129,15 +129,15 @@ of the native ones:
   sudo docker compose --env-file server.env logs --since 24h api | grep -c voice_local_call_ended
   ```
 
-- **The Governor's greeting rendered in advance**, for every assistant name
-  and time of day, while ElevenLabs is still available. This first reports
-  what is missing. Add `--apply` to render it (one ElevenLabs request each,
-  about 300 for the Plateau roster). The files are kept in the `files`
-  volume, which is backed up nightly:
+- **The assistant's fixed lines rendered in advance** (welcome, language
+  question and the other script lines) in the assistant's Spitch voice. This
+  first reports what is missing. Add `--apply` to render it. Every clip is
+  checked with Deepgram before it is kept, so `DEEPGRAM_API_KEY` is needed.
+  The files are kept in the `files` volume, which is backed up nightly:
 
   ```bash
   sudo docker compose --env-file server.env exec api node apps/api/dist/voice-local/prerender.js <agency-slug>
   ```
 
-  Re-run it after any change to the welcome message or the roster. A line
+  Re-run it after any change to the welcome message, the voice or its speed. A line
   that is missing is spoken in the assistant's voice instead, not silently.
