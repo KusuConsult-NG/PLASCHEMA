@@ -1404,6 +1404,8 @@ export class VoiceSession {
     let factCorrected = false;
     let purposeCorrected = false;
     let refCorrected = false;
+    // P2: "When did this incident occur?" after the caller already said "yesterday" is held, and the model told once.
+    let whenCorrected = false;
     // Everything said in this reply, across its rounds: "Thank you for your question." before a search and nothing after
     // it is a reply that asked nothing (conversation check, 1 Dec 2026).
     const saidThisReply: string[] = [];
@@ -1472,6 +1474,8 @@ export class VoiceSession {
         const heldFacts: string[] = [];
         const heldPurpose: string[] = [];
         const heldRef: string[] = [];
+        const heldWhen: string[] = [];
+        const whenSaid = timeAlreadyGiven(callerWordsInCall(this.messages));
         const callerWords = callerWordsInCall(this.messages);
         const nameNeededNow = nameNeeded && !this.nameSaved;
         // Once an answer naming an office-holder is held (said before searching), the rest of the response is not spoken either: on 30 Nov
@@ -1499,6 +1503,11 @@ export class VoiceSession {
           if (nameNeededNow && searched && isGenericMoreQuestion(sentence)) {
             swappedForName = true;
             this.deps.log('voice_local_name_question_swapped');
+            return;
+          }
+          if (whenSaid && isWhenItHappenedQuestion(sentence)) {
+            heldWhen.push(sentence);
+            this.deps.log('voice_local_when_question_held');
             return;
           }
           const fakeRef = unissuedReference(sentence, issuedText(this.messages), `${callerWords} ${sys.includes('## This call') ? sys.slice(sys.indexOf('## This call')) : ''}`);
@@ -1591,6 +1600,12 @@ export class VoiceSession {
           // Never heard: a reference number nothing issued. Once per reply, the model is told to do it properly.
           refCorrected = true;
           this.messages.push({ role: 'user', content: UNISSUED_REFERENCE_NOTE });
+          continue;
+        }
+        if (heldWhen.length && !/\?/.test(told()) && !whenCorrected && !calls.length && !abort.signal.aborted) {
+          // Never heard: a question the caller already answered. Once per reply, the model asks the next one instead.
+          whenCorrected = true;
+          this.messages.push({ role: 'user', content: WHEN_ALREADY_GIVEN_NOTE(whenSaid!) });
           continue;
         }
         if (heldPurpose.length && !told() && !purposeCorrected && !calls.length && !abort.signal.aborted) {
@@ -2428,6 +2443,28 @@ const GENERIC_MORE =
 export function isGenericMoreQuestion(sentence: string): boolean {
   return GENERIC_MORE.test(sentence.trim());
 }
+
+/**
+ * When something happened, in the caller's own words ("yesterday", "two days ago", "last Monday", "jiya"): the
+ * first such phrase, or null. P2, conversation check, Dec 2026: the caller said "…made me pay five thousand naira
+ * for drugs yesterday" and was still asked "When did this incident occur?" in about 1 run in 5.
+ */
+const TIME_GIVEN =
+  /\b(yesterday|today|this (?:morning|afternoon|evening|week|month|year)|last (?:night|week|month|year|monday|tuesday|wednesday|thursday|friday|saturday|sunday)|tonight|(?:on )?(?:monday|tuesday|wednesday|thursday|friday|saturday|sunday)|(?:a|an|one|two|three|four|five|six|seven|few|couple of|several|\d+) (?:hours?|days?|weeks?|months?|years?) ago|since (?:last|yesterday|\w+day|january|february|march|april|may|june|july|august|september|october|november|december)|(?:\d{1,2}(?:st|nd|rd|th)? (?:of )?)(?:january|february|march|april|june|july|august|september|october|november|december)|shekaran jiya|jiya|yau da safe)\b/i;
+export function timeAlreadyGiven(callerWords: string): string | null {
+  return TIME_GIVEN.exec(callerWords)?.[0] ?? null;
+}
+
+/** A question asking when the reported thing happened ("When did this incident occur?", "Yaushe abin ya faru?"). */
+export function isWhenItHappenedQuestion(sentence: string): boolean {
+  const s = sentence.trim();
+  return /\?\s*$/.test(s) && (/\bwhen\b[^?]*\b(incident|happen\w*|occur\w*|take place|took place|charged?|pay|paid|asked)\b/i.test(s) || /\bwhat (?:date|day)\b[^?]*\b(incident|happen\w*|occur\w*)\b/i.test(s) || /\byaushe\b/i.test(s));
+}
+
+/** Told to the model when it asked when something happened after the caller had said it (never heard by the caller). */
+export const WHEN_ALREADY_GIVEN_NOTE = (said: string) =>
+  `[Note from the system, not the caller: the caller has already said when it happened ("${said}"), so your question about when was not heard. ` +
+  'Use their words for occurredAt. Do not repeat what you already said; ask the next question on the list that the caller has not answered, or read the summary back if none is left.]';
 
 /** Told to the model when its reply said what the caller wants although they never said it (never heard by the caller). */
 export const PRESUMED_PURPOSE_NOTE =
