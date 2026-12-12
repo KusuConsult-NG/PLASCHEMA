@@ -29,6 +29,15 @@ describe('identity-match', () => {
     expect(sameDate('1985-03-04', null)).toBe(false);
   });
 
+  it('reads a future birth year on record as the century before (2065 for 1965)', () => {
+    expect(sameDate('1965-04-04', '2065-04-04')).toBe(true);
+    expect(sameDate('2065-04-04', '2065-04-04')).toBe(true);
+    expect(sameDate('1966-04-04', '2065-04-04')).toBe(false);
+    expect(sameDate('1965-04-04', '0000-00-00')).toBe(false);
+    // A past year on record is never shifted.
+    expect(sameDate('1885-03-04', '1985-03-04')).toBe(false);
+  });
+
   it('matches names on two shared words in any order, ignoring titles', () => {
     expect(sameName('Sunday Joy', 'JOY SUNDAY OKON')).toBe(true);
     expect(sameName('Mrs. Joy Okon', 'Okon Joy')).toBe(true);
