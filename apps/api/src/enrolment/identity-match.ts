@@ -60,9 +60,20 @@ export function readDates(raw: string | null | undefined): YMD[] {
   return [];
 }
 
+/**
+ * A birth year in the future on record is read 100 years earlier as well: the
+ * Formal export (12 Dec 2026) holds 1,432 dates in 2063-2068, spread over 337
+ * days of the year, which are births in 1963-1968 written with the wrong
+ * century. A caller who says "1965" matches "2065-04-04" on record.
+ */
+function withCenturyFix(dates: YMD[]): YMD[] {
+  const now = new Date().getUTCFullYear();
+  return dates.flatMap((d) => (d.y > now ? [d, { ...d, y: d.y - 100 }] : [d]));
+}
+
 export function sameDate(said: string | null | undefined, onRecord: string | null | undefined): boolean {
   const a = readDates(said);
-  const b = readDates(onRecord);
+  const b = withCenturyFix(readDates(onRecord));
   return a.some((x) => b.some((y) => x.y === y.y && x.m === y.m && x.d === y.d));
 }
 
