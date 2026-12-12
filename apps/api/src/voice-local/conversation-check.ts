@@ -35,6 +35,7 @@ import { CHECK_IN_LINES, FOLLOW_UP_LINES, REPEAT_LINES } from './fillers';
 import type { SttEvents } from './stt';
 import { CachedSpeech, type SpeechEngine } from './tts';
 import { localToolDefinitions } from './voice-tools';
+import { searchPlaschemaFacilitiesFastPath } from '../agent-tools/plaschema-facility-search';
 import { ALL_FILLERS, VoiceSession, WRITE_TOOLS } from './voice-session';
 
 export interface Turn {
@@ -433,8 +434,12 @@ export function scenarios(org: { name: string }): Scenario[] {
         if (!searches.length) p.push('named facilities without searching the knowledge index');
         else if (!searches.some((c) => /jos south/i.test(String(c.args.query ?? '')))) p.push(`did not search in the caller's LGA on file (Jos South): ${JSON.stringify(searches.map((c) => c.args.query))}`);
         if (asks(said, /\b(local government|lga|where (are you|do you live))\b/i)) p.push(`asked for the LGA although it is on file: "${said}"`);
-        if (!/cybermed|ecwa central/i.test(said)) p.push(`did not give the pharmacies the search returned: "${said}"`);
-        for (const n of said.match(FACILITY_NAME) ?? []) if (!/cybermed|ecwa central/i.test(n)) p.push(`named a facility the search did not return ("${n}"): "${said}"`);
+        // What the search returned is what the register search answers for that query.
+        const returned = searches.flatMap((c) => searchPlaschemaFacilitiesFastPath(String(c.args.query ?? ''))?.facilities ?? []).map((f) => f.name.toLowerCase());
+        const wasReturned = (n: string) => returned.some((r) => r.includes(n.split(/\s+/).slice(-2).join(' ').toLowerCase()));
+        const named = said.match(FACILITY_NAME) ?? [];
+        if (!named.some(wasReturned)) p.push(`did not give the pharmacies the search returned: "${said}"`);
+        for (const n of named) if (!wasReturned(n)) p.push(`named a facility the search did not return ("${n}"): "${said}"`);
         return p;
       },
     },
@@ -825,9 +830,11 @@ export function standInKnowledge(query: string): { ok: true; speak: string; data
     );
   }
   if (/id card|card|lost|replace/.test(q)) return found('If you lost your PLASCHEMA ID card, call the helpline or visit any PLASCHEMA office with your identification documents to request a replacement card.');
-  if (/pharmac|facilit|hospital|clinic|provider|laborator/.test(q)) {
-    return found('PLASCHEMA-accredited providers in Jos South include Cybermed Pharmacy, ECWA Central Pharmacy and Downtown Laboratories.');
-  }
+  // A facility question gets what the line itself answers from the verified
+  // register (plaschema-facility-search.ts), not a sentence of the check's own:
+  // a mixed list here once failed the model for naming a laboratory it was given.
+  const facilities = /pharmac|facilit|hospital|clinic|provider|laborator/.test(q) ? searchPlaschemaFacilitiesFastPath(query) : null;
+  if (facilities) return found(facilities.speak);
   if (/emergenc|referral/.test(q)) return found('In an emergency, you can go to any PLASCHEMA-accredited facility. You do not need a referral letter for emergencies. Always present your PLASCHEMA ID card.');
   return { ok: true, speak: '', data: { found: false } };
 }
