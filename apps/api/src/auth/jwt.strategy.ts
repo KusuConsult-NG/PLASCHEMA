@@ -81,7 +81,7 @@ export class JwtStrategy extends PassportStrategy(Strategy) {
     // locking them out of a suspension they applied makes it permanent.
     if (user.organization?.suspendedAt && !user.isPlatformAdmin) {
       throw new UnauthorizedException(
-        'This agency has been suspended by the platform operator. Contact the Ministry of Information.'
+        'This agency has been suspended by the platform operator. Contact the platform operator.'
       );
     }
 

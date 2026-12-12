@@ -344,7 +344,7 @@ describe('voice-local: a whole call over AudioSocket', () => {
     ]);
     expect(uuid).toMatch(/^[0-9a-f-]{36}$/);
     // The model heard both of the test caller's turns: the call really went through recognition and the model.
-    expect(modelCalls.some((m) => m.some((x) => x.role === 'user' && /Commissioner for Information/.test(String(x.content))))).toBe(true);
+    expect(modelCalls.some((m) => m.some((x) => x.role === 'user' && /What health plans does PLASCHEMA offer/.test(String(x.content))))).toBe(true);
     // And the caller spoke after the opening, not into its pause.
     expect(modelCalls.some((m) => m.some((x) => x.role === 'user' && /while the greeting was still playing/.test(String(x.content))))).toBe(false);
     // Nothing kept: wait past the moment a citizen's call is recorded (the whole-call test sees it within a second).

@@ -32,7 +32,7 @@ noisy (a roadside, beside a generator). Note the result in the table.
 
 | # | Call | Pass when |
 |---|---|---|
-| 1 | New caller, ask "what events are in December?" | Governor's greeting, then the assistant. The full answer comes in groups of three with "Shall I continue?". It speaks within ~2 s of you finishing. |
+| 1 | New caller, ask "what health plans does PLASCHEMA offer?" | The assistant's welcome with the NDPA notice. The answer comes from the knowledge index, in groups of three with "Shall I continue?". It speaks within ~2 s of you finishing. |
 | 2 | Same number again | "Welcome back, <name>". It does not ask your name or location again. |
 | 3 | Report a broken culvert, confirm the summary | It reads the summary back, files the case **after** you say yes, and reads a five-digit reference. The case is on the Cases screen with the call attached. |
 | 4 | Ask for a callback | It reads the number back digit by digit, and gives a reference. The callback is on the Callbacks screen. |
@@ -63,16 +63,15 @@ Do not cancel until **all** of these are true:
 - [ ] A week of live traffic with fallbacks under 2% of calls:
       `journalctl -u ace-api --since -7d | grep -c 'outcome=fallback'` against
       `grep -c voice_local_call_ended`.
-- [ ] The Governor's greeting is rendered for every assistant name and
-      time of day, and stored on disk. After cancellation nothing can make a
-      new one in his voice:
+- [ ] The assistant's fixed lines are rendered in its Spitch voice and
+      stored on disk:
       ```bash
       cd /srv/ace/app
-      sudo -u ace env $(sudo grep -E '^(DATABASE_URL|VOICE_CACHE_DIR|STORAGE_DIR|ENCRYPTION_KEY|ELEVENLABS_API_KEY|ELEVENLABS_ALLOW_SHARED_WORKSPACE)=' /etc/ace/ace.env | xargs) \
+      sudo -u ace env $(sudo grep -E '^(DATABASE_URL|VOICE_CACHE_DIR|STORAGE_DIR|ENCRYPTION_KEY|SPITCH_API_KEY|DEEPGRAM_API_KEY)=' /etc/ace/ace.env | xargs) \
         node apps/api/dist/voice-local/prerender.js <agency-slug>          # report: how many are missing
-      # … the same with --apply to render them (one ElevenLabs request each, ~300 for the Plateau roster)
+      # … the same with --apply to render them
       ```
-      Re-run it after any change to the welcome message or the roster. A line
+      Re-run it after any change to the welcome message, the voice or its speed. A line
       that is missing is spoken in the assistant's voice instead, not silently.
 - [ ] Callbacks dialled out by officers do not go through ElevenLabs, or
       there is a replacement. Today an outbound callback is placed by the

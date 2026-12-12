@@ -165,7 +165,7 @@ export async function testCall(deps: CallDeps, t: Thresholds = DEFAULTS): Promis
     if (!stage('language', answered, answered ? `answered with ${(soundSince(started) / 1000).toFixed(1)} s of sound` : 'no reply to "English."', started)) return out;
 
     // 4. A question the model must answer (search, model, voice).
-    await say('Who is the Commissioner for Information?');
+    await say('What health plans does PLASCHEMA offer?');
     started = now();
     const replied = await waitFor(() => soundSince(started) >= t.answerSoundMs && quietFor() >= t.pauseMs, t.replyTimeoutMs + 15_000);
     if (!stage('answer', replied, replied ? `answered with ${(soundSince(started) / 1000).toFixed(1)} s of sound` : `only ${(soundSince(started) / 1000).toFixed(1)} s of sound: no real answer`, started)) return out;

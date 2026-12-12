@@ -202,7 +202,7 @@ export default function PlatformConsolePage() {
           Platform console unavailable
         </h1>
         <p className="mt-2 text-sm text-slate-600 dark:text-slate-400">
-          This console is for the ministry that operates the platform. Your account administers
+          This console is for the platform operator. Your account administers
           its own agency, which is everything else in the dashboard.
         </p>
       </div>

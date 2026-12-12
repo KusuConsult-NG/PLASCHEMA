@@ -2534,7 +2534,7 @@ function ActivityLogTab({ showToast }: any) {
           {([
             ['all', `Everything (${entries.length})`],
             ['agency', `By this agency (${entries.length - platformCount})`],
-            ['platform', `By the ministry (${platformCount})`],
+            ['platform', `By the platform operator (${platformCount})`],
           ] as const).map(([id, label]) => (
             <button
               key={id}
@@ -2563,9 +2563,9 @@ function ActivityLogTab({ showToast }: any) {
             <Landmark className="w-4 h-4 text-blue-700 dark:text-blue-400 flex-shrink-0 mt-0.5" />
             <p className="text-xs text-blue-700 dark:text-blue-300 leading-relaxed">
               {platformCount === 1 ? 'One entry was' : `${platformCount} entries were`} recorded by the
-              operating ministry rather than by this agency. Their officials are staff of another
+              platform operator rather than by this agency. Its staff belong to another
               organisation, so the log names the role and not the person — which official it was is a
-              question for the ministry.
+              question for the platform operator.
             </p>
           </div>
         )}
@@ -2591,7 +2591,7 @@ function ActivityLogTab({ showToast }: any) {
                         ? 'bg-blue-50 dark:bg-blue-500/10 text-blue-700 dark:text-blue-400 border-blue-200 dark:border-blue-500/20'
                         : 'bg-slate-100 dark:bg-slate-800 text-slate-600 dark:text-slate-300 border-slate-200 dark:border-slate-700'
                     }`}>
-                      {e.origin === 'platform' ? 'MINISTRY' : 'THIS AGENCY'}
+                      {e.origin === 'platform' ? 'PLATFORM OPERATOR' : 'THIS AGENCY'}
                     </span>
                     <code className="text-xs font-mono font-semibold text-slate-900 dark:text-white truncate">
                       {e.action}
