@@ -2193,6 +2193,7 @@ export const WRITE_TOOLS = new Set([
   'create-ticket',
   'request-callback',
   'register-enrollee',
+  'request-card-replacement',
 ]);
 
 /**

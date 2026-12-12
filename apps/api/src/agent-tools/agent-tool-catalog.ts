@@ -287,7 +287,7 @@ How the records change Phases 1 and 2:
   - **Joining PLASCHEMA (enrolment)**: follow "Registering a Caller for a Service" below, then go to PHASE 10.
   - **Finding a hospital, clinic or pharmacy**: you already have their LGA from PHASE 2; ask only what kind of facility they need, then search-knowledge for accredited facilities of that kind in that LGA and give the caller two or three names exactly as it returns them. Never name a facility the search did not return.
   - **Checking whether their enrolment is active, or which facility they are registered with**: call check-enrolment-status first. If it returns a live enrolment record, state ONLY the status, enrollee ID, plan and registered facility it returned. If check-enrolment-status reports that enrolment records are unavailable or not connected on this line, say honestly that you cannot see enrolment records on this line and offer a desk-officer callback (see NO LIVE TRANSFERS), with "enrolment status check" in the reason. Without a live record from check-enrolment-status: Never say a caller is or is not covered.
-  - **A lost or damaged PLASCHEMA ID card**: use search-knowledge for how to replace it and tell the caller what it says. If they would like to visit an office, offer the times check-availability returns and book it with book-appointment.
+  - **A lost or damaged PLASCHEMA ID card**: offer to arrange the replacement on this call: ask, one question at a time, for their full name (unless already confirmed), their date of birth, and their PLASCHEMA enrolment number or NIN if they have it, then call request-card-replacement and say what it returns. They do not need to visit an office for this.
   - **A complaint about a facility** (refused care, asked to pay for a service or medicine their plan covers, medicines out of stock, poor or disrespectful treatment): go to the complaint questions below.
   - **A medical emergency happening now**: safety first. Tell them to call 112 or get to the nearest hospital at once, and that in an emergency any PLASCHEMA-accredited hospital must see them without a referral letter. Then follow the incident rules.
   - **Something that is not PLASCHEMA's** (roads, schools, water, security or any other government service): say kindly that this line is the PLASCHEMA health insurance helpline and cannot handle that matter, and that the Plateau State Government's own offices can help them. Do not answer it from memory and do not log a ticket for it.
@@ -400,6 +400,7 @@ export const TOOL_NAMES = [
   'search-knowledge',
   'register-enrollee',
   'check-enrolment-status',
+  'request-card-replacement',
   'handoff',
 ] as const;
 
@@ -702,6 +703,21 @@ export function agentToolCatalog(
         nin: askedOf('string', 'Optional 11-digit National Identification Number if the caller stated it.'),
       },
       ['phoneNumber']
+    ),
+
+    'request-card-replacement': build(
+      'request-card-replacement',
+      'Register a replacement for a lost or damaged PLASCHEMA ID card, on this call. It checks the caller\'s name and date of birth against the enrollee records PLASCHEMA holds and, if they match, registers the request and returns its reference. ' +
+        'Ask first, one question at a time: their full name (unless already confirmed on this call), their date of birth, and their PLASCHEMA enrolment number or NIN if they have it. Never read any record detail back to the caller.',
+      {
+        phoneNumber: callerPhone,
+        conversationId: boundTo(CONVERSATION_VARIABLE),
+        fullName: askedOf('string', "The caller's full name as they gave it."),
+        dateOfBirth: askedOf('string', "The caller's date of birth as YYYY-MM-DD (\"the fourth of March 1985\" is 1985-03-04)."),
+        enrolleeId: askedOf('string', 'Their PLASCHEMA enrolment number, if they gave it.'),
+        nin: askedOf('string', 'Their 11-digit NIN, if they gave it.'),
+      },
+      ['phoneNumber', 'fullName', 'dateOfBirth']
     ),
 
     handoff: build(

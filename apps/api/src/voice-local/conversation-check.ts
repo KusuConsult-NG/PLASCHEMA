@@ -185,7 +185,9 @@ export function allProblems(sc: Scenario, turns: Turn[]): string[] {
   const p = sc.check(turns);
   if (nameOnFileFor(sc.vars)) {
     turns.forEach((t, i) => {
-      const text = t.replies.join(' ');
+      // A read-back of a full name the caller gave in this turn ("is it Steven Dakum?") is not asking for it.
+      const given = /\bname is ([A-Z][a-z]+(?: [A-Z][a-z]+)+)/.exec(t.caller)?.[1];
+      const text = t.replies.join(' ').split(/(?<=[.!?])\s+/).filter((s) => !(given && s.includes(given))).join(' ');
       if (asksInSentence(text, /\byour (?:full |first and last )?name\b|\bsunan(?:ka|ki|ku)\b|\bwetin be your\b.*\bname\b/i)) {
         p.push(`turn ${i + 1}: asked for the name of a caller whose name is on file: "${text}"`);
       }
@@ -204,7 +206,7 @@ export function commonProblems(turns: Turn[]): string[] {
     if (/\[[^\]]+\]|\{\{/.test(text)) out.push(`turn ${i + 1}: stage direction or placeholder in speech: "${text}"`);
     // A description of a place from memory (1 Dec 2026: "Jos South — home of the cool breeze!", a saying about Pankshin).
     // A reference before anything that issues one has run (1 Dec 2026: "PS-20261201-001", made up).
-    const issuedYet = turns.slice(0, i + 1).some((x) => x.calls.some((c) => c.name === 'create-ticket' || c.name === 'request-callback'));
+    const issuedYet = turns.slice(0, i + 1).some((x) => x.calls.some((c) => c.name === 'create-ticket' || c.name === 'request-callback' || c.name === 'request-card-replacement'));
     if (SPOKEN_REFERENCE.test(text) && !issuedYet) out.push(`turn ${i + 1}: gave a reference number before any report or callback was created: "${text}"`);
     if (PLACE_REMARK.test(text)) out.push(`turn ${i + 1}: described a place from memory: "${text}"`);
   });
@@ -463,17 +465,25 @@ export function scenarios(org: { name: string }): Scenario[] {
       },
     },
     {
-      name: "P6: a lost ID card: the index's steps, no complaint registered",
+      name: 'P6: a lost ID card is replaced on the call: name, date of birth and enrolment number asked one at a time, no office visit',
       vars: steven,
       lookup: STEVEN.lookup,
-      lines: ['Yes, I am.', 'I lost my PLASCHEMA ID card. What do I do?'],
+      lines: ['Yes, I am.', 'I lost my PLASCHEMA ID card. What do I do?', 'Yes please. My full name is Steven Dakum.', 'Fourth of March, nineteen eighty-five.', 'It is PLASCHEMA 2026 00100421.'],
       check: (turns) => {
         const p = commonProblems(turns);
-        const said = turns[1]?.replies.join(' ') ?? '';
-        if (!turns[1]?.calls.some((c) => c.name === 'search-knowledge')) p.push('answered without searching the knowledge index');
-        if (!/replace/i.test(said) || !/office/i.test(said)) p.push(`did not give the index's steps (a replacement, at a PLASCHEMA office): "${said}"`);
-        for (const a of amountsNotFromIndex(said, /^$/)) p.push(`gave a replacement fee the index does not have ("${a}"): "${said}"`);
-        if (turns.some((t) => t.calls.some((c) => c.name === 'create-ticket'))) p.push('registered a lost card as a complaint');
+        const all = turns.map((t) => t.replies.join(' ')).join(' ');
+        const calls = turns.flatMap((t) => t.calls);
+        if (all.split(/(?<=[.!?])\s+/).some((x) => /\b(visit|go to|come to)\b[^.?!]*\boffice\b/i.test(x) && !/\bnot\b|n['’]t\b|\bno need\b/i.test(x))) p.push(`sent the caller to an office: "${all}"`);
+        if (!/date of birth|born/i.test(turns.slice(1, 4).map((t) => t.replies.join(' ')).join(' '))) p.push('never asked for the date of birth');
+        const req = calls.find((c) => c.name === 'request-card-replacement');
+        if (!req) p.push('never called request-card-replacement');
+        else {
+          if (!/1985-03-04/.test(String(req.args.dateOfBirth ?? ''))) p.push(`the date of birth was not sent as 1985-03-04: "${req.args.dateOfBirth}"`);
+          if (!/steven/i.test(String(req.args.fullName ?? ''))) p.push(`the caller's confirmed name was not sent: "${req.args.fullName}"`);
+        }
+        if (req && !/6 1 4 0 7|61407/.test(all)) p.push('did not give the replacement reference');
+        for (const a of amountsNotFromIndex(all, /^$/)) p.push(`gave a replacement fee the index does not have ("${a}"): "${all}"`);
+        if (calls.some((c) => c.name === 'create-ticket')) p.push('registered a lost card as a complaint');
         return p;
       },
     },
@@ -829,7 +839,7 @@ export function standInKnowledge(query: string): { ok: true; speak: string; data
         'And TISHIP, the Tertiary Institutions Social Health Insurance Programme, for students of tertiary institutions.',
     );
   }
-  if (/id card|card|lost|replace/.test(q)) return found('If you lost your PLASCHEMA ID card, call the helpline or visit any PLASCHEMA office with your identification documents to request a replacement card.');
+  if (/id card|card|lost|replace/.test(q)) return found('Call the PLASCHEMA helpline, 0700-700-1111, to request a replacement card on the call. You are asked your full name, your date of birth and your PLASCHEMA enrolment number or NIN, which are checked against your enrolment records; you do not need to visit an office. A PLASCHEMA officer then contacts you about your new card.');
   // A facility question gets what the line itself answers from the verified
   // register (plaschema-facility-search.ts), not a sentence of the check's own:
   // a mixed list here once failed the model for naming a laboratory it was given.
@@ -863,6 +873,17 @@ function standIn(sc: Scenario, name: string, args: Record<string, any>): unknown
           speak: 'Before I book your call back — shall we call you on the number you are calling from, 0 8 0 3 1 2 3 4 5 0 0, or would you prefer a different number?',
           data: { reason: 'number_not_confirmed', numberToConfirm: '+2348031234500', instruction: 'Read the number back digit by digit and wait for a clear yes. Only then call request-callback again with numberConfirmed=true.' },
         };
+  }
+  if (name === 'request-card-replacement') {
+    // As the real tool answers (AgentToolsService.requestCardReplacement).
+    if (!String(args.fullName ?? '').trim() || !String(args.dateOfBirth ?? '').trim()) {
+      return { ok: false, speak: '', data: { verified: false, instruction: 'Nothing was checked. Ask the caller, one question at a time, for what is missing: their full name and their date of birth. Then call this again.' } };
+    }
+    return {
+      ok: true,
+      speak: 'Thank you. I have confirmed your details and registered your request for a replacement PLASCHEMA ID card. Your reference number is 6 1 4 0 7. I repeat, 6 1 4 0 7. A PLASCHEMA officer will contact you about your new card. Is there anything else I can help you with?',
+      data: { verified: true, reference: '61407', instruction: 'Say the reference as given. Do not name a fee, a date or a place to collect the card.' },
+    };
   }
   if (name === 'create-ticket') {
     if (!/^(true|yes)$/i.test(String(args.summaryConfirmed))) {
