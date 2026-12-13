@@ -17,7 +17,6 @@ us, so each gap below is a question it cannot answer correctly today.
 | A2 | **327,998 enrollees** (Formal 149,923; BHCPF 138,946) | The enrollee register PLASCHEMA supplied has **334,764** (Formal 140,695; BHCPF 150,991) | The correct figures and their date, or confirmation that the assistant should not quote figures |
 | A3 | Lists towns in each LGA | Some towns are in the wrong LGA: **Vom** under Jos East, **Gindiri** under Wase, **"Plateau areas"** under Shendam | The correct towns for each LGA, or approval to remove the list |
 | A4 | Formal and Informal enrollees get covered medicines **free**, but also pay **10% of drug costs "where applicable"** | The two statements contradict each other | Who pays the 10%, and for which drugs |
-| A5 | 0700-700-1111 is **toll-free** | 0700 numbers are normally charged to the caller | Whether it is free to call. If not, the assistant will stop calling it toll-free. |
 
 ## B. Missing details
 
@@ -57,10 +56,10 @@ A yes or no is enough for each.
 | # | What we need | Decision / details |
 |---|---|---|
 | E1 | **Phone line:** the SIP trunk or PBX details from PLASCHEMA's telecoms provider for the number the assistant will answer | |
-| E2 | **Toll-free number:** confirm it is registered to PLASCHEMA | |
-| E3 | **0700-700-1111:** should the provider route it straight to the assistant's line (recommended), or forward it to the toll-free number? Callers still pay their network's 0700 rate either way. | |
-| E4 | **Caller's number on forwarded calls:** can the provider pass the caller's own number through? If not, the assistant must ask every forwarded caller for a contact number. | |
-| E5 | **Which number to publish** to enrollees | |
+| E2 | **Other helpline numbers:** the full list of numbers, besides 0700-700-1111, that the assistant will answer, with the network each is on | |
+| E3 | **Routing:** each provider to send its number straight to the assistant's line | |
+| E4 | **Caller's number:** each provider must pass the caller's own number through, including on any forwarded call. Otherwise the assistant has to ask every such caller for a contact number. | |
+| E5 | **Which numbers to publish** to enrollees | |
 | E6 | **WhatsApp Business number** for the assistant | |
 | E7 | **Complaint teams:** the assistant routes complaints to Quality Assurance & Standards, Claims & Billing, Enrolment & ID Cards, Provider Network and the Enrollee Support Desk. Confirm the names and **who receives each team's tickets**. | |
 | E8 | **Callback hours:** when staff may ring enrollees back | |

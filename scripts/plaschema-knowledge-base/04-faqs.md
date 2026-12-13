@@ -14,7 +14,7 @@ A: Any resident of Plateau State can enroll. There are plans for formal sector e
 A: No. Any resident living and working in Plateau State can enroll, regardless of their state of origin.
 
 **Q: How do I know if my enrollment is active?**
-A: Call the toll-free line **0700-700-1111**, visit the PLASCHEMA website at https://plaschema.pl.gov.ng, or check the PLASCHEMABeneficiary+ portal online. You can also visit any PLASCHEMA office.
+A: Call the helpline **0700-700-1111**, visit the PLASCHEMA website at https://plaschema.pl.gov.ng, or check the PLASCHEMABeneficiary+ portal online. You can also visit any PLASCHEMA office.
 
 ---
 
@@ -152,6 +152,6 @@ A: Contact your HR department first to confirm your enrollment form was submitte
 ## For More Information
 
 - **Website:** https://plaschema.pl.gov.ng
-- **Phone:** 0700-700-1111 (Toll-free, 24/7)
+- **Phone:** 0700-700-1111 (24/7; calls are not free)
 - **Email:** info@plaschema.pl.gov.ng
 - **Enrollment Portal:** https://enrollments.plaschema.app
