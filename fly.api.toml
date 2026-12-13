@@ -27,6 +27,9 @@ primary_region = "lhr"
   SPITCH_FEMALE_VOICE = "lucy"
   LOCAL_VOICE_PRONOUNCE = "PLASCHEMA=Plass-chema"
   AUDIOSOCKET_HOST = "::"
+  TERMII_BASE_URL = "https://v3.api.termii.com"
+  TERMII_SENDER_ID = "PLASCHEMA"
+  TERMII_SMS_CHANNEL = "dnd"
   PAYMENT_PROVIDER = "mock"
 
 [[mounts]]

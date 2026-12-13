@@ -5,6 +5,7 @@ import { API_URL, apiFetch } from '@/lib/api';
 import { useToast } from '@/components/ui/Toast';
 import { ListSkeleton } from '@/components/ui/Skeleton';
 import { RoleNotice, useScreenAccess } from '@/components/RoleNotice';
+import { AdminBulkMessagingPanel } from '@/components/AdminBulkMessagingPanel';
 import {
   Send,
   Plus,
@@ -51,7 +52,7 @@ interface BroadcastCampaign {
 
 export default function BroadcastsPage() {
   const toast = useToast();
-  const [activeTab, setActiveTab] = useState<'campaigns' | 'templates'>('campaigns');
+  const [activeTab, setActiveTab] = useState<'compose' | 'campaigns' | 'templates'>('compose');
   const [templates, setTemplates] = useState<WhatsAppTemplate[]>([]);
   const [broadcasts, setBroadcasts] = useState<BroadcastCampaign[]>([]);
   const [contacts, setContacts] = useState<any[]>([]);
@@ -260,7 +261,7 @@ export default function BroadcastsPage() {
             Enrollee Notices
           </h1>
           <p className="text-sm text-[#3e5759] dark:text-[#94b3b0] mt-1">
-            Send renewal reminders, public health advisories, and accredited facility updates via WhatsApp.
+            Send bulk SMS (Termii), WhatsApp notices, and emails to PLASCHEMA enrollees and contacts.
           </p>
         </div>
         <div className="flex gap-2">
@@ -293,6 +294,16 @@ export default function BroadcastsPage() {
       {/* Tabs */}
       <div className="flex border-b border-slate-200 dark:border-slate-800 gap-8">
         <button
+          onClick={() => setActiveTab('compose')}
+          className={`pb-3 text-sm font-semibold flex items-center gap-2 border-b-2 transition-all ${
+            activeTab === 'compose'
+              ? 'border-blue-500 text-blue-700 dark:text-blue-400'
+              : 'border-transparent text-slate-600 dark:text-slate-400 hover:text-slate-800 dark:text-slate-200'
+          }`}
+        >
+          <MessageSquare className="w-4 h-4" /> Bulk SMS / WhatsApp / Email
+        </button>
+        <button
           onClick={() => setActiveTab('campaigns')}
           className={`pb-3 text-sm font-semibold flex items-center gap-2 border-b-2 transition-all ${
             activeTab === 'campaigns'
@@ -313,6 +324,9 @@ export default function BroadcastsPage() {
           <FileText className="w-4 h-4" /> WhatsApp Templates ({templates.length})
         </button>
       </div>
+
+      {/* Tab 0: Admin Bulk SMS / WhatsApp / Email Composer */}
+      {activeTab === 'compose' && <AdminBulkMessagingPanel />}
 
       {/* Tab 1: Broadcast Campaigns History */}
       {activeTab === 'campaigns' && (

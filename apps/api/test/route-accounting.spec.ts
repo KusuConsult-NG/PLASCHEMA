@@ -158,6 +158,8 @@ const MACHINE_FACING: Array<{ method: string; path: string; calledBy: string }> 
 
   // ── Enrollee registry bulk import (admin CLI / HTTPS batch importer) ────
   { method: 'POST', path: '/api/enrolments/registry/batch', calledBy: 'PLASCHEMA admin CLI / bulk enrollee registry importer (OWNER/ADMIN JWT)' },
+  // ── Termii direct single WhatsApp template API (bulk/status/email are called by /broadcasts UI) ──
+  { method: 'POST', path: '/api/messaging/termii/whatsapp/template', calledBy: 'PLASCHEMA admin API / single Termii WhatsApp template dispatch (OWNER/ADMIN JWT)' },
 
   // ── Automation workflows (API-only; dashboard builder removed as not relevant to PLASCHEMA) ──
   { method: 'GET', path: '/api/workflows/capabilities', calledBy: 'API-only workflow engine (dashboard builder removed for PLASCHEMA)' },
