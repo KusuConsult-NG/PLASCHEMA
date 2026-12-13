@@ -93,11 +93,16 @@ export function AdminBulkMessagingPanel() {
   const [loadingStatus, setLoadingStatus] = useState(true);
 
   // Audience targeting
-  const [audienceMode, setAudienceMode] = useState<'registry' | 'manual'>('manual');
-  const [scheme, setScheme] = useState<string>('INFORMAL');
+  const [audienceMode, setAudienceMode] = useState<'registry' | 'manual'>('registry');
+  const [scheme, setScheme] = useState<string>('');
+  const [facility, setFacility] = useState<string>('');
   const [lga, setLga] = useState<string>('');
+  const [ward, setWard] = useState<string>('');
   const [enrolleeStatus, setEnrolleeStatus] = useState<string>('ACTIVE');
-  const [limit, setLimit] = useState<number>(100);
+  const [entityType, setEntityType] = useState<string>('');
+  const [category, setCategory] = useState<string>('');
+  const [gender, setGender] = useState<string>('');
+  const [limit, setLimit] = useState<number>(500);
   const [manualRecipients, setManualRecipients] = useState('');
   const [useAllEmailContacts, setUseAllEmailContacts] = useState(false);
 
@@ -176,7 +181,17 @@ export function AdminBulkMessagingPanel() {
           dryRun,
           ...(audienceMode === 'manual'
             ? { recipients: parseList(manualRecipients) }
-            : { scheme: scheme || undefined, lga: lga || undefined, status: enrolleeStatus || undefined, limit }),
+            : {
+                scheme: scheme || undefined,
+                facility: facility.trim() || undefined,
+                lga: lga || undefined,
+                ward: ward.trim() || undefined,
+                status: enrolleeStatus || undefined,
+                entityType: entityType || undefined,
+                category: category.trim() || undefined,
+                gender: gender || undefined,
+                limit,
+              }),
         };
       } else if (channel === 'whatsapp') {
         endpoint = `${API_URL}/api/messaging/termii/whatsapp/bulk`;
@@ -198,7 +213,17 @@ export function AdminBulkMessagingPanel() {
           dryRun,
           ...(audienceMode === 'manual'
             ? { recipients: parseList(manualRecipients) }
-            : { scheme: scheme || undefined, lga: lga || undefined, status: enrolleeStatus || undefined, limit }),
+            : {
+                scheme: scheme || undefined,
+                facility: facility.trim() || undefined,
+                lga: lga || undefined,
+                ward: ward.trim() || undefined,
+                status: enrolleeStatus || undefined,
+                entityType: entityType || undefined,
+                category: category.trim() || undefined,
+                gender: gender || undefined,
+                limit,
+              }),
         };
       } else {
         endpoint = `${API_URL}/api/messaging/termii/email/bulk`;
@@ -409,9 +434,9 @@ export function AdminBulkMessagingPanel() {
                   className="w-full rounded-xl border border-paper-300 px-3.5 py-2.5 text-sm text-[#0e2a2d]"
                 />
               ) : (
-                <div className="grid grid-cols-1 sm:grid-cols-4 gap-3">
+                <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-3">
                   <div>
-                    <label className="block text-xs text-[#5a7375] mb-1">Scheme</label>
+                    <label className="block text-xs text-[#5a7375] mb-1">Type of Enrolment (Scheme)</label>
                     <select
                       value={scheme}
                       onChange={(e) => setScheme(e.target.value)}
@@ -423,6 +448,15 @@ export function AdminBulkMessagingPanel() {
                       <option value="EQUITY">Equity</option>
                       <option value="INFORMAL">Informal Sector</option>
                     </select>
+                  </div>
+                  <div>
+                    <label className="block text-xs text-[#5a7375] mb-1">Healthcare Facility</label>
+                    <input
+                      value={facility}
+                      onChange={(e) => setFacility(e.target.value)}
+                      placeholder="e.g. General Hospital Bukuru"
+                      className="w-full rounded-xl border border-paper-300 px-3 py-2 text-sm text-[#0e2a2d]"
+                    />
                   </div>
                   <div>
                     <label className="block text-xs text-[#5a7375] mb-1">LGA</label>
@@ -440,7 +474,16 @@ export function AdminBulkMessagingPanel() {
                     </select>
                   </div>
                   <div>
-                    <label className="block text-xs text-[#5a7375] mb-1">Status</label>
+                    <label className="block text-xs text-[#5a7375] mb-1">Ward</label>
+                    <input
+                      value={ward}
+                      onChange={(e) => setWard(e.target.value)}
+                      placeholder="e.g. Gyel B, Naraguta"
+                      className="w-full rounded-xl border border-paper-300 px-3 py-2 text-sm text-[#0e2a2d]"
+                    />
+                  </div>
+                  <div>
+                    <label className="block text-xs text-[#5a7375] mb-1">Enrolment Status</label>
                     <select
                       value={enrolleeStatus}
                       onChange={(e) => setEnrolleeStatus(e.target.value)}
@@ -450,7 +493,42 @@ export function AdminBulkMessagingPanel() {
                       <option value="ACTIVE">Active</option>
                       <option value="PENDING">Pending</option>
                       <option value="INACTIVE">Inactive</option>
+                      <option value="NOT_ENROLLED">Not Enrolled</option>
+                      <option value="DECLINED">Declined</option>
                     </select>
+                  </div>
+                  <div>
+                    <label className="block text-xs text-[#5a7375] mb-1">Member Type</label>
+                    <select
+                      value={entityType}
+                      onChange={(e) => setEntityType(e.target.value)}
+                      className="w-full rounded-xl border border-paper-300 px-3 py-2 text-sm text-[#0e2a2d]"
+                    >
+                      <option value="">All (Principals & Dependents)</option>
+                      <option value="Principal">Principal</option>
+                      <option value="Spouse">Spouse</option>
+                      <option value="Child">Child</option>
+                    </select>
+                  </div>
+                  <div>
+                    <label className="block text-xs text-[#5a7375] mb-1">Category / Gender</label>
+                    <div className="flex gap-2">
+                      <input
+                        value={category}
+                        onChange={(e) => setCategory(e.target.value)}
+                        placeholder="e.g. Pregnant, Elderly"
+                        className="w-full rounded-xl border border-paper-300 px-2.5 py-2 text-sm text-[#0e2a2d]"
+                      />
+                      <select
+                        value={gender}
+                        onChange={(e) => setGender(e.target.value)}
+                        className="rounded-xl border border-paper-300 px-2 py-2 text-sm text-[#0e2a2d]"
+                      >
+                        <option value="">Sex</option>
+                        <option value="Female">F</option>
+                        <option value="Male">M</option>
+                      </select>
+                    </div>
                   </div>
                   <div>
                     <label className="block text-xs text-[#5a7375] mb-1">Max Recipients</label>
@@ -459,7 +537,7 @@ export function AdminBulkMessagingPanel() {
                       min={1}
                       max={10000}
                       value={limit}
-                      onChange={(e) => setLimit(Number(e.target.value) || 100)}
+                      onChange={(e) => setLimit(Number(e.target.value) || 500)}
                       className="w-full rounded-xl border border-paper-300 px-3 py-2 text-sm text-[#0e2a2d]"
                     />
                   </div>

@@ -28,9 +28,48 @@ export class TermiiController {
     };
   }
 
+  private buildEnrolleeWhere(
+    organizationId: string,
+    body: {
+      scheme?: string;
+      lga?: string;
+      ward?: string;
+      facility?: string;
+      status?: string;
+      entityType?: string;
+      category?: string;
+      gender?: string;
+    },
+  ): Record<string, unknown> | null {
+    const hasFilter = Boolean(
+      body?.scheme ||
+        body?.lga ||
+        body?.ward ||
+        body?.facility ||
+        body?.status ||
+        body?.entityType ||
+        body?.category ||
+        body?.gender,
+    );
+    if (!hasFilter) return null;
+    const where: Record<string, unknown> = {
+      organizationId,
+      phoneNumber: { not: null },
+    };
+    if (body.scheme?.trim()) where.scheme = body.scheme.trim().toUpperCase();
+    if (body.lga?.trim()) where.lga = { contains: body.lga.trim(), mode: 'insensitive' };
+    if (body.ward?.trim()) where.ward = { contains: body.ward.trim(), mode: 'insensitive' };
+    if (body.facility?.trim()) where.facilityName = { contains: body.facility.trim(), mode: 'insensitive' };
+    if (body.status?.trim()) where.status = body.status.trim().toUpperCase();
+    if (body.entityType?.trim()) where.entityType = { equals: body.entityType.trim(), mode: 'insensitive' };
+    if (body.category?.trim()) where.category = { contains: body.category.trim(), mode: 'insensitive' };
+    if (body.gender?.trim()) where.gender = { equals: body.gender.trim(), mode: 'insensitive' };
+    return where;
+  }
+
   /**
    * Send Bulk SMS via Termii (`POST /api/sms/send/bulk`) to either an explicit list of
-   * recipient numbers OR filtered PLASCHEMA enrollees (by scheme / LGA / status).
+   * recipient numbers OR filtered PLASCHEMA enrollees (by scheme / facility / LGA / ward / status / category / gender).
    * Supports `dryRun: true` to preview recipient count, invalid phones, GSM-7 special
    * character normalizations, and estimated SMS segments before spending credits.
    */
@@ -44,7 +83,12 @@ export class TermiiController {
       recipients?: string[];
       scheme?: string;
       lga?: string;
+      ward?: string;
+      facility?: string;
       status?: string;
+      entityType?: string;
+      category?: string;
+      gender?: string;
       limit?: number;
       from?: string;
       channel?: 'dnd' | 'generic';
@@ -60,26 +104,20 @@ export class TermiiController {
     let rawRecipients: string[] = [];
     if (Array.isArray(body?.recipients) && body.recipients.length > 0) {
       rawRecipients = body.recipients.map((r) => String(r));
-    } else if (body?.scheme || body?.lga || body?.status) {
+    } else {
+      const where = this.buildEnrolleeWhere(req.user.organizationId, body || {});
+      if (!where) {
+        throw new BadRequestException(
+          'Provide either recipients[] or at least one enrollee filter (scheme, facility, lga, ward, status, entityType, category, gender).',
+        );
+      }
       const take = Math.min(Math.max(1, Number(body.limit) || 1000), 10_000);
-      const where: Record<string, unknown> = {
-        organizationId: req.user.organizationId,
-        phoneNumber: { not: null },
-      };
-      if (body.scheme) where.scheme = String(body.scheme).trim().toUpperCase();
-      if (body.lga) where.lga = { contains: String(body.lga).trim(), mode: 'insensitive' };
-      if (body.status) where.status = String(body.status).trim().toUpperCase();
-
       const rows = await prisma.enrolleeRecord.findMany({
         where,
         select: { phoneNumber: true },
         take,
       });
       rawRecipients = rows.map((r) => r.phoneNumber || '');
-    } else {
-      throw new BadRequestException(
-        'Provide either recipients[] or at least one enrollee filter (scheme, lga, status).',
-      );
     }
 
     if (body?.dryRun) {
@@ -162,7 +200,12 @@ export class TermiiController {
       recipients?: string[];
       scheme?: string;
       lga?: string;
+      ward?: string;
+      facility?: string;
       status?: string;
+      entityType?: string;
+      category?: string;
+      gender?: string;
       limit?: number;
       dryRun?: boolean;
     },
@@ -176,19 +219,16 @@ export class TermiiController {
     let rawRecipients: string[] = [];
     if (Array.isArray(body?.recipients) && body.recipients.length > 0) {
       rawRecipients = body.recipients.map((r) => String(r));
-    } else if (body?.scheme || body?.lga || body?.status) {
+    } else {
+      const where = this.buildEnrolleeWhere(req.user.organizationId, body || {});
+      if (!where) {
+        throw new BadRequestException(
+          'Provide recipients[] or an enrollee filter (scheme, facility, lga, ward, status, entityType, category, gender).',
+        );
+      }
       const take = Math.min(Math.max(1, Number(body.limit) || 500), 5_000);
-      const where: Record<string, unknown> = {
-        organizationId: req.user.organizationId,
-        phoneNumber: { not: null },
-      };
-      if (body.scheme) where.scheme = String(body.scheme).trim().toUpperCase();
-      if (body.lga) where.lga = { contains: String(body.lga).trim(), mode: 'insensitive' };
-      if (body.status) where.status = String(body.status).trim().toUpperCase();
       const rows = await prisma.enrolleeRecord.findMany({ where, select: { phoneNumber: true }, take });
       rawRecipients = rows.map((r) => r.phoneNumber || '');
-    } else {
-      throw new BadRequestException('Provide recipients[] or an enrollee filter (scheme, lga, status).');
     }
 
     const uniquePhones: string[] = [];
