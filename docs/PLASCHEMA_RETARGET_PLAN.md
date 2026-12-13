@@ -173,9 +173,6 @@ PLASCHEMA needs its own host, domain, PBX line, phone number and WhatsApp number
 
 ## Facts PLASCHEMA must confirm
 
-The full checklist to send PLASCHEMA, with the assistant's current wording and the lines that look
-wrong, is `docs/PLASCHEMA_CONFIRMATION_CHECKLIST.md`.
-
 The assistant answers only from the knowledge index, so these must be correct before launch:
 
 - Helpline number (the existing material says `0700-700-1111`, 24/7) and whether the AI answers it
