@@ -22,25 +22,25 @@ PLASCHEMA maintains a network of **400+ accredited healthcare providers** across
 
 ## 17 Local Government Areas Covered
 
-All 17 LGAs of Plateau State have accredited PLASCHEMA providers:
+All 17 LGAs of Plateau State have accredited PLASCHEMA providers. Some of the towns and communities in each LGA:
 
-1. **Jos North** — Including Gwong, Tudun Wada, Nasarawa, Kabong areas
-2. **Jos South** — Including Bukuru, Gyel, Vwang areas
-3. **Jos East** — Including Federe, Hoss, Vom areas
-4. **Mangu** — Including Mangu town, Panyam, Ampang West areas
-5. **Pankshin** — Including Pankshin town, Dengi, Kalong areas
-6. **Barkin Ladi** — Including Barkin Ladi town, Ropp, Fan areas
-7. **Riyom** — Including Riyom town, Sho, Teel areas
-8. **Bassa** — Including Bassa town, Rukuba areas
-9. **Bokkos** — Including Bokkos town, Yelwa, Mushere areas
-10. **Kanam** — Including Shendam road, Dengi areas
-11. **Kanke** — Including Kabwir, Sura areas
-12. **Langtang North** — Including Shendam road, Yum areas
-13. **Langtang South** — Including Lantang town, Gazol areas
-14. **Mikang** — Including Shendam road, Gashish areas
-15. **Qua'an Pan** — Including Shendam, Namu areas
-16. **Shendam** — Including Shendam town, Plateau areas
-17. **Wase** — Including Wase town, Gindiri areas
+1. **Jos North** — Tudun Wada, Kabong, Gwong, Nasarawa Gwong, Farin Gada, Angwan Rogo, Jenta, Lamingo
+2. **Jos South** — Bukuru, Rayfield, Gyel, Rantya, Vom, Vwang, Kuru, Zawan, Dadin Kowa, Hwolshe
+3. **Jos East** — Federe, Fobur, Shere, Angware
+4. **Mangu** — Mangu town, Gindiri, Panyam, Ampang West, Pushit, Kerang
+5. **Pankshin** — Pankshin town, Wuseli, Chip, Fier
+6. **Barkin Ladi** — Barkin Ladi town, Heipang, Ropp, Foron, Gashish
+7. **Riyom** — Riyom town, Hoss, Bachit, Ganawuri
+8. **Bassa** — Miango, Rukuba, Jebbu Bassa, Jengre
+9. **Bokkos** — Bokkos town, Mushere, Daffo, Richa
+10. **Kanam** — Dengi, Kanam, Kantana
+11. **Kanke** — Kabwir, Kwali, Ampang East
+12. **Langtang North** — Langtang
+13. **Langtang South** — Mabudi
+14. **Mikang** — Tunkus, Piapung
+15. **Qua'an Pan** — Baap, Namu, Kwalla, Doemak
+16. **Shendam** — Shendam town, Yelwa, Kalong
+17. **Wase** — Wase town, Bashar, Zurak
 
 ---
 
