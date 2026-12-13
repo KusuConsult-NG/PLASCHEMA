@@ -13,7 +13,7 @@ us, so each gap below is a question it cannot answer correctly today.
 
 | # | What the assistant says | What doesn't match | What we need |
 |---|---|---|---|
-| A1 | PLASCHEMA has **over 400 accredited facilities** | The facility list we were given has only **181** facilities | The full current facility list: name, LGA, ward, address, phone, services |
+| A1 | PLASCHEMA has **over 400 accredited facilities** | PLASCHEMA's own website gives two figures: **200+ accredited providers** on the home page and **400+ facilities** on the plans page. The facility list we were given has **181**. | Which figure is correct today, and the full current facility list: name, LGA, ward, address, phone, services |
 | A2 | **327,998 enrollees** (Formal 149,923; BHCPF 138,946) | The enrollee register PLASCHEMA supplied has **334,764** (Formal 140,695; BHCPF 150,991) | The correct figures and their date, or confirmation that the assistant should not quote figures |
 | A3 | **Hopmat Dental Services**: 12 Beach Road, Jos (from business directories). **Ra-Vee's Medical Laboratories**: Jos North (from PLASCHEMA's own provider listing). | Hopmat has no LGA, and Ra-Vee's has no street address | Hopmat's LGA, and Ra-Vee's street address |
 | A4 | Formal and Informal enrollees get covered medicines **free**, but also pay **10% of drug costs "where applicable"** | The two statements contradict each other | Who pays the 10%, and for which drugs |
