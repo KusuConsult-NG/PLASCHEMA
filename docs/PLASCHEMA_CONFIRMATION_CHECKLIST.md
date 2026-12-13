@@ -1,6 +1,6 @@
 # PLASCHEMA Helpline: facts to confirm before launch
 
-**For:** PLASCHEMA management and the teams named in each section
+**For:** PLASCHEMA management and the teams named in each section  
 **Prepared:** 13 December 2026
 
 The PLASCHEMA Helpline is an AI assistant that answers enrollees by phone and WhatsApp. It answers
@@ -24,9 +24,9 @@ assistant's knowledge base and tested before it goes live.
 |---|---|:---:|---|
 | 1.1 | Helpline: **0700-700-1111** (also given as +234 700 700 1111) | ☐ | |
 | 1.2 | ⚠ The helpline is **toll-free and open 24 hours, 7 days a week**. 0700 numbers are not usually free to call in Nigeria. | ☐ | |
-| 1.3 | Email: **info@plaschema.pl.gov.ng**; support email: **support@plaschema.pl.gov.ng** | ☐ | |
-| 1.4 | Website: **https://plaschema.pl.gov.ng**; Facebook: **web.facebook.com/plaschema** | ☐ | |
-| 1.5 | Online enrolment portal: **https://enrollments.plaschema.app** | ☐ | |
+| 1.3 | Email: info@plaschema.pl.gov.ng; support email: support@plaschema.pl.gov.ng | ☐ | |
+| 1.4 | Website: https://plaschema.pl.gov.ng; Facebook: web.facebook.com/plaschema | ☐ | |
+| 1.5 | Online enrolment portal: https://enrollments.plaschema.app | ☐ | |
 | 1.6 | ⚠ Office address is given only as **"Jos, Plateau State"**. Please give the full headquarters address. | ☐ | |
 | 1.7 | Office hours: **Monday to Friday, 8:00 AM to 4:00 PM** | ☐ | |
 | 1.8 | Other PLASCHEMA offices or LGA desks callers can visit. The assistant mentions "any PLASCHEMA office" and "your LGA office" but has no list. | ☐ | |
@@ -45,7 +45,7 @@ assistant's knowledge base and tested before it goes live.
 | 2.4 | **Formal family cover:** principal, spouse and **up to four biological children under 18** | ☐ | |
 | 2.5 | **Informal sector:** traders, artisans, farmers, transport workers, market vendors and other self-employed people | ☐ | |
 | 2.6 | **Informal premium:** **₦12,000 per person per year**, or **₦50,000 per family of 6 per year** (principal, one spouse and up to 4 children under 18) | ☐ | |
-| 2.7 | Informal premiums are paid online at **https://enrollments.plaschema.app/pay/informal** ("PLASCHEMA Pay"). Are there other ways to pay, such as bank or POS? | ☐ | |
+| 2.7 | Informal premiums are paid online at https://enrollments.plaschema.app/pay/informal ("PLASCHEMA Pay"). Are there other ways to pay, such as bank or POS? | ☐ | |
 | 2.8 | ⚠ Informal cover starts **"immediately after activation"**. Is there a waiting period, for example for maternity or surgery? | ☐ | |
 | 2.9 | A missed informal renewal means cover **lapses until renewed**. Is there a grace period? | ☐ | |
 | 2.10 | **BHCPF:** **free**, for vulnerable people found through government or community targeting. Care is at **designated Primary Healthcare Centres**. | ☐ | |
@@ -76,7 +76,7 @@ assistant's knowledge base and tested before it goes live.
 | 4.5 | **In an emergency, any accredited hospital must see the enrollee without a referral letter** | ☐ | |
 | 4.6 | If the hospital pharmacy is out of stock, the enrollee takes the prescription and a photocopy of their ID card to **any accredited pharmacy** | ☐ | |
 | 4.7 | Change of PHCP: "usually at renewal or in special circumstances". The caller calls the helpline to start it. | ☐ | |
-| 4.8 | ⚠ Online provider directory: **https://plaschema.pl.gov.ng/providers**. Please confirm this page exists. | ☐ | |
+| 4.8 | ⚠ Online provider directory: https://plaschema.pl.gov.ng/providers. Please confirm this page exists. | ☐ | |
 | 4.9 | Facilities apply for accreditation through PLASCHEMA headquarters, followed by an inspection | ☐ | |
 
 ## 5. Enrolment and ID cards
@@ -144,6 +144,10 @@ names and say who receives each team's tickets.
 | 8.3 | **Callback hours:** when may PLASCHEMA staff ring enrollees back? | |
 | 8.4 | Who at PLASCHEMA **signs off** this checklist, and who approves later changes to the assistant's answers? | |
 | 8.5 | Who will review the **Hausa and Pidgin** lines the assistant speaks? A native speaker is needed. | |
+| 8.6 | Who **owns the toll-free number** the assistant will answer? It must be registered to PLASCHEMA. | |
+| 8.7 | Should **0700-700-1111 be sent to the assistant's line?** Callers still pay their network's 0700 rate, which a toll-free number would not charge them. Best: the 0700 provider routes the number straight to the assistant's line. Otherwise: forward it to the toll-free number, which may add a second charge. | |
+| 8.8 | Can the provider **pass the caller's own number through** on forwarded calls? If not, the assistant has to ask every forwarded caller for a contact number. | |
+| 8.9 | Which number should PLASCHEMA **publish** for enrollees: 0700-700-1111, the toll-free number, or both? | |
 
 ---
 
