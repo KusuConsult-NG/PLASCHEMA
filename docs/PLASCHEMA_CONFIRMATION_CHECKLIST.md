@@ -15,7 +15,7 @@ us, so each gap below is a question it cannot answer correctly today.
 |---|---|---|---|
 | A1 | PLASCHEMA has **over 400 accredited facilities** | The facility list we were given has only **181** facilities | The full current facility list: name, LGA, ward, address, phone, services |
 | A2 | **327,998 enrollees** (Formal 149,923; BHCPF 138,946) | The enrollee register PLASCHEMA supplied has **334,764** (Formal 140,695; BHCPF 150,991) | The correct figures and their date, or confirmation that the assistant should not quote figures |
-| A3 | **General Hospital Barkin Ladi** has the address "Last gate, Dadin Kowa, Jos", which is in Jos South. **Lamingo Medical Center** (Lamingo Road, Jos) is listed under Jos South, but Lamingo is in Jos North. **Ra-Vee's Medical Laboratories** and **Hopmat Dental Services** have no address or LGA. | These four facilities' details are incomplete or contradict each other | The correct address and LGA for each |
+| A3 | **Hopmat Dental Services**: 12 Beach Road, Jos (from business directories). **Ra-Vee's Medical Laboratories**: Jos North (from PLASCHEMA's own provider listing). | Hopmat has no LGA, and Ra-Vee's has no street address | Hopmat's LGA, and Ra-Vee's street address |
 | A4 | Formal and Informal enrollees get covered medicines **free**, but also pay **10% of drug costs "where applicable"** | The two statements contradict each other | Who pays the 10%, and for which drugs |
 
 ## B. Missing details
@@ -55,7 +55,7 @@ A yes or no is enough for each.
 |---|---|---|
 | D1 | Complaints are **acknowledged within 24 hours** and **resolved within 5 to 10 working days** | |
 | D2 | Enrollees can check their status on a portal called **"PLASCHEMABeneficiary+"** (please give its web address) | |
-| D3 | The online provider directory is at **https://plaschema.pl.gov.ng/providers** | |
+| D3 | Provider pages exist at **mail.plaschema.pl.gov.ng/providers**. Is **https://plaschema.pl.gov.ng/providers** the address callers should be given? | |
 
 ## E. Needed to go live
 

@@ -689,7 +689,7 @@
       "name": "GENERAL HOSPITAL BARKIN LADI",
       "lga": "Barkin Ladi",
       "ward": null,
-      "address": "Last gate, Dadin kowa Jos",
+      "address": "Barkin Ladi",
       "phone": "08035039526",
       "services": [
         "PRIMARY",
@@ -1092,7 +1092,7 @@
     },
     {
       "name": "LAMINGO MEDICAL CENTER",
-      "lga": "Jos South",
+      "lga": "Jos North",
       "ward": null,
       "address": "Lamingo Road, Jos",
       "phone": "09020111757",
@@ -1993,7 +1993,7 @@
     },
     {
       "name": "RA – VEE’S MEDICAL LABORATORIES",
-      "lga": "",
+      "lga": "Jos North",
       "ward": null,
       "address": null,
       "phone": "08035889044",
@@ -2095,7 +2095,7 @@
       "name": "HOPMAT DENTAL SERVICES LTD",
       "lga": "",
       "ward": null,
-      "address": null,
+      "address": "12 Beach Road, Jos",
       "phone": null,
       "services": [
         "DENTAL"
