@@ -29,16 +29,50 @@ export function fillVariables(text: string, vars: CallVariables): string {
  * from scratch on every call's first reply. With a shared beginning, the
  * provider's prompt cache serves it.
  */
+/** The script's rules for one kind of caller: kept out of the shared part, which every call must send unchanged. */
+const CALLER_TYPE_LINES = ['  - RETURNING CALLER', '  - NEW OR UNPROFILED CALLER', '  - CORRECTIONS:'] as const;
+
+/** Where the caller-type rules stood: the same for every call, so the shared part is too. */
+export const CALLER_TYPE_POINTER =
+  '  - THIS CALLER: the rule for this kind of caller (a returning caller with a full profile, a new or unprofiled caller, and corrections to a returning caller\'s location) is under "This caller" in the "This call" part at the end of these instructions. Follow it as one of these rules.';
+
 /**
- * The script with only what this kind of caller needs. Every reply sends the
- * whole script (about 10,000 tokens), so instructions for another kind of
- * caller are paid for on every turn: a new caller never needs the
- * returning-caller and correction rules, a returning caller never needs the
- * new-caller steps, and this line never places calls, so the rule for a call
- * WE made is never used. A caller whose status is not known keeps them all.
- * Still identical for every call of the same kind, so the provider's prompt
- * cache serves it.
+ * The script split for the provider's prompt cache. `shared` is identical for every call: before 15 Dec 2026 the
+ * caller-type rules were cut out of the middle of the script, so a new and a returning caller's scripts differed
+ * from about the 32,000th character on, and the cache could not serve one kind of caller from the other's (audit
+ * of 14 Dec 2026). Now the shared part has one fixed pointer in their place, and `thisCaller` holds the rules
+ * for this kind of caller, word for word, for the per-call part:
+ * - a new caller (or a withheld number): the new-caller steps;
+ * - a returning caller: the returning-caller and correction rules;
+ * - a caller of any other or unknown status: all three.
+ * This line never places calls, so the rule for a call WE made is in neither.
  */
+export function scriptParts(template: string, status: string | undefined): { shared: string; thisCaller: string[] } {
+  const lines = template.split('\n').filter((line) => !line.startsWith('- WHEN WE CALLED THEM'));
+  const wanted = (line: string) =>
+    status === 'new' || status === 'withheld'
+      ? line.startsWith('  - NEW OR UNPROFILED CALLER')
+      : status === 'returning'
+        ? !line.startsWith('  - NEW OR UNPROFILED CALLER')
+        : true;
+  const shared: string[] = [];
+  const thisCaller: string[] = [];
+  let pointed = false;
+  for (const line of lines) {
+    if (!CALLER_TYPE_LINES.some((start) => line.startsWith(start))) {
+      shared.push(line);
+      continue;
+    }
+    if (!pointed) {
+      shared.push(CALLER_TYPE_POINTER);
+      pointed = true;
+    }
+    if (wanted(line)) thisCaller.push(line);
+  }
+  return { shared: shared.join('\n'), thisCaller };
+}
+
+/** The script with only what this kind of caller needs, all in one piece (as the line used it before 15 Dec 2026). */
 export function scriptForCaller(template: string, status: string | undefined): string {
   const drop = (text: string, start: string) => text.split('\n').filter((line) => !line.startsWith(start)).join('\n');
   let out = drop(template, '- WHEN WE CALLED THEM');
@@ -135,10 +169,10 @@ export function callSystemPrompt(
   now: Date,
   opts: { initialLanguage?: SavedCallLanguage | null; photoLinkChannel?: 'WHATSAPP' | 'SMS' | 'NONE' } = {},
 ): string {
-  const template = multilingualScript(
-    scriptForCaller(agentPromptFor(org, persona, { photoLinkChannel: opts.photoLinkChannel }), vars.sip_callerstatus),
-  );
-  const used = [...new Set([...template.matchAll(/\{\{\s*([a-z_]+)\s*\}\}/g)].map((m) => m[1]))];
+  const parts = scriptParts(agentPromptFor(org, persona, { photoLinkChannel: opts.photoLinkChannel }), vars.sip_callerstatus);
+  const template = multilingualScript(parts.shared);
+  const thisCaller = parts.thisCaller.map((line) => multilingualScript(line));
+  const used = [...new Set([...`${template}\n${thisCaller.join('\n')}`.matchAll(/\{\{\s*([a-z_]+)\s*\}\}/g)].map((m) => m[1]))];
   const savedNote =
     opts.initialLanguage === 'ha'
       ? `\nThis returning caller's saved preferred language is Hausa. Reply ONLY in Hausa from the start of this call unless they ask to switch languages.`
@@ -147,7 +181,9 @@ export function callSystemPrompt(
         : '';
   return (
     template +
-    `\n\n## This call\n\nThe {{placeholders}} above stand for these values on this call. Always say the value; never say a placeholder or its braces aloud.\n` +
+    `\n\n## This call\n\n` +
+    (thisCaller.length ? `This caller (the KNOW THE CALLER FIRST rule for this kind of caller):\n${thisCaller.join('\n')}\n\n` : '') +
+    `The {{placeholders}} above stand for these values on this call. Always say the value; never say a placeholder or its braces aloud.\n` +
     used.map((k) => `- {{${k}}} = ${vars[k] ? JSON.stringify(vars[k]) : '(none)'}`).join('\n') +
     `\n\nIt is now ${now.toLocaleString('en-GB', { timeZone: org.timezone || 'Africa/Lagos', dateStyle: 'full', timeStyle: 'short' })} at the agency.` +
     ` Caller status: ${vars.sip_callerstatus || 'unknown'}.` +

@@ -438,3 +438,47 @@ The two defects of §5 (rows "Request timeout" and "Refusals"), fixed in `apps/a
 **Not checked:**
 - **Real model:** not run against the real model, because the owner asked for no more paid runs. The change touches only how a request is started and read, not what is sent, and the fake-provider tests cover the events the real API sends for a refusal. These event names come from the API's published stream format; a real refusal has not been observed (0 in about 260 audited requests).
 - **Not deployed.**
+
+## 11. Latency probe and the shared prompt part
+
+### 11.1 `latency-probe.ts` (§5: FAILED on gpt-6.2-sol)
+**Before:** the probe built its own Chat Completions request with `max_tokens`, which gpt-6.2-sol refuses (HTTP 400, "Use 'max_completion_tokens'").
+
+**Now:** `probeModel` times each model through the line's own request (`streamChat`), with the line's tools. So the probe sends exactly what a call sends: the Responses API for gpt-6.2-sol, Chat Completions for gpt-4.1. It still makes two passes per model (first, then cached) and reports first words, total time, prompt tokens and cached tokens. The default models are now the line's model plus the gpt-4.1 rollback, where before they were gpt-4o and three other gpt-4 models. A failed request is reported on its own line.
+
+**Tests:** 3 new tests in `voice-local-latency-probe.spec.ts`, with a fake provider:
+- gpt-6.2-sol goes to `/v1/responses`, without `max_tokens`, with tools, and its cached tokens are reported;
+- gpt-4.1 goes to `/v1/chat/completions`;
+- an HTTP 401 is reported, not thrown.
+
+**Not run against the real API:** the owner asked for no paid runs. One run costs four model requests (about $0.10).
+
+### 11.2 Caller-type text in the shared prompt part (§5: "Stable prompt prefix" PARTIAL)
+**Before:** `scriptForCaller` cut the caller-type rules out of the middle of the script: RETURNING CALLER, NEW OR UNPROFILED CALLER and CORRECTIONS. So the part before "## This call" differed between a new and a returning caller, and the provider's cache could share only the part before the first difference.
+
+**Now:** `scriptParts` puts one fixed pointer line where those rules stood ("THIS CALLER: … is under "This caller" in the "This call" part"). The rules for this kind of caller now sit word for word at the top of the "## This call" part. Each kind of caller gets exactly the rules it got before: a test compares them with the old `scriptForCaller` for new, withheld, returning, partial, unknown and empty status.
+
+| PLASCHEMA script, measured | Before | Now |
+|---|---|---|
+| Identical between a new and a returning caller | first 28,704 characters (about 7,200 tokens) | the whole shared part, 39,736 characters (about 9,900 tokens) |
+| Identical across every caller type, caller and time of day | no | yes (test) |
+
+Tokens are estimated at 4 characters per token, not counted by the provider. The cache gain on real calls is not measured: that needs paid runs or live calls.
+
+**Behaviour risk (not measured):** the rules' wording is unchanged, but they now sit at the end of the instructions rather than among the KNOW THE CALLER FIRST rules. The returning-caller scenarios depend on them (§9.3–9.4). The conversation check has not been run on this change.
+
+**Tests:** new `voice-local-shared-prompt.spec.ts` (5 tests). The existing caller-type checks in `voice-local-guards.spec.ts` pass unchanged.
+
+**Checks:** typecheck exit 0; `npx jest --silent` exit 0, 2,097 passed, 20 skipped; build exit 0; workspace tests exit 0. **Not deployed.**
+
+**Real-model check of the moved caller-type rules (commit f110552, gpt-6.2-sol, 1 run each):**
+
+| Scenario | Result |
+|---|---|
+| returning caller with a complete profile | PASS: "Thank you, Steven. What can PLASCHEMA help you with today?" (no address question) |
+| returning caller corrects their location | PASS: the whole new location was read back, then saved after the caller's yes |
+| returning caller gives only part of a new place, misheard | PASS |
+
+- **Usage:** 7 requests, 0 refusals or failed requests, $0.1252.
+- **What this shows:** moving the rules did not break the returning-caller behaviour in these runs. It is one run each, so it does not measure how often the rules are followed.
+- **Cache:** three calls are too few to show the gain from sharing the cache across caller types.
