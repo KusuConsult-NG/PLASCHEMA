@@ -10,12 +10,13 @@ Treat this codebase as **health-sector production infrastructure**. Every change
 
 ## 1. Non-Negotiable Architecture & Provider Invariants
 
-1. **Approved Production Stack (inherited — confirm PLASCHEMA's hosting, number and trunk with the owner):**
-   - **Host:** MTN Cloud Nigeria VPS (Docker Compose: Caddy, Next.js `web`, NestJS `api`, Asterisk 20 `bridge`, PostgreSQL 17, Redis 7.4 + BullMQ, Qdrant).
-   - **Telephony:** PLASCHEMA's own PBX line and SIP trunk (to be set up; never the customer-care project's) → Asterisk 20 → local AudioSocket (`127.0.0.1:9092`).
-   - **Primary Voice AI Pipeline (`LOCAL_VOICE_PIPELINE=1`):** Deepgram Nova-3 (STT) → OpenAI `gpt-4.1` (the voice line's model; `LOCAL_VOICE_LLM_MODEL` on the server decides, and a change is compared on the server with `conversation-check.js` first) → Spitch (Nigerian TTS, `lucy` / `jude` / `amina`, and Hausa STT). ElevenLabs is **not** used on PLASCHEMA (removed per owner decision, 3 Dec 2026). There is no Governor's greeting on the PLASCHEMA line.
+1. **Production Stack.** Two sets of infrastructure appear in this repository; only the first is PLASCHEMA's.
+   - **Active PLASCHEMA infrastructure (Fly.io, region `lhr`):** `plaschema-api` (NestJS, `fly.api.toml`, volume `plaschema_files` at `/data/files`), `plaschema-web` (Next.js, `fly.web.toml`), `plaschema-bridge` (Asterisk 20, `fly.bridge.toml`, AudioSocket to `plaschema-api.internal:9092`) and the database app `plaschema-db`. Deployed only through `.github/workflows/deploy-fly.yml`. Production settings that are not in the `fly.*.toml` files are Fly secrets; a Fly secret overrides the same name in `[env]`.
+   - **Inherited, not PLASCHEMA's:** the MTN Cloud Nigeria VPS with Docker Compose (Caddy, `web`, `api`, Asterisk `bridge`, PostgreSQL 17, Redis 7.4 + BullMQ, Qdrant), Galaxy Backbone DNS, the WireGuard VPN and `deploy/single-server/` (`deploy.sh`, `release.sh`, `rollback.sh`, `server.env`, `bridge.env`). These describe the State contact centre's server. Do not deploy PLASCHEMA there.
+   - **Telephony:** PLASCHEMA's own PBX line and SIP trunk (to be set up; never the customer-care project's) → `plaschema-bridge` (Asterisk 20) → AudioSocket on `plaschema-api`.
+   - **Voice AI pipeline (`LOCAL_VOICE_PIPELINE=1`):** Deepgram Nova-3 (STT) → OpenAI **`gpt-6.2-sol`, the primary voice model**, through the Responses API (reasoning effort `low`, `store: false`; owner decision, 14 Dec 2026; see `docs/VOICE_MODEL_GPT-6.2-SOL.md`) → Spitch (Nigerian TTS, `lucy` / `jude` / `amina`, and Hausa STT). **`gpt-4.1` is the rollback model only** (Chat Completions path, verified on the real model 14 Dec 2026): set `LOCAL_VOICE_LLM_MODEL = "gpt-4.1"` in `fly.api.toml` and deploy `api`. `LOCAL_VOICE_LLM_MODEL` decides; any other model is compared with `conversation-check.js` against the real model first. ElevenLabs is **not** used on PLASCHEMA (removed per owner decision, 3 Dec 2026). There is no Governor's greeting on the PLASCHEMA line.
+   - **Other models (unchanged by the voice model):** WhatsApp and call summaries use `LLM_CHAT_MODEL` (code default `gpt-4o-mini`); embeddings use `EMBEDDING_MODEL` (code default `text-embedding-3-small`).
    - **Messaging:** Meta WhatsApp Cloud API (with automatic Twilio SMS fallback for photo-upload links when no WhatsApp number is configured).
-   - **Networking:** Galaxy Backbone DNS + Caddy TLS + WireGuard administrative VPN.
 2. **Prohibited Providers (Do NOT Introduce Without Explicit Written Approval):**
    - **Do NOT** reintroduce retired hosting providers: **DigitalOcean**, **Render**, or **Supabase**.
    - **Do NOT** introduce **Microsoft Azure** or **Africa's Talking**.
@@ -75,9 +76,10 @@ Treat this codebase as **health-sector production infrastructure**. Every change
    - **Every deploy ends with a test call, and rolls back when it fails (owner-approved, 2 Dec 2026).** After the new containers start, `deploy.sh` places one real call into the running api (`apps/api/src/voice-local/post-deploy-call.ts`, through `post_deploy_call` in `release.sh`). The opening must play, "English." (synthesised, so it goes through live recognition) must be answered, a real question must get more than a filler, and the line must not hand the call to the backup line. When it fails, `./rollback.sh --yes` runs at once, `test-call-failed` and `rolled-back` are recorded in `releases.log`, and the deploy fails. The test call is answered like any other but kept nowhere: no call log, contact, fail-over or quality record. `DEPLOY_SKIP_TEST_CALL=1` needs `DEPLOY_SKIP_REASON`, which is recorded.
    - **Every finished call is checked** against the same rules (`voice-local/call-quality.ts`); flagged calls are listed on System Health by rule code and turn, never by what was said. A flagged call is a candidate replay case.
 3. **Production Deployment Safety:**
-   - Do **not** restart production containers (`ace-api-1`, `ace-bridge-1`, `ace-postgres-1`) indiscriminately during active call hours.
-   - Check active calls (`asterisk -rx "core show channels count"`) before restarting `bridge` or `api`.
-   - Always follow the deploy and rollback steps in `deploy/single-server/README.md` (`release.sh`, `rollback.sh`).
+   - PLASCHEMA deploys with `deploy-fly.yml` (target `api`, `web` or `bridge`) and checks `/api/health` afterwards. Roll back by redeploying the previous commit or setting, the same way.
+   - The `deploy.sh` replay gate and post-deploy test call above belong to the inherited single-server deploy; **the Fly deploy does not run them yet.** Until it does, run `conversation-check.js` against the real model before any voice change is deployed.
+   - Do **not** restart `plaschema-api` or `plaschema-bridge` machines during active call hours without checking for live calls.
+   - The container names `ace-api-1`, `ace-bridge-1`, `ace-postgres-1` and `deploy/single-server/README.md` are the inherited server's, not PLASCHEMA's.
 4. **Secrets & Logs:**
    - Never commit `server.env`, `bridge.env`, API keys, passwords, JWT secrets, or enrollee PII to Git, documentation, or build contexts (`.dockerignore` must exclude `deploy/single-server/server.env` and `deploy/single-server/backups`).
    - Never fabricate test results, uptime metrics, or vendor capacity claims. State clearly what was directly verified vs. what requires external vendor/account confirmation.

@@ -75,14 +75,14 @@ describe('P9 full enrolment flow — fast stand-in CI checks', () => {
         yield { type: 'text', delta: 'Alright, Jos South. Which PLASCHEMA plan would you like to enrol in?' };
       } else if (/Informal Sector/i.test(said)) {
         yield { type: 'text', delta: 'Which accredited facility in Jos South would you prefer?' };
-      } else if (/Bukuru/i.test(said)) {
+      } else if (/Lawrak/i.test(said)) {
         yield call('register-enrollee', {
           fullName: 'Steven Gyang',
           ageOrDob: '34 years',
           residentialAddress: 'Number 14 Rayfield Road, Rantya',
           lga: 'Jos South',
           planType: 'Informal Sector Plan',
-          preferredHospital: 'General Hospital Bukuru',
+          preferredHospital: 'Lawrak Hospital',
         });
       } else {
         yield { type: 'text', delta: 'How can I help you?' };

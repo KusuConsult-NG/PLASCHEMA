@@ -71,6 +71,14 @@ export const FOLLOW_UP_LINES = {
 } as const;
 
 /**
+ * The call script's PHASE 3 question (agent-tool-catalog), added by the line when a caller whose name is on file
+ * confirms who they are and the reply only thanks them (14 Dec 2026, gpt-6.2-sol: "Thank you for confirming that,
+ * Steven." and then silence). English only: the returning caller is greeted in English, and no Hausa or Pidgin
+ * wording of this line has been approved.
+ */
+export const REASON_LINE_EN = 'Now, how may PLASCHEMA assist you today? Please tell me the reason for your call.';
+
+/**
  * Added by the line when the caller's words could not be understood (a garbled fragment such as "What's she?")
  * and the reply asked nothing (owner-approved 1 Dec 2026; C9: "Thank you for your question." and then silence).
  */

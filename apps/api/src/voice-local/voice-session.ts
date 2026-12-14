@@ -1,6 +1,6 @@
 import { FRAME_BYTES, FRAME_MS } from './audiosocket';
 import { CallRecorder, forPlayback, rms, silence, toFrames } from './pcm';
-import { ALL_FILLERS, ALL_HAUSA_FILLERS, ALL_PIDGIN_FILLERS, agentAskedSomething, CHECK_IN_LINES, FOLLOW_UP_LINES, REPEAT_LINES, isDistress, pickFiller, thanksPool, withoutEchoedAck } from './fillers';
+import { ALL_FILLERS, ALL_HAUSA_FILLERS, ALL_PIDGIN_FILLERS, agentAskedSomething, CHECK_IN_LINES, FOLLOW_UP_LINES, REASON_LINE_EN, REPEAT_LINES, isDistress, pickFiller, thanksPool, withoutEchoedAck } from './fillers';
 import { SentenceSplitter, type ChatMessage, type LlmEvent, type LlmUsage, type OnUsage, type ToolCall } from './llm';
 import type { CachedSpeech } from './tts';
 import type { HausaTurnTranscriber, SttEvents, SttFactory, SttLanguage, SttStream } from './stt';
@@ -219,6 +219,9 @@ export function welcomeFor(lang: CallLanguage, defaultWelcome?: string): string 
   if (lang === 'pcm') return 'Thank you well well. To start, abeg wetin be your full name?';
   return defaultWelcome?.trim() || 'To get started, may I kindly know your full name?';
 }
+
+/** A reply that already asks why they called, even without a question mark ("Please tell me the reason for your call."). */
+const ASKS_REASON_RE = /\breason for (?:your|the) call\b|\bcalling (?:about|for)\b|\b(?:help|assist) you\b/i;
 
 /**
  * The opening's last part for a returning caller whose saved language is Hausa
@@ -470,6 +473,8 @@ export class VoiceSession {
   private activeLanguage: CallLanguage = 'en';
   /** The opening asked the caller's language and their answer has not been heard yet. */
   private awaitingLanguage = false;
+  /** Replies the model has finished on this call (each answer ends once, after any tool calls). */
+  private finishedReplies = 0;
   private activeSttLanguage: SttLanguage = 'en';
   private playQueue: Buffer[] = [];
   private playedFrames = 0;
@@ -1357,6 +1362,19 @@ export class VoiceSession {
     return this.nameStillNeeded() ? FOLLOW_UP_LINES.name[lang] : FOLLOW_UP_LINES.more[lang];
   }
 
+  /**
+   * The script's PHASE 3 question, when a caller whose name is on file has just answered the opening (their first
+   * words on the call) and the reply asked nothing. Null otherwise, and in Hausa or Pidgin (no approved wording).
+   */
+  reasonAfterConfirmation(told: string): string | null {
+    if (!told.trim() || /\?/.test(told) || ASKS_REASON_RE.test(told)) return null;
+    if (!this.setup.nameOnFile || this.activeLanguage !== 'en') return null;
+    // The model's first finished reply on the call. Not "the caller's first turn": their answer to the language
+    // question ("English.") is a turn the model never answers (conversation check, 14 Dec 2026).
+    if (this.finishedReplies !== 0) return null;
+    return REASON_LINE_EN;
+  }
+
   /** No name on file, none saved on this call, and the caller has not declined to give one. */
   private nameStillNeeded(): boolean {
     const declined = /\b(rather not|don'?t want to (?:give|say)|no name|prefer not|i no (?:wan|go) (?:give|talk))\b/i.test(callerWordsInCall(this.messages));
@@ -1669,6 +1687,8 @@ export class VoiceSession {
               ? swappedForName && !this.nameSaved
                 ? FOLLOW_UP_LINES.name[this.activeLanguage]
                 : this.followUpAfterAnswer(saidThisReply.join(' '))
+              : !abort.signal.aborted && !this.hangupRequested
+              ? this.reasonAfterConfirmation(saidThisReply.join(' '))
               : null;
           if (follow) {
             this.turnStreamDone = false;
@@ -1679,9 +1699,10 @@ export class VoiceSession {
             const lastAssistant = [...this.messages].reverse().find((m) => m.role === 'assistant') as { content: string | null } | undefined;
             if (lastAssistant) lastAssistant.content = told();
             if (this.transcript[record]) this.transcript[record].message = told();
-            const kind = follow === REPEAT_LINES[this.activeLanguage] ? 'repeat' : follow === FOLLOW_UP_LINES.name[this.activeLanguage] ? 'name' : 'more';
+            const kind = follow === REPEAT_LINES[this.activeLanguage] ? 'repeat' : follow === FOLLOW_UP_LINES.name[this.activeLanguage] ? 'name' : follow === REASON_LINE_EN ? 'reason' : 'more';
             this.deps.log('voice_local_follow_up', { kind, language: this.activeLanguage });
           }
+          this.finishedReplies++;
           break;
         }
         if (this.hangupRequested) break;
@@ -3009,11 +3030,11 @@ export function knowledgeGuidance(result: any, opts?: { prefetched?: boolean }):
   const found = result?.data?.found !== false && String(result?.speak ?? '').trim() !== '';
   // The owner's rule of 29 Nov 2026 (call-setup KNOWLEDGE_RULE): the index only.
   if (!found) {
-    return 'Nothing was found in the State\'s records. Do NOT answer from your own knowledge. Say plainly, in one sentence, that you do not have that information and, in the SAME reply, offer to book a desk-officer callback (request-callback). Do not suggest other places to ask.';
+    return 'Nothing was found in PLASCHEMA\'s knowledge index. Do NOT answer from your own knowledge and do NOT search again for the same question. Say plainly, in one sentence, that you do not have that information and, in the SAME reply, offer to book a desk-officer callback (request-callback): say "I don\'t have that information", not that you could not confirm or find it. Do not suggest other places to ask.';
   }
   const mismatch = opts?.prefetched
-    ? 'First verify that this result actually answers the exact office or question the caller asked; if it only mentions a different office or topic, do NOT read it aloud — call search-knowledge with your own clear English query instead.'
-    : 'First verify that this result actually answers the exact office or question the caller asked; if it only mentions a different office or topic, do NOT read it aloud — say plainly that you do not have that information and, in the SAME reply, offer to book a desk-officer callback (request-callback).';
+    ? 'First verify that this result actually answers the exact office or question the caller asked; if it only mentions a different office or topic, do NOT read it aloud — call search-knowledge with your own clear English query instead, once only: if that does not answer it either, say plainly "I don\'t have that information" and offer a desk-officer callback.'
+    : 'First verify that this result actually answers the exact office or question the caller asked; if it only mentions a different office or topic, do NOT read it aloud — say plainly that you do not have that information ("I don\'t have that information") and, in the SAME reply, offer to book a desk-officer callback (request-callback). Do not search again for the same question.';
   return (
     `${mismatch} Answer ONLY from this result; add nothing from your own knowledge. ` +
     'Speak it on the phone: if it lists more than three items (events, offices, programmes, steps), first say how many there are, give the first three, and ask whether to continue; give the rest only if they say yes.'

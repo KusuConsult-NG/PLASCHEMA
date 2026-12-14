@@ -18,7 +18,9 @@ primary_region = "lhr"
   API_BASE_URL = "https://plaschema-api.fly.dev"
   STORAGE_DIR = "/data/files"
   LOCAL_VOICE_PIPELINE = "1"
-  LOCAL_VOICE_LLM_MODEL = "gpt-4.1"
+  # Owner decision, 14 Dec 2026: gpt-6.2-sol (Responses API, low reasoning effort).
+  # Rollback: "gpt-4.1". See docs/VOICE_MODEL_GPT-6.2-SOL.md.
+  LOCAL_VOICE_LLM_MODEL = "gpt-6.2-sol"
   LOCAL_VOICE_MAX_CALLS = "20"
   LOCAL_VOICE_ACK_AFTER_MS = "0"
   LOCAL_VOICE_PREBUFFER_WAIT_MS = "0"

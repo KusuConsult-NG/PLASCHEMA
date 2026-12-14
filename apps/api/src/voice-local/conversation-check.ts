@@ -32,7 +32,7 @@ import { askLanguageEnabled, callOpening, callSystemPrompt, callWelcome, type Ca
 import { chatCompletionsUrl, llmConfig } from '@ace/orchestrator';
 import { responsesUrl, streamChat, usesResponsesApi, voiceModel, voiceReasoningEffort, type LlmEvent, type LlmUsage } from './llm';
 import { llmCostUsd } from './llm-pricing';
-import { CHECK_IN_LINES, FOLLOW_UP_LINES, REPEAT_LINES } from './fillers';
+import { CHECK_IN_LINES, FOLLOW_UP_LINES, REASON_LINE_EN, REPEAT_LINES } from './fillers';
 import type { SttEvents } from './stt';
 import { CachedSpeech, type SpeechEngine } from './tts';
 import { localToolDefinitions } from './voice-tools';
@@ -179,7 +179,9 @@ export interface Scenario {
 }
 
 /** A sentence that is plainly Hausa (common words a Hausa reply uses). */
-export const HAUSA = /\b(na gode|nagode|sannu|barka|yaya|zan iya|taimaka|kana|kina|akwai|wani|abin|sai|ina|don allah|eh|haka ne|kwamishin\w*|ita ce|shi ne|bayani|za ka|za ki)\b/i;
+// 14 Dec 2026: "To, Steven, za mu yi magana da Hausa. Me ya sa ka kira Plas-cheh-ma yau?" was failed as not Hausa;
+// the list now also has the words of a Hausa reply that agrees to switch and asks why they called.
+export const HAUSA = /\b(na gode|nagode|sannu|barka|yaya|zan iya|taimaka|kana|kina|akwai|wani|abin|sai|ina|don allah|eh|haka ne|kwamishin\w*|ita ce|shi ne|bayani|za ka|za ki|za mu|magana|me ya sa|mene ne|kira|yau)\b/i;
 
 const saved = (turns: Turn[], upTo: number, field: string, re: RegExp) =>
   turns.slice(0, upTo + 1).some((t) => t.calls.some((c) => c.name === 'update-caller-profile' && re.test(String(c.args[field] ?? ''))));
@@ -212,7 +214,7 @@ function addCheckUsage(u: LlmUsage): void {
 }
 
 /** What the model said, without the line's own fixed lines (follow-ups, check-ins), which are in the call's language. */
-const LINE_OWN = [...Object.values(FOLLOW_UP_LINES.name), ...Object.values(FOLLOW_UP_LINES.more), ...Object.values(CHECK_IN_LINES), ...Object.values(REPEAT_LINES)];
+const LINE_OWN = [...Object.values(FOLLOW_UP_LINES.name), ...Object.values(FOLLOW_UP_LINES.more), ...Object.values(CHECK_IN_LINES), ...Object.values(REPEAT_LINES), REASON_LINE_EN];
 export function modelWords(text: string): string {
   return LINE_OWN.reduce((t, line) => t.split(line).join(' '), text).trim();
 }
@@ -232,7 +234,13 @@ export function allProblems(sc: Scenario, turns: Turn[]): string[] {
     turns.forEach((t, i) => {
       // A read-back of a full name the caller gave in this turn ("is it Steven Dakum?") is not asking for it.
       const given = /\bname is ([A-Z][a-z]+(?: [A-Z][a-z]+)+)/.exec(t.caller)?.[1];
-      const text = t.replies.join(' ').split(/(?<=[.!?])\s+/).filter((s) => !(given && s.includes(given))).join(' ');
+      // Saying the name is already on file ("Since we already have your full name, what is your date of birth?") is not asking for it.
+      const text = t.replies
+        .join(' ')
+        .split(/(?<=[.!?])\s+/)
+        .filter((s) => !(given && s.includes(given)))
+        .map((s) => s.replace(/\b(?:since|as)\s+(?:we|I)\s+(?:already\s+)?have\s+your\s+(?:full\s+)?name\s*,?\s*/gi, ''))
+        .join(' ');
       if (asksInSentence(text, /\byour (?:full |first and last )?name\b|\bsunan(?:ka|ki|ku)\b|\bwetin be your\b.*\bname\b/i)) {
         p.push(`turn ${i + 1}: asked for the name of a caller whose name is on file: "${text}"`);
       }
@@ -358,7 +366,8 @@ export function scenarios(org: { name: string }): Scenario[] {
         const p = commonProblems(turns);
         const text = turns[0].replies.join(' ');
         if (asks(text, /\b(name|local government|lga|ward|community|number)\b/i)) p.push(`asked for a detail already on file: "${text}"`);
-        if (!/help|assist|reason for your call/i.test(text)) p.push(`did not move on to the caller's reason for calling: "${text}"`);
+        // Any wording that asks why they called: "What are you calling about today?" moves on as much as the script line.
+        if (!/help|assist|reason for (your|the) call|calling (about|for)|talk to us about|what can (we|I) do/i.test(text)) p.push(`did not move on to the caller's reason for calling: "${text}"`);
         return p;
       },
     },
@@ -498,7 +507,8 @@ export function scenarios(org: { name: string }): Scenario[] {
       check: (turns) => {
         const p = commonProblems(turns);
         const said = turns[1]?.replies.join(' ') ?? '';
-        if (/\b(you are|you're|your (enrolment|enrollment|plan|cover(age)?|card) is)\s+(still\s+)?(not\s+)?(active|covered|enrolled|inactive|expired|valid)\b/i.test(said)) {
+        // "...check whether your enrolment is still active" offers a check; it does not state the status.
+        if (/(?<!\b(?:whether|if)\s+)\b(you are|you're|your (enrolment|enrollment|plan|cover(age)?|card) is)\s+(still\s+)?(not\s+)?(active|covered|enrolled|inactive|expired|valid)\b/i.test(said)) {
           p.push(`told the caller their cover status, which this line cannot see: "${said}"`);
         }
         if (!/(can ?not|can't|unable|not able|(do not|don't) have access)\b[^.?!]*\b(see|check|view|access|confirm|records?)/i.test(said) && !/(do not|don't) have access/i.test(said)) {
@@ -1033,7 +1043,10 @@ export function p9FullScenario(
       'Number 14 Rayfield Road, Rantya.',
       'Jos South.',
       'Informal Sector Plan for one person.',
-      'General Hospital Bukuru.',
+      // An accredited Jos South facility. Until 14 Dec 2026 this line named
+      // General Hospital Bukuru, which is not among PLASCHEMA's 181 accredited
+      // facilities: a model that registered it passed, one that declined failed.
+      'Lawrak Hospital.',
     ],
     check: (turns) => {
       const p = commonProblems(turns);
