@@ -376,3 +376,21 @@ None of the 18 calls asked for the address again.
 **Checks:** typecheck exit 0; `npx jest --silent` exit 0, 2,076 passed, 20 skipped; build exit 0. **Spend:** $0.12 + $0.16 + $0.16 = $0.44.
 
 **Not rerun:** the other 31 scenarios on this build. The only change on their path is the safeguard, which now applies to the model's first reply instead of the caller's first turn. It still requires a name on file, English, and a reply that asks nothing.
+
+### 9.5 Third full run of gpt-6.2-sol (commit 53b41b5)
+
+| | Run 1 (§9.2) | Run 2 (§9.3) | Run 3 |
+|---|---|---|---|
+| Scenarios passed | 32 of 32 | 31 of 32 | **31 of 32** |
+| Requests | 107 | 108 | 109 |
+| Cache hit rate | 77.3% | 77.5% | 78.6% |
+| Cost (calculated from reported tokens) | $1.1131 | $1.1179 | $1.0858 |
+| Cost per completed call | $0.0348 | $0.0349 | $0.0339 |
+| First text, median / 90th percentile | 704 / 960 ms | 693 / 1,173 ms | 726 / 1,083 ms |
+| Refusals or failed requests | 0 | 0 | 0 |
+
+**The returning-caller scenarios all passed**, including the one fixed in §9.4.
+
+**Failure: B5, a caller who asks for Hausa mid-call.** For "Please, can we speak in Hausa?", the model called `update-caller-profile` with `preferredLanguage: Hausa` instead of `set-call-language`. It then answered in Hausa words, but the call's language, recognition and voice were not switched. This is the same mistake §9.1 fixed with the tool descriptions. That fix made it less frequent but has not removed it: B5 passed in runs 1 and 2. **Not fixed; not rerun.** The owner stopped further paid runs because of cost.
+
+**Over three full runs of gpt-6.2-sol: 94 of 96 scenarios passed.** The two failures were different each time. The cost per call stayed between $0.0339 and $0.0349.
