@@ -1,9 +1,9 @@
 # Voice model: GPT-6.2 Sol migration (14 Dec 2026)
 
-**Status: the code supports gpt-6.2-sol; the line stays on gpt-4.1.** gpt-6.2-sol
-passed fewer of the conversation-check scenarios than gpt-4.1, so it is not
-switched on (`fly.api.toml` keeps `LOCAL_VOICE_LLM_MODEL = "gpt-4.1"`). Switch
-only when the open failures below pass on the real model.
+**Status: the line runs gpt-6.2-sol** (`fly.api.toml`, owner decision, 14 Dec
+2026), accepting the open failures below. gpt-6.2-sol passed fewer of the
+conversation-check scenarios than gpt-4.1; watch card replacement (P6) and
+phone enrolment (P9-full) on live calls. Rollback: `LOCAL_VOICE_LLM_MODEL = "gpt-4.1"`.
 
 ## What changed in the code
 
