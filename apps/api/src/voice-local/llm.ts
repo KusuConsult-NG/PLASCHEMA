@@ -356,6 +356,46 @@ export function responsesRequest(messages: ChatMessage[], tools: OpenAiTool[], k
 }
 
 /**
+ * How long one model request may go without sending anything (no response, or no event for that long once it
+ * streams) before the line cuts it. Before this, a stalled request left the caller in silence until the provider
+ * gave up (audit of 14 Dec 2026). LOCAL_VOICE_LLM_STALL_MS, 3,000 to 60,000; 15,000 by default, far above the
+ * slowest first words measured (about 2 seconds) and a tool-call round.
+ */
+export function llmStallMs(): number {
+  const raw = Number(process.env.LOCAL_VOICE_LLM_STALL_MS?.trim());
+  if (!Number.isFinite(raw) || raw <= 0) return 15_000;
+  return Math.min(60_000, Math.max(3_000, Math.round(raw)));
+}
+
+/** The request's own signal: aborts with the turn's, or when nothing arrives for `ms` (re-armed by `touch`). */
+type StallGuard = { signal: AbortSignal; touch: () => void; stalled: () => boolean; done: () => void };
+function stallGuard(outer: AbortSignal, ms: number): StallGuard {
+  const ctl = new AbortController();
+  let stalled = false;
+  let timer: ReturnType<typeof setTimeout> | undefined;
+  const onOuter = () => ctl.abort();
+  if (outer.aborted) ctl.abort();
+  else outer.addEventListener('abort', onOuter, { once: true });
+  const touch = () => {
+    if (timer) clearTimeout(timer);
+    timer = setTimeout(() => {
+      stalled = true;
+      ctl.abort();
+    }, ms);
+  };
+  touch();
+  return {
+    signal: ctl.signal,
+    touch,
+    stalled: () => stalled,
+    done: () => {
+      if (timer) clearTimeout(timer);
+      outer.removeEventListener('abort', onOuter);
+    },
+  };
+}
+
+/**
  * One streamed Responses API turn, yielding the same events as the Chat
  * Completions path: words as they arrive (only `output_text` deltas: never
  * reasoning, never a refusal's text, never tool arguments), then the round's
@@ -365,10 +405,12 @@ export function responsesRequest(messages: ChatMessage[], tools: OpenAiTool[], k
 async function* streamResponses(
   messages: ChatMessage[],
   tools: OpenAiTool[],
-  signal: AbortSignal,
+  guard: StallGuard,
   fetchImpl: typeof fetch,
-  onUsage?: OnUsage,
+  onUsage: OnUsage | undefined,
+  onRefusal: () => void,
 ): AsyncGenerator<LlmEvent> {
+  const signal = guard.signal;
   const { apiKey } = llmConfig();
   const model = voiceModel();
   const body = JSON.stringify({ ...responsesRequest(messages, tools), stream: true });
@@ -388,6 +430,7 @@ async function* streamResponses(
     await waitAbortable(300, signal);
     if (!signal.aborted) res = await doFetch();
   }
+  guard.touch();
   if (!res.ok || !res.body) {
     throw new Error(`Language model refused (HTTP ${res.status}) ${(await res.text().catch(() => '')).slice(0, 200)}`);
   }
@@ -400,6 +443,7 @@ async function* streamResponses(
   for (;;) {
     const { done, value } = await reader.read();
     if (done) break;
+    guard.touch();
     buffered += decoder.decode(value, { stream: true });
     let nl: number;
     while ((nl = buffered.indexOf('\n')) >= 0) {
@@ -418,8 +462,14 @@ async function* streamResponses(
         case 'response.output_text.delta':
           if (typeof ev.delta === 'string' && ev.delta) yield { type: 'text', delta: plainQuotes(ev.delta) };
           break;
+        // A refusal: its text is never spoken (streamChat asks once more, then fails over).
+        case 'response.refusal.delta':
+        case 'response.refusal.done':
+          onRefusal();
+          break;
         case 'response.output_item.done': {
           const item = ev.item;
+          if (item?.type === 'message' && Array.isArray(item.content) && item.content.some((c: any) => c?.type === 'refusal')) onRefusal();
           if (item?.type === 'function_call' && item.name) {
             calls.push({ id: item.call_id || `call_${calls.length}`, type: 'function', function: { name: item.name, arguments: item.arguments || '{}' } });
           } else if (item?.type === 'reasoning') {
@@ -451,6 +501,13 @@ async function* streamResponses(
   }
 }
 
+/**
+ * One model turn, on the Responses API or Chat Completions as the model needs. Two failures that used to leave the
+ * caller in silence (audit of 14 Dec 2026) are handled here, each by asking once more while the caller has heard
+ * nothing of this reply, then by an error (the call fails over, as on any model failure):
+ * - a request that sends nothing for llmStallMs() (no response, or a stream that stops);
+ * - a refusal with no words and no tool call (its text is never spoken).
+ */
 export async function* streamChat(
   messages: ChatMessage[],
   tools: OpenAiTool[],
@@ -461,10 +518,59 @@ export async function* streamChat(
   const { apiKey } = llmConfig();
   if (!apiKey) throw new Error('No language model key is configured');
   const model = voiceModel();
-  if (usesResponsesApi(model)) {
-    yield* streamResponses(messages, tools, signal, fetchImpl, onUsage);
+  const ms = llmStallMs();
+  for (let attempt = 1; ; attempt++) {
+    let yielded = false;
+    let refused = false;
+    const onRefusal = () => {
+      refused = true;
+    };
+    const guard = stallGuard(signal, ms);
+    try {
+      const events = usesResponsesApi(model)
+        ? streamResponses(messages, tools, guard, fetchImpl, onUsage, onRefusal)
+        : streamChatCompletions(messages, tools, guard, fetchImpl, onUsage, onRefusal);
+      for await (const ev of events) {
+        yielded = true;
+        yield ev;
+      }
+    } catch (err) {
+      if (guard.stalled() && !signal.aborted) {
+        if (!yielded && attempt === 1) {
+          // eslint-disable-next-line no-console
+          console.warn(`voice_local_llm_retry reason=stalled ms=${ms} model=${model}`);
+          continue;
+        }
+        throw new Error(`Language model stalled: nothing for ${ms} ms`);
+      }
+      throw err;
+    } finally {
+      guard.done();
+    }
+    if (refused && !yielded && !signal.aborted) {
+      if (attempt === 1) {
+        // eslint-disable-next-line no-console
+        console.warn(`voice_local_llm_retry reason=refusal model=${model}`);
+        continue;
+      }
+      // "declined", not "refused": conversation-check reads "refused" as an HTTP refusal and re-sends the request.
+      throw new Error('Language model declined to answer (a refusal, twice)');
+    }
     return;
   }
+}
+
+async function* streamChatCompletions(
+  messages: ChatMessage[],
+  tools: OpenAiTool[],
+  guard: StallGuard,
+  fetchImpl: typeof fetch,
+  onUsage: OnUsage | undefined,
+  onRefusal: () => void,
+): AsyncGenerator<LlmEvent> {
+  const signal = guard.signal;
+  const { apiKey } = llmConfig();
+  const model = voiceModel();
   const isGemini = model.toLowerCase().startsWith('gemini-');
   const body = JSON.stringify({
     model,
@@ -505,6 +611,7 @@ export async function* streamChat(
       res = new Response(body, { status, statusText: res.statusText });
     }
   }
+  guard.touch();
   if (!res.ok || !res.body) {
     throw new Error(`Language model refused (HTTP ${res.status}) ${(await res.text().catch(() => '')).slice(0, 200)}`);
   }
@@ -516,6 +623,7 @@ export async function* streamChat(
   for (;;) {
     const { done, value } = await reader.read();
     if (done) break;
+    guard.touch();
     buffered += decoder.decode(value, { stream: true });
     let nl: number;
     while ((nl = buffered.indexOf('\n')) >= 0) {
@@ -535,6 +643,7 @@ export async function* streamChat(
         if (u) onUsage(u);
       }
       const delta = chunk?.choices?.[0]?.delta ?? {};
+      if (typeof delta.refusal === 'string' && delta.refusal) onRefusal();
       if (typeof delta.content === 'string' && delta.content) yield { type: 'text', delta: delta.content };
       for (const tc of delta.tool_calls ?? []) {
         const i = tc.index ?? 0;

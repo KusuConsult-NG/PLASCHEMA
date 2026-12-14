@@ -403,3 +403,38 @@ None of the 18 calls asked for the address again.
 - Typecheck exit 0; `npx jest --silent` exit 0, 2,079 passed, 20 skipped; build exit 0.
 
 **Re-scored, three full runs of gpt-6.2-sol: 95 of 96.** Run 3 is 32 of 32 once B5 is scored correctly; this was judged from its recorded transcript, not rerun. The one real failure across the three runs is the returning-caller address question (§9.3), fixed in §9.4. That fix has been checked with 6 targeted runs and 1 full run.
+
+## 10. Refusal handling and request timeout (after the PR 42 deploy)
+
+The two defects of §5 (rows "Request timeout" and "Refusals"), fixed in `apps/api/src/voice-local/llm.ts` (`streamChat`). Both apply to gpt-6.2-sol (Responses API) and to the gpt-4.1 rollback (Chat Completions).
+
+| Defect | Before | Now |
+|---|---|---|
+| Request timeout | A request that never answered, or a stream that stopped, waited on the provider while the caller heard silence (the "are you still there?" check does not run while a reply is pending). | Each request is cut when nothing arrives for `LOCAL_VOICE_LLM_STALL_MS` (default 15 s, kept between 3 and 60 s; re-armed by every event). If the caller has heard nothing of the reply, it is asked once more. Otherwise, or after a second stall, the turn fails with "Language model stalled" and the call fails over, as on any model failure. |
+| Refusals | `response.refusal.*` was ignored. A refusal with no words left the turn silent. | A refusal with no words and no tool call (from `response.refusal.delta/done` or a `refusal` part in the finished message; `delta.refusal` on Chat Completions) is asked once more. A second refusal fails with "Language model declined to answer" and the call fails over. A refusal's text is never spoken. |
+
+**Design choices:**
+- **No new spoken wording.** Fixed lines need approval, and there is no approved Hausa or Pidgin wording for this. A failure goes to the existing backup path.
+- **Error wording:** the error says "declined", not "refused", because conversation-check reads "refused" as an HTTP refusal and would re-send the request.
+- **Retries:** both retries happen only before anything of the reply was yielded, so the caller never hears words twice.
+- **Barge-in:** a turn cut because the caller spoke over it is not treated as a stall.
+
+**Worst case:** about 30 seconds (two 15-second stalls) before failing over, against no limit before. The hold lines still play while the caller waits.
+
+**Tests:** new `voice-local-llm-stall-refusal.spec.ts`, 10 tests with a fake provider:
+- the default and limits of the setting;
+- a stall retried, then answered;
+- two stalls → error;
+- a stream that stops after words → error, not retried;
+- a caller barge-in is not a stall;
+- a refusal is retried and never spoken;
+- a refusal in the finished message item;
+- two refusals → error;
+- a Chat Completions refusal;
+- an ordinary answer is asked once.
+
+**Checks:** typecheck exit 0; `npx jest --silent` exit 0, 2,089 passed, 20 skipped; build exit 0; workspace tests exit 0.
+
+**Not checked:**
+- **Real model:** not run against the real model, because the owner asked for no more paid runs. The change touches only how a request is started and read, not what is sent, and the fake-provider tests cover the events the real API sends for a refusal. These event names come from the API's published stream format; a real refusal has not been observed (0 in about 260 audited requests).
+- **Not deployed.**
