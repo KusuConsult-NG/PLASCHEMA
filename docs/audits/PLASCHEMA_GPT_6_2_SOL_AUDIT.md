@@ -337,3 +337,19 @@ These runs cost $2.32 ($1.12 on gpt-6.2-sol, $1.20 on gpt-4.1).
 4. **Live and pricing checks blocked:** live calls, replay, the Fly settings, prices and data retention (§7).
 5. **Open defects:** refusals, request timeout, `latency-probe.ts`, and the caller-type text in the shared prompt part (§5, §8).
 6. **Deployment:** PR 42 must be merged and the API deployed. Production is still on gpt-4.1.
+
+### 9.3 Second full run of gpt-6.2-sol (same commit)
+
+| | Run 1 (§9.2) | Run 2 |
+|---|---|---|
+| Scenarios passed | 32 of 32 | **31 of 32** |
+| Requests | 107 | 108 |
+| Cache hit rate | 77.3% | 77.5% |
+| Cost (calculated from reported tokens) | $1.1131 | $1.1179 |
+| Cost per completed call | $0.0348 | $0.0349 |
+| First text, median / 90th percentile | 704 / 960 ms | 693 / 1,173 ms |
+| Refusals or failed requests | 0 | 0 |
+
+**Failure: returning caller with a complete profile.** After "Yes, I am." the reply was "Thank you, Steven. Are you still in Rantya, Gyell B ward, Jos South?" This failure is new: the earlier failures ended with a thank-you alone, but here the model asked the caller to confirm their address, which is already on file. The reply ends in a question, so the §9.2 safeguard correctly stays out of it, and the call does not move on to the reason for calling. The same scenario passed in run 1.
+
+**Effect on the verdict:** condition 1 is not met. Over two runs, gpt-6.2-sol passed 63 of 64 scenarios. The returning-caller scenario remains variable: before §9.2's fixes it failed in both runs where it had a chance to; after them, it passed 1 of 2. The cost and the cache hit rate were stable across the two runs, within 0.4%.
