@@ -263,3 +263,31 @@ The findings above are left as they were measured. These changes came afterwards
 - `npm --workspace=@ace/api run build`: exit 0.
 
 **Real-model spend for these reruns:** about $1.26 ($0.67 on gpt-6.2-sol, $0.59 on gpt-4.1).
+
+### 9.1 Full 32-scenario rerun after the changes (same build, one run each)
+
+| | gpt-6.2-sol | gpt-4.1 (rollback) |
+|---|---|---|
+| Scenarios passed | **29 of 32** (was 24) | **32 of 32** |
+| Requests (per call) | 111 (3.47) | 102 (3.19) |
+| Input tokens / cached / cache writes | 1,729,057 / 1,350,706 / 378,018 | 1,586,888 / 1,343,232 / — |
+| Output (reasoning) tokens | 4,016 (50) | 5,037 (—) |
+| Cache hit rate | 78.1% | 84.6% |
+| Cost (calculated from reported tokens) | $1.1209 | $1.1992 |
+| Cost per call | $0.0350 | $0.0375 |
+| **Cost per completed call** | **$0.0387** | **$0.0375** |
+| First text, median / 90th percentile | 724 / 1,150 ms | 676 / 959 ms |
+| Characters spoken per call | 724 | 960 |
+| Refusals or failed requests | 0 | 0 |
+
+gpt-6.2-sol's three failures:
+1. **Returning caller, complete profile:** said "Thank you for confirming that, Steven." and stopped, without asking why they called.
+2. **New caller says hello:** called `lookup-customer` again although the call already knew the caller.
+3. **D5c:** "I couldn't confirm who the current Director General of PLASCHEMA is…" with a callback offer. The check wants a plain "I don't have that information". The model invented nothing.
+
+**What this run shows:**
+- **Cost:** gpt-6.2-sol is 6.5% cheaper per call, but **3.2% more expensive per completed call** than gpt-4.1 in this run. A reduction against gpt-4.1 is still not established.
+- **Latency:** gpt-6.2-sol was slower here, by 48 ms at the median and 191 ms at the 90th percentile.
+- **Rollback:** gpt-4.1 passes all 32 with the new instructions, so the rollback is verified on this build.
+
+These runs cost $2.32 ($1.12 on gpt-6.2-sol, $1.20 on gpt-4.1).
