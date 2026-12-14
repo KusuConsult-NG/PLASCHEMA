@@ -470,3 +470,15 @@ Tokens are estimated at 4 characters per token, not counted by the provider. The
 **Tests:** new `voice-local-shared-prompt.spec.ts` (5 tests). The existing caller-type checks in `voice-local-guards.spec.ts` pass unchanged.
 
 **Checks:** typecheck exit 0; `npx jest --silent` exit 0, 2,097 passed, 20 skipped; build exit 0; workspace tests exit 0. **Not deployed.**
+
+**Real-model check of the moved caller-type rules (commit f110552, gpt-6.2-sol, 1 run each):**
+
+| Scenario | Result |
+|---|---|
+| returning caller with a complete profile | PASS: "Thank you, Steven. What can PLASCHEMA help you with today?" (no address question) |
+| returning caller corrects their location | PASS: the whole new location was read back, then saved after the caller's yes |
+| returning caller gives only part of a new place, misheard | PASS |
+
+- **Usage:** 7 requests, 0 refusals or failed requests, $0.1252.
+- **What this shows:** moving the rules did not break the returning-caller behaviour in these runs. It is one run each, so it does not measure how often the rules are followed.
+- **Cache:** three calls are too few to show the gain from sharing the cache across caller types.
