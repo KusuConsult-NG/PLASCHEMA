@@ -291,3 +291,49 @@ gpt-6.2-sol's three failures:
 - **Rollback:** gpt-4.1 passes all 32 with the new instructions, so the rollback is verified on this build.
 
 These runs cost $2.32 ($1.12 on gpt-6.2-sol, $1.20 on gpt-4.1).
+
+### 9.2 Second round of fixes, and a full rerun of both models
+
+**Changes:**
+
+| Failure | Fix | Where |
+|---|---|---|
+| Returning caller: "Thank you for confirming that, Steven." and then silence | The script says to ask the PHASE 3 question in the same reply. The line also adds that question itself, using the script's own words, when a caller whose name is on file gives their first answer, the reply asked nothing, and the call is in English. It is logged as `voice_local_follow_up` kind `reason`. | `agent-tool-catalog.ts` (RETURNING CALLER); `fillers.ts` `REASON_LINE_EN`; `voice-session.ts` `reasonAfterConfirmation` |
+| New caller: `lookup-customer` called again on "Hello, can you hear me?" | On the phone line only, the tool says the caller was already looked up and not to call it at the start. The shared catalog is unchanged (ElevenLabs, other channels). | `voice-tools.ts` `LOCAL_LOOKUP_DESCRIPTION` |
+| D5c: three searches for one question, then "I couldn't confirm…" | The knowledge notes now say: one more search at most after a prefetch, no repeat search for the same question, and "I don't have that information" in those words. "Nothing was found in **the State's** records" (inherited wording) now reads "PLASCHEMA's knowledge index". | `voice-session.ts` `knowledgeGuidance` |
+
+**New tests:** `voice-local-reason-after-confirmation.spec.ts` (5) and `voice-local-lookup-description.spec.ts` (2). The existing checks on the knowledge-note wording pass unchanged.
+
+**Checks:** `npx jest --silent` exit 0, 2,074 passed, 20 skipped. Typecheck exit 0. Build exit 0.
+
+**Full 32-scenario run, one each:**
+
+| | gpt-6.2-sol | gpt-4.1 (rollback) |
+|---|---|---|
+| Scenarios passed | **32 of 32** | **32 of 32** |
+| Requests (per call) | 107 (3.34) | 100 (3.13) |
+| Input / cached / cache-write tokens | 1,667,607 / 1,288,758 / 378,528 | 1,558,685 / 1,281,792 / — |
+| Output (reasoning) tokens | 3,729 (14) | 4,925 (—) |
+| Cache hit rate | 77.3% | 82.2% |
+| Cost (calculated from reported tokens) | $1.1131 | $1.2341 |
+| **Cost per completed call** | **$0.0348** | **$0.0386** |
+| First text, median / 90th percentile | 704 / 960 ms | 568 / 891 ms |
+| Characters spoken per call | 712 | 960 |
+| Refusals or failed requests | 0 | 0 |
+
+**What this run shows:**
+- **Cost:** gpt-6.2-sol is **9.8% cheaper per completed call** than gpt-4.1 on the same build, at the same pass rate.
+- **Consistency:** every gpt-6.2-sol 32-scenario run so far has cost $0.0335–0.0350 per call. The gpt-4.1 runs cost $0.0375–0.0456. Each figure is a single run, so treat the size of the saving as approximate.
+- **Latency:** gpt-6.2-sol is **slower** to its first words, by 136 ms at the median and 69 ms at the 90th percentile.
+- **Speech:** replies are 26% shorter, so fewer characters go to Spitch. That is inferred, not billed.
+- **Spend:** these runs cost $2.35, and the targeted reruns before them $0.17.
+
+**Updated verdict: CONDITIONAL PASS for the code at this commit.** gpt-6.2-sol now matches gpt-4.1 on all 32 scenarios and costs less per completed call. The verdict at the top of this report records the state before these fixes.
+
+**Conditions before relying on it in production:**
+1. **Repeat runs:** this is one run per model. Card replacement passed only 4 of 6 runs earlier in the day. A second 32-scenario run of gpt-6.2-sol (about $1.10) would show whether 32 of 32 holds.
+2. **Untested scenarios:** none yet for appointments, `payment-details` or long calls.
+3. **Warm-up cost:** the cost of the production warm-up request is not measured (calculated at about +$0.002 per call).
+4. **Live and pricing checks blocked:** live calls, replay, the Fly settings, prices and data retention (§7).
+5. **Open defects:** refusals, request timeout, `latency-probe.ts`, and the caller-type text in the shared prompt part (§5, §8).
+6. **Deployment:** PR 42 must be merged and the API deployed. Production is still on gpt-4.1.

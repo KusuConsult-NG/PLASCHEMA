@@ -32,7 +32,7 @@ import { askLanguageEnabled, callOpening, callSystemPrompt, callWelcome, type Ca
 import { chatCompletionsUrl, llmConfig } from '@ace/orchestrator';
 import { responsesUrl, streamChat, usesResponsesApi, voiceModel, voiceReasoningEffort, type LlmEvent, type LlmUsage } from './llm';
 import { llmCostUsd } from './llm-pricing';
-import { CHECK_IN_LINES, FOLLOW_UP_LINES, REPEAT_LINES } from './fillers';
+import { CHECK_IN_LINES, FOLLOW_UP_LINES, REASON_LINE_EN, REPEAT_LINES } from './fillers';
 import type { SttEvents } from './stt';
 import { CachedSpeech, type SpeechEngine } from './tts';
 import { localToolDefinitions } from './voice-tools';
@@ -212,7 +212,7 @@ function addCheckUsage(u: LlmUsage): void {
 }
 
 /** What the model said, without the line's own fixed lines (follow-ups, check-ins), which are in the call's language. */
-const LINE_OWN = [...Object.values(FOLLOW_UP_LINES.name), ...Object.values(FOLLOW_UP_LINES.more), ...Object.values(CHECK_IN_LINES), ...Object.values(REPEAT_LINES)];
+const LINE_OWN = [...Object.values(FOLLOW_UP_LINES.name), ...Object.values(FOLLOW_UP_LINES.more), ...Object.values(CHECK_IN_LINES), ...Object.values(REPEAT_LINES), REASON_LINE_EN];
 export function modelWords(text: string): string {
   return LINE_OWN.reduce((t, line) => t.split(line).join(' '), text).trim();
 }
