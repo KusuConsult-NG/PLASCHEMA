@@ -19,7 +19,7 @@ void REASON_LINE_EN;
 const wait = (ms: number) => new Promise((r) => setTimeout(r, ms));
 
 /** A call whose model says `replies[i]` on its i-th request and never searches. */
-async function call(opts: { replies: string[]; callerSays: string[]; nameOnFile: boolean; lang?: 'ha' | 'pcm' }) {
+async function call(opts: { replies: string[]; callerSays: string[]; nameOnFile: boolean; lang?: 'ha' | 'pcm'; askLanguage?: boolean }) {
   const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'ace-reason-'));
   const said: string[] = [];
   const voice = new CachedSpeech({ name: 't', voice: 'v', synthesize: async (t: string) => (said.push(t), Buffer.alloc(3200, 1)) } as any, new TtsCache(dir));
@@ -44,7 +44,14 @@ async function call(opts: { replies: string[]; callerSays: string[]; nameOnFile:
       runTool: async () => ({ ok: true, speak: '', data: {} }),
       log: (e: string) => void logs.push(e),
     } as any,
-    { systemPrompt: 'test', opening: 'Welcome back. Am I speaking with Steven?', personal: [], nameOnFile: opts.nameOnFile, ...(opts.lang ? { initialLanguage: opts.lang } : {}) },
+    {
+      systemPrompt: 'test',
+      opening: opts.askLanguage ? 'Which language would you like: English, Hausa or Pidgin?' : 'Welcome back. Am I speaking with Steven?',
+      personal: [],
+      nameOnFile: opts.nameOnFile,
+      ...(opts.askLanguage ? { askLanguage: true, welcome: 'Welcome back, Steven. Are you still calling from Rantya?' } : {}),
+      ...(opts.lang ? { initialLanguage: opts.lang } : {}),
+    },
   );
   await s.start();
   await wait(400);
@@ -66,9 +73,22 @@ describe('the reason-for-call question after a returning caller confirms who the
     expect(t.logs).toContain('voice_local_follow_up');
   });
 
+  it('also after the caller first chose English: their language answer is not a reply of the model', async () => {
+    // 14 Dec 2026, conversation check: "English." then "Yes, I am." — the safeguard counted the caller's turns and
+    // stayed out, so "Thank you, Steven." was left in silence.
+    const t = await call({ replies: ['Thank you, Steven.'], callerSays: ['English.', 'Yes, I am.'], nameOnFile: true, askLanguage: true });
+    expect(t.heard).toMatch(/Thank you, Steven\. Now, how may Plas-cheh-ma assist you today\?/);
+  });
+
   it('a reply that already asks something gets nothing added', async () => {
     const t = await call({ replies: ['Thank you, Steven. How may I help you today?'], callerSays: ['Yes, I am.'], nameOnFile: true });
     expect(t.heard).not.toMatch(REASON);
+  });
+
+  it('a reply that asks for the reason without a question mark gets nothing added', async () => {
+    // 14 Dec 2026, conversation check: "Please tell me the reason for your call." was followed by the same question.
+    const t = await call({ replies: ['Thank you, Steven. Please tell me the reason for your call.'], callerSays: ['Yes, I am.'], nameOnFile: true });
+    expect(t.heard).not.toMatch(/Now, how may/);
   });
 
   it('a caller with no name on file gets nothing added', async () => {

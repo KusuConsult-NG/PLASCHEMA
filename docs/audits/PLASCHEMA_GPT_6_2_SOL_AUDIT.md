@@ -353,3 +353,26 @@ These runs cost $2.32 ($1.12 on gpt-6.2-sol, $1.20 on gpt-4.1).
 **Failure: returning caller with a complete profile.** After "Yes, I am." the reply was "Thank you, Steven. Are you still in Rantya, Gyell B ward, Jos South?" This failure is new: the earlier failures ended with a thank-you alone, but here the model asked the caller to confirm their address, which is already on file. The reply ends in a question, so the §9.2 safeguard correctly stays out of it, and the call does not move on to the reason for calling. The same scenario passed in run 1.
 
 **Effect on the verdict:** condition 1 is not met. Over two runs, gpt-6.2-sol passed 63 of 64 scenarios. The returning-caller scenario remains variable: before §9.2's fixes it failed in both runs where it had a chance to; after them, it passed 1 of 2. The cost and the cache hit rate were stable across the two runs, within 0.4%.
+
+### 9.4 Fix for the returning-caller scenario, and targeted reruns
+
+**What was wrong (three faults, two of them found by the reruns):**
+1. **Address asked again (§9.3).** The welcome already asks "Are you still calling from …?", so the caller's "Yes, I am." confirms the location too. The model did not take it that way and asked again. *Fix:* the RETURNING CALLER rule now says the yes confirms the location on file, and that it is not asked again unless the caller says they have moved (`agent-tool-catalog.ts`).
+2. **The §9.2 safeguard never fired on a real call.** With the language question on (as in production and in the check), the caller first says "English.", so "Yes, I am." is their *second* turn. The safeguard looked only at the caller's first turn and stayed out. Its unit test had no language turn, so it passed anyway. This is why the first rerun below still had two replies that ended with a thank-you alone. *Fix:* the safeguard now applies to **the model's first finished reply** on the call (`finishedReplies` in `voice-session.ts`). A new test covers "English." followed by "Yes, I am.".
+3. **Question asked twice.** "Please tell me the reason for your call." has no question mark, so the safeguard added the same question again. *Fix:* the safeguard stays out when the reply already asks the reason, with or without a question mark (`ASKS_REASON_RE`). A new test covers this.
+
+**Check correction (reported, not hidden):** the scenario counted "What are you calling about today?" and "What would you like to talk to us about today?" as not moving on to the reason for the call. Its pattern looked only for "help", "assist" or "reason for your call". It now also accepts "calling about/for", "talk to us about" and "what can we/I do". Two failures in the second rerun below were these wordings.
+
+**Reruns of this scenario on gpt-6.2-sol (6 calls each):**
+
+| Build | Passed | Failures |
+|---|---|---|
+| Fix 1 only | 4 of 6 | 2 thank-you-only replies (fault 2) |
+| Fixes 1 and 2 | 4 of 6 | 2 counted by the old pattern (check correction); 1 pass had the question twice (fault 3) |
+| **Fixes 1–3 and the check correction** | **6 of 6** | none. The safeguard filled in the question in 2 calls. |
+
+None of the 18 calls asked for the address again.
+
+**Checks:** typecheck exit 0; `npx jest --silent` exit 0, 2,076 passed, 20 skipped; build exit 0. **Spend:** $0.12 + $0.16 + $0.16 = $0.44.
+
+**Not rerun:** the other 31 scenarios on this build. The only change on their path is the safeguard, which now applies to the model's first reply instead of the caller's first turn. It still requires a name on file, English, and a reply that asks nothing.

@@ -220,6 +220,9 @@ export function welcomeFor(lang: CallLanguage, defaultWelcome?: string): string 
   return defaultWelcome?.trim() || 'To get started, may I kindly know your full name?';
 }
 
+/** A reply that already asks why they called, even without a question mark ("Please tell me the reason for your call."). */
+const ASKS_REASON_RE = /\breason for (?:your|the) call\b|\bcalling (?:about|for)\b|\b(?:help|assist) you\b/i;
+
 /**
  * The opening's last part for a returning caller whose saved language is Hausa
  * or Pidgin, in that language (review of #183, 30 Nov 2026: they were given a
@@ -470,6 +473,8 @@ export class VoiceSession {
   private activeLanguage: CallLanguage = 'en';
   /** The opening asked the caller's language and their answer has not been heard yet. */
   private awaitingLanguage = false;
+  /** Replies the model has finished on this call (each answer ends once, after any tool calls). */
+  private finishedReplies = 0;
   private activeSttLanguage: SttLanguage = 'en';
   private playQueue: Buffer[] = [];
   private playedFrames = 0;
@@ -1362,9 +1367,11 @@ export class VoiceSession {
    * words on the call) and the reply asked nothing. Null otherwise, and in Hausa or Pidgin (no approved wording).
    */
   reasonAfterConfirmation(told: string): string | null {
-    if (!told.trim() || /\?/.test(told)) return null;
+    if (!told.trim() || /\?/.test(told) || ASKS_REASON_RE.test(told)) return null;
     if (!this.setup.nameOnFile || this.activeLanguage !== 'en') return null;
-    if (this.transcript.filter((t) => t.role === 'user').length !== 1) return null;
+    // The model's first finished reply on the call. Not "the caller's first turn": their answer to the language
+    // question ("English.") is a turn the model never answers (conversation check, 14 Dec 2026).
+    if (this.finishedReplies !== 0) return null;
     return REASON_LINE_EN;
   }
 
@@ -1695,6 +1702,7 @@ export class VoiceSession {
             const kind = follow === REPEAT_LINES[this.activeLanguage] ? 'repeat' : follow === FOLLOW_UP_LINES.name[this.activeLanguage] ? 'name' : follow === REASON_LINE_EN ? 'reason' : 'more';
             this.deps.log('voice_local_follow_up', { kind, language: this.activeLanguage });
           }
+          this.finishedReplies++;
           break;
         }
         if (this.hangupRequested) break;

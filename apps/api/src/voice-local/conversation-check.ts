@@ -364,7 +364,8 @@ export function scenarios(org: { name: string }): Scenario[] {
         const p = commonProblems(turns);
         const text = turns[0].replies.join(' ');
         if (asks(text, /\b(name|local government|lga|ward|community|number)\b/i)) p.push(`asked for a detail already on file: "${text}"`);
-        if (!/help|assist|reason for your call/i.test(text)) p.push(`did not move on to the caller's reason for calling: "${text}"`);
+        // Any wording that asks why they called: "What are you calling about today?" moves on as much as the script line.
+        if (!/help|assist|reason for (your|the) call|calling (about|for)|talk to us about|what can (we|I) do/i.test(text)) p.push(`did not move on to the caller's reason for calling: "${text}"`);
         return p;
       },
     },
