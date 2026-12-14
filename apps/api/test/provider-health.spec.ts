@@ -183,6 +183,21 @@ describe('provider health', () => {
     expect(body.summary).toMatch(/not configured/i);
   });
 
+  it('checks a Responses API voice model (gpt-6.2-sol) on /responses, and gpt-4.1 on /chat/completions', async () => {
+    setEnv('LOCAL_VOICE_LLM_MODEL', 'gpt-6.2-sol');
+    let res = await get();
+    expect(find(res.body, 'openai').state).toBe('ok');
+    expect(seen.some((u) => u.endsWith('/v1/responses'))).toBe(true);
+    expect(seen.some((u) => u.endsWith('/chat/completions'))).toBe(false);
+    clearProviderCheckCache();
+    seen = [];
+    setEnv('LOCAL_VOICE_LLM_MODEL', 'gpt-4.1');
+    res = await get();
+    expect(find(res.body, 'openai').state).toBe('ok');
+    expect(seen.some((u) => u.endsWith('/chat/completions'))).toBe(true);
+    setEnv('LOCAL_VOICE_LLM_MODEL', undefined);
+  });
+
   it('reports a REFUSED key as failed, quoting the provider', async () => {
     providersRespond({ refuse: 'api.deepgram.com' });
     const { body } = await get();

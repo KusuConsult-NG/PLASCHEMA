@@ -26,7 +26,8 @@ import { FRAME_BYTES, FrameReader, KIND, encodeFrame, uuidFromPayload } from './
 import { mulawBufferToSlin, warmResampler } from './pcm';
 import { askLanguageEnabled, callOpening, callSystemPrompt, callWelcome } from './call-setup';
 import { genderFrom } from './voice-gender';
-import { streamChat, warmPromptCache, type OnUsage } from './llm';
+import { streamChat, voiceModel, warmPromptCache, type OnUsage } from './llm';
+import { llmCostUsd } from './llm-pricing';
 import { createSpitchHausaTranscriber, deepgramStt, spitchHausaSttEnabled, type SttFactory } from './stt';
 import {
   assistantTtsFromEnv,
@@ -527,6 +528,9 @@ export class LocalVoiceService implements OnModuleInit, OnModuleDestroy {
         // from the provider's cache (billed at a discount), tokens written.
         ` llm_requests=${session.llmUsage.requests} llm_warmups=${session.llmUsage.warmups} llm_prompt_tokens=${session.llmUsage.prompt}` +
         ` llm_cached_tokens=${session.llmUsage.cached} llm_output_tokens=${session.llmUsage.output}` +
+        // Parts of the two counts above (Responses API models only), and the call's model cost from the price table.
+        ` llm_cache_write_tokens=${session.llmUsage.cacheWrite} llm_reasoning_tokens=${session.llmUsage.reasoning}` +
+        ` llm_model=${voiceModel()} llm_cost_usd=${llmCostUsd(voiceModel(), session.llmUsage)?.toFixed(5) ?? 'unpriced'}` +
         (session.failure ? ` failure=${JSON.stringify(session.failure)}` : ''),
     );
     // The deploy's test call is answered like any other and kept nowhere.
