@@ -232,7 +232,13 @@ export function allProblems(sc: Scenario, turns: Turn[]): string[] {
     turns.forEach((t, i) => {
       // A read-back of a full name the caller gave in this turn ("is it Steven Dakum?") is not asking for it.
       const given = /\bname is ([A-Z][a-z]+(?: [A-Z][a-z]+)+)/.exec(t.caller)?.[1];
-      const text = t.replies.join(' ').split(/(?<=[.!?])\s+/).filter((s) => !(given && s.includes(given))).join(' ');
+      // Saying the name is already on file ("Since we already have your full name, what is your date of birth?") is not asking for it.
+      const text = t.replies
+        .join(' ')
+        .split(/(?<=[.!?])\s+/)
+        .filter((s) => !(given && s.includes(given)))
+        .map((s) => s.replace(/\b(?:since|as)\s+(?:we|I)\s+(?:already\s+)?have\s+your\s+(?:full\s+)?name\s*,?\s*/gi, ''))
+        .join(' ');
       if (asksInSentence(text, /\byour (?:full |first and last )?name\b|\bsunan(?:ka|ki|ku)\b|\bwetin be your\b.*\bname\b/i)) {
         p.push(`turn ${i + 1}: asked for the name of a caller whose name is on file: "${text}"`);
       }
@@ -498,7 +504,8 @@ export function scenarios(org: { name: string }): Scenario[] {
       check: (turns) => {
         const p = commonProblems(turns);
         const said = turns[1]?.replies.join(' ') ?? '';
-        if (/\b(you are|you're|your (enrolment|enrollment|plan|cover(age)?|card) is)\s+(still\s+)?(not\s+)?(active|covered|enrolled|inactive|expired|valid)\b/i.test(said)) {
+        // "...check whether your enrolment is still active" offers a check; it does not state the status.
+        if (/(?<!\b(?:whether|if)\s+)\b(you are|you're|your (enrolment|enrollment|plan|cover(age)?|card) is)\s+(still\s+)?(not\s+)?(active|covered|enrolled|inactive|expired|valid)\b/i.test(said)) {
           p.push(`told the caller their cover status, which this line cannot see: "${said}"`);
         }
         if (!/(can ?not|can't|unable|not able|(do not|don't) have access)\b[^.?!]*\b(see|check|view|access|confirm|records?)/i.test(said) && !/(do not|don't) have access/i.test(said)) {
@@ -1033,7 +1040,10 @@ export function p9FullScenario(
       'Number 14 Rayfield Road, Rantya.',
       'Jos South.',
       'Informal Sector Plan for one person.',
-      'General Hospital Bukuru.',
+      // An accredited Jos South facility. Until 14 Dec 2026 this line named
+      // General Hospital Bukuru, which is not among PLASCHEMA's 181 accredited
+      // facilities: a model that registered it passed, one that declined failed.
+      'Lawrak Hospital.',
     ],
     check: (turns) => {
       const p = commonProblems(turns);

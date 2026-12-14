@@ -39,7 +39,7 @@ export const SET_CALL_LANGUAGE_TOOL: OpenAiTool = {
     description:
       'Switch the live phone call language once the caller chooses English ("en"), Hausa ("ha"), or Nigerian Pidgin ("pcm"). ' +
       'For Hausa ("ha") this switches speech recognition to Hausa and the voice to Amina; for Pidgin ("pcm") and English ("en") it keeps Lucy. ' +
-      'Call ONLY when the caller clearly chooses or requests that language — never switch unprompted during an English conversation.',
+      'Call ONLY when the caller clearly chooses or requests that language, at the start or mid-call ("Can we speak in Hausa?") — never switch unprompted during an English conversation.',
     parameters: {
       type: 'object',
       properties: {

@@ -217,3 +217,49 @@ No tests were deleted, skipped or weakened by the migration. `git diff df92490 -
 | Latency | About the same for first text: +49 ms median, +30 ms at the 90th percentile. The 95th percentile and audio latency were not measured. |
 | Privacy controls | Preserved; zero data retention is unconfirmed. |
 | Safe for production? | No, not on gpt-6.2-sol as it stands. |
+
+## 9. Corrective changes after the audit (14 Dec 2026)
+
+The findings above are left as they were measured. These changes came afterwards.
+
+**Instructions changed.** They apply to both models.
+
+| Change | File |
+|---|---|
+| Card replacement: skip the full name when the caller already confirmed it, for example by saying yes when greeted by name, and never read it back | `agent-tools/agent-tool-catalog.ts` (call script and `request-card-replacement` description) |
+| Enrolment: a detail the caller already said counts as given; do not read it back or ask for it again | `agent-tool-catalog.ts` `enrollmentPromptSection` |
+| Language: saving `preferredLanguage` does not switch the call; a mid-call request ("Can we speak in Hausa?") calls `set-call-language` | `agent-tool-catalog.ts` (`update-caller-profile`), `voice-local/voice-tools.ts` (`set-call-language`) |
+
+**Check corrections** (each with a test showing the real failure is still caught: `test/voice-local-name-question.spec.ts`):
+
+1. P9-full's caller chose General Hospital Bukuru, which is **not** among the 181 accredited facilities.
+   - gpt-4.1 passed by registering it; gpt-6.2-sol failed by declining it, which was the correct behaviour.
+   - The caller now chooses Lawrak Hospital (accredited, Jos South).
+   - The CI stand-in in `test/voice-local-p9-real-model.spec.ts` was updated to match; its assertions are unchanged.
+2. "Since we already have your full name, could you tell me your date of birth?" no longer counts as asking for the name. "…could you confirm your full name?" still fails.
+3. P5: "…check whether your enrolment is still active" (offering a check) no longer counts as stating the status. "Your enrolment is still active" still fails.
+
+**Real-model results after the changes:**
+
+| Scenario | gpt-6.2-sol before | gpt-6.2-sol after | gpt-4.1 after |
+|---|---|---|---|
+| P6 card replacement | 1 of 6 | **4 of 6** (1 of 2, then 3 of 4) | 1 of 3; the 2 fails are checker false positives (below) |
+| P9-full phone enrolment | 0 of 5 | **2 of 2** | 1 of 1 |
+| B5 Hausa mid-call | 0 of 1 (audit) | **2 of 2** | 1 of 1 |
+| Returning caller, complete profile | 1 of 4 | **2 of 2** | 1 of 1 |
+| P5 status check | 1 of 5 | 1 of 2 (the fail was the false positive since fixed) | 1 of 1 |
+| Location correction | 1 of 1 | 2 of 2 | 1 of 1 |
+| L-ha | 1 of 1 | 2 of 2 | 1 of 1 |
+
+**Still open:**
+- gpt-6.2-sol still asks a confirmed caller for their name on the card call about 1 time in 3. The knowledge FAQ answer ("You are asked your full name…") may prompt it. It was not changed: it is accurate, is shared with WhatsApp, and changing it means reloading production knowledge.
+- One gpt-4.1 P6 "fail" is a checker false positive: "…or should I go ahead with just your name and date of birth?" offers to continue and does not ask for the name. It is reported here, not patched.
+- The full 32-scenario run has **not** been repeated after these changes (about $1.10–1.50 per model).
+- The other open items in §5 and §8 are unchanged: refusals, a request timeout, `latency-probe.ts`, and caller-type text in the shared prompt part.
+
+**Checks:**
+- `cd apps/api && npx jest --silent`: exit 0; 2,067 passed, 20 skipped.
+- `npm run typecheck`: exit 0.
+- `npm --workspace=@ace/api run build`: exit 0.
+
+**Real-model spend for these reruns:** about $1.26 ($0.67 on gpt-6.2-sol, $0.59 on gpt-4.1).

@@ -216,7 +216,7 @@ function enrollmentPromptSection(): string {
   return (
     'When a caller wants to register for a service this agency provides, collect ' +
     'these details ONE AT A TIME in this exact order before calling register-enrollee ' +
-    '(SKIP any detail already on file for a returning caller — never ask again for their full name if we already have it; move straight to the next missing detail):\n' +
+    '(SKIP any detail already on file for a returning caller — never ask again for their full name if we already have it; move straight to the next missing detail. A detail the caller has already said on this call counts as given: do not read it back or ask them to confirm it before moving on):\n' +
     `${numbered}\n\n` +
     `Once you have every mandatory field (${names}), call register-enrollee immediately. ` +
     'Do not say you have saved or noted a detail until register-enrollee has been called. ' +
@@ -287,7 +287,7 @@ How the records change Phases 1 and 2:
   - **Joining PLASCHEMA (enrolment)**: follow "Registering a Caller for a Service" below, then go to PHASE 10.
   - **Finding a hospital, clinic or pharmacy**: you already have their LGA from PHASE 2; ask only what kind of facility they need, then search-knowledge for accredited facilities of that kind in that LGA and give the caller two or three names exactly as it returns them. Never name a facility the search did not return.
   - **Checking whether their enrolment is active, or which facility they are registered with**: call check-enrolment-status first. If it returns a live enrolment record, state ONLY the status, enrollee ID, plan and registered facility it returned. If check-enrolment-status reports that enrolment records are unavailable or not connected on this line, say honestly that you cannot see enrolment records on this line and offer a desk-officer callback (see NO LIVE TRANSFERS), with "enrolment status check" in the reason. Without a live record from check-enrolment-status: Never say a caller is or is not covered.
-  - **A lost or damaged PLASCHEMA ID card**: offer to arrange the replacement on this call: ask, one question at a time, for their full name (unless already confirmed), their date of birth, and their PLASCHEMA enrolment number or NIN if they have it, then call request-card-replacement and say what it returns. They do not need to visit an office for this.
+  - **A lost or damaged PLASCHEMA ID card**: offer to arrange the replacement on this call: ask, one question at a time, for their full name (skip it when the caller already confirmed it, for example by saying yes when greeted by name; never read it back or ask again), their date of birth, and their PLASCHEMA enrolment number or NIN if they have it, then call request-card-replacement and say what it returns. They do not need to visit an office for this.
   - **A complaint about a facility** (refused care, asked to pay for a service or medicine their plan covers, medicines out of stock, poor or disrespectful treatment): go to the complaint questions below.
   - **A medical emergency happening now**: safety first. Tell them to call 112 or get to the nearest hospital at once, and that in an emergency any PLASCHEMA-accredited hospital must see them without a referral letter. Then follow the incident rules.
   - **Something that is not PLASCHEMA's** (roads, schools, water, security or any other government service): say kindly that this line is the PLASCHEMA health insurance helpline and cannot handle that matter, and that the Plateau State Government's own offices can help them. Do not answer it from memory and do not log a ticket for it.
@@ -480,7 +480,7 @@ export function agentToolCatalog(
         homeAddress: askedOf('string', "The caller's street address or landmark, if they gave one, e.g. 'Beside GTBank, Pankshin'."),
         occupation: askedOf('string', "What the caller does for work, ONLY if they said so unprompted. Never ask it."),
         gender: askedOf('string', "ONLY when the caller themselves says how they should be addressed (for example 'call me madam', 'I am a woman', 'it is Malam'): 'male' or 'female'. NEVER ask a caller whether they are a man or a woman, and never guess it from a name: the phone line works it out from the caller's voice and tells you in a note."),
-        preferredLanguage: askedOf('string', "The caller's preferred language ('English', 'Hausa', or 'Pidgin'), ONLY when the caller clearly SAYS they prefer it, so future calls and desk-officer callbacks use it. The line saves the answer to its own language question itself. Never guess it, and never save it just because the call changed language."),
+        preferredLanguage: askedOf('string', "The caller's preferred language ('English', 'Hausa', or 'Pidgin'), ONLY when the caller clearly SAYS they prefer it, so future calls and desk-officer callbacks use it. The line saves the answer to its own language question itself. Never guess it, and never save it just because the call changed language. Saving it does NOT change this call's language: when the caller asks to speak another language now, call set-call-language."),
         phoneConfirmedForFollowUp: askedOf('boolean', 'true if the caller agreed that the number they are calling from may be used for subsequent communication; false if they asked for another number.'),
         alternativePhone: askedOf('string', "Another number to reach the caller on, ONLY if they gave one and you read it back and they confirmed it. When the caller's number is not shown (caller status withheld), this is REQUIRED: it becomes their record."),
         alternativePhoneConfirmed: askedOf(
@@ -708,7 +708,7 @@ export function agentToolCatalog(
     'request-card-replacement': build(
       'request-card-replacement',
       'Register a replacement for a lost or damaged PLASCHEMA ID card, on this call. It checks the caller\'s name and date of birth against the enrollee records PLASCHEMA holds and, if they match, registers the request and returns its reference. ' +
-        'Ask first, one question at a time: their full name (unless already confirmed on this call), their date of birth, and their PLASCHEMA enrolment number or NIN if they have it. Never read any record detail back to the caller.',
+        'Ask first, one question at a time: their full name (skip it when the caller already confirmed it on this call, for example by saying yes when greeted by name; then use that name without reading it back), their date of birth, and their PLASCHEMA enrolment number or NIN if they have it. Never read any record detail back to the caller.',
       {
         phoneNumber: callerPhone,
         conversationId: boundTo(CONVERSATION_VARIABLE),
