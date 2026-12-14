@@ -394,3 +394,12 @@ None of the 18 calls asked for the address again.
 **Failure: B5, a caller who asks for Hausa mid-call.** For "Please, can we speak in Hausa?", the model called `update-caller-profile` with `preferredLanguage: Hausa` instead of `set-call-language`. It then answered in Hausa words, but the call's language, recognition and voice were not switched. This is the same mistake §9.1 fixed with the tool descriptions. That fix made it less frequent but has not removed it: B5 passed in runs 1 and 2. **Not fixed; not rerun.** The owner stopped further paid runs because of cost.
 
 **Over three full runs of gpt-6.2-sol: 94 of 96 scenarios passed.** The two failures were different each time. The cost per call stayed between $0.0339 and $0.0349.
+
+**Correction to §9.5 (made without further paid runs).** The B5 failure was **a fault in the check, not in the model or the line**, and §9.5 diagnosed it wrongly:
+- B5 failed only "did not answer in Hausa". Its "did not switch the call to Hausa" check passed: the line's own detection (`midCallLanguageSwitchDetail`) recognised "Please, can we speak in Hausa?" and switched the call's language, recognition and voice before the model replied.
+- The model then answered correctly in Hausa. The check's word list (`HAUSA` in `conversation-check.ts`) did not contain "za mu", "magana", "me ya sa", "kira" or "yau", so it did not recognise the reply as Hausa.
+- The model also saved Hausa as the caller's preferred language. That is harmless: the line's own switch saves the same preference.
+- *Fix:* those words were added to the pattern. New `voice-local-hausa-check.spec.ts` (3 tests): the failed reply is now recognised, earlier Hausa replies still are, and English replies are not taken for Hausa.
+- Typecheck exit 0; `npx jest --silent` exit 0, 2,079 passed, 20 skipped; build exit 0.
+
+**Re-scored, three full runs of gpt-6.2-sol: 95 of 96.** Run 3 is 32 of 32 once B5 is scored correctly; this was judged from its recorded transcript, not rerun. The one real failure across the three runs is the returning-caller address question (§9.3), fixed in §9.4. That fix has been checked with 6 targeted runs and 1 full run.

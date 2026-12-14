@@ -179,7 +179,9 @@ export interface Scenario {
 }
 
 /** A sentence that is plainly Hausa (common words a Hausa reply uses). */
-export const HAUSA = /\b(na gode|nagode|sannu|barka|yaya|zan iya|taimaka|kana|kina|akwai|wani|abin|sai|ina|don allah|eh|haka ne|kwamishin\w*|ita ce|shi ne|bayani|za ka|za ki)\b/i;
+// 14 Dec 2026: "To, Steven, za mu yi magana da Hausa. Me ya sa ka kira Plas-cheh-ma yau?" was failed as not Hausa;
+// the list now also has the words of a Hausa reply that agrees to switch and asks why they called.
+export const HAUSA = /\b(na gode|nagode|sannu|barka|yaya|zan iya|taimaka|kana|kina|akwai|wani|abin|sai|ina|don allah|eh|haka ne|kwamishin\w*|ita ce|shi ne|bayani|za ka|za ki|za mu|magana|me ya sa|mene ne|kira|yau)\b/i;
 
 const saved = (turns: Turn[], upTo: number, field: string, re: RegExp) =>
   turns.slice(0, upTo + 1).some((t) => t.calls.some((c) => c.name === 'update-caller-profile' && re.test(String(c.args[field] ?? ''))));
