@@ -10,12 +10,16 @@
  *    last means Spitch sends audio as it makes it, and a call could start
  *    playing it sooner; equal times mean it sends the whole clip at once.
  * 2. The language model: the time to the first words with the line's real
- *    script as the system prompt (about 12,000 tokens), twice per model, the
- *    second time with the script already cached by the provider, and how many
- *    prompt tokens the provider reports as cached.
+ *    script as the system prompt and its tools, sent exactly as a call sends
+ *    them (streamChat), twice per model, the second time with the script
+ *    already cached by the provider, and how many prompt tokens the provider
+ *    reports as cached. By default the line's model and the gpt-4.1 rollback;
+ *    name others as a comma-separated list. Each model costs two requests.
  */
-import { chatCompletionsUrl, llmConfig } from '@ace/orchestrator';
+import { llmConfig } from '@ace/orchestrator';
 import { SYSTEM_PROMPT } from '../agent-tools/agent-tool-catalog';
+import { streamChat, usesResponsesApi, type ChatMessage, type LlmUsage } from './llm';
+import { localToolDefinitions } from './voice-tools';
 
 export const PROBE_SENTENCE = 'Which ward and community are you calling from?';
 const FORMATS = ['wav', 'pcm_s16le', 'mulaw'] as const;
@@ -98,66 +102,63 @@ async function spitch(): Promise<void> {
   }
 }
 
+/**
+ * One model, timed through the line's own request (streamChat), so the probe sends what a call sends: on the
+ * Responses API for gpt-5 and later, Chat Completions otherwise. Before 15 Dec 2026 it built its own Chat
+ * Completions request with max_tokens, which gpt-6.2-sol refuses (HTTP 400), so it could not measure the line's
+ * model at all (audit of 14 Dec 2026).
+ */
+export async function probeModel(
+  name: string,
+  fetchImpl: typeof fetch = fetch,
+  now: () => number = Date.now,
+): Promise<string[]> {
+  const out: string[] = [];
+  const saved = process.env.LOCAL_VOICE_LLM_MODEL;
+  process.env.LOCAL_VOICE_LLM_MODEL = name;
+  try {
+    const messages: ChatMessage[] = [
+      { role: 'system', content: SYSTEM_PROMPT },
+      { role: 'assistant', content: 'Please, which Local Government Area of Plateau State are you calling from?' },
+      { role: 'user', content: 'I am calling from Jos South.' },
+    ];
+    const api = usesResponsesApi(name) ? 'responses' : 'chat';
+    for (const pass of ['first', 'cached']) {
+      const start = now();
+      let firstText = -1;
+      const usage: LlmUsage = { prompt: 0, cached: 0, output: 0 };
+      try {
+        for await (const ev of streamChat(messages, localToolDefinitions(), AbortSignal.timeout(30_000), fetchImpl, (u) => {
+          usage.prompt += u.prompt;
+          usage.cached += u.cached;
+          usage.output += u.output;
+        })) {
+          if (firstText < 0 && ev.type === 'text' && ev.delta) firstText = now() - start;
+        }
+        out.push(`${pass}: first words ${firstText < 0 ? 'none (tool call)' : `${firstText} ms`}, total ${now() - start} ms, ${usage.prompt} prompt tokens (${usage.cached} cached), ${api}`);
+      } catch (e: any) {
+        out.push(`${pass}: ${String(e?.message ?? e).slice(0, 160)}`);
+      }
+    }
+  } finally {
+    if (saved === undefined) delete process.env.LOCAL_VOICE_LLM_MODEL;
+    else process.env.LOCAL_VOICE_LLM_MODEL = saved;
+  }
+  return out;
+}
+
 async function model(name: string): Promise<void> {
-  const { apiKey } = llmConfig();
-  if (!apiKey) {
+  if (!llmConfig().apiKey) {
     console.log('Language model: no key is configured here; skipped.');
     return;
   }
-  const messages = [
-    { role: 'system', content: SYSTEM_PROMPT },
-    { role: 'assistant', content: 'Please, which Local Government Area of Plateau State are you calling from?' },
-    { role: 'user', content: 'I am calling from Jos South.' },
-  ];
-  const out: string[] = [];
-  for (const pass of ['first', 'cached']) {
-    const start = Date.now();
-    const res = await fetch(chatCompletionsUrl(), {
-      method: 'POST',
-      headers: { Authorization: `Bearer ${apiKey}`, 'Content-Type': 'application/json' },
-      body: JSON.stringify({ model: name, messages, stream: true, stream_options: { include_usage: true }, temperature: 0.4, max_tokens: 40 }),
-      signal: AbortSignal.timeout(20_000),
-    }).catch((e) => e as Error);
-    if (res instanceof Error || !res.ok || !res.body) {
-      out.push(`${pass}: ${res instanceof Error ? res.message : `HTTP ${res.status}`}`);
-      continue;
-    }
-    const reader = (res.body as any).getReader();
-    const decoder = new TextDecoder();
-    let buf = '';
-    let firstText = -1;
-    let prompt = 0;
-    let cached = 0;
-    for (;;) {
-      const { done, value } = await reader.read();
-      if (done) break;
-      buf += decoder.decode(value, { stream: true });
-      let nl: number;
-      while ((nl = buf.indexOf('\n')) >= 0) {
-        const line = buf.slice(0, nl).trim();
-        buf = buf.slice(nl + 1);
-        if (!line.startsWith('data:') || line.includes('[DONE]')) continue;
-        try {
-          const chunk = JSON.parse(line.slice(5));
-          if (firstText < 0 && chunk?.choices?.[0]?.delta?.content) firstText = Date.now() - start;
-          if (chunk?.usage) {
-            prompt = chunk.usage.prompt_tokens ?? 0;
-            cached = chunk.usage.prompt_tokens_details?.cached_tokens ?? 0;
-          }
-        } catch {
-          /* a partial line */
-        }
-      }
-    }
-    out.push(`${pass}: first words ${firstText} ms, total ${Date.now() - start} ms, ${prompt} prompt tokens (${cached} cached)`);
-  }
-  console.log(`  ${name.padEnd(12)} ${out.join(' | ')}`);
+  console.log(`  ${name.padEnd(12)} ${(await probeModel(name)).join(' | ')}`);
 }
 
 async function main() {
   await spitch();
   console.log('\nLanguage model, the real script as the prompt:');
-  const models = (process.argv[2] || `${process.env.LOCAL_VOICE_LLM_MODEL?.trim() || 'gpt-4o'},gpt-4o-mini,gpt-4.1,gpt-4.1-mini`)
+  const models = (process.argv[2] || `${process.env.LOCAL_VOICE_LLM_MODEL?.trim() || 'gpt-6.2-sol'},gpt-4.1`)
     .split(',')
     .map((m) => m.trim())
     .filter(Boolean);
