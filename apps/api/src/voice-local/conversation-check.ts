@@ -30,7 +30,8 @@
 import { personaFor, type AgentOrganization, type TeamPersona } from '../agent-tools/agent-tool-catalog';
 import { askLanguageEnabled, callOpening, callSystemPrompt, callWelcome, type CallVariables } from './call-setup';
 import { chatCompletionsUrl, llmConfig } from '@ace/orchestrator';
-import { streamChat, voiceModel, type LlmUsage } from './llm';
+import { responsesUrl, streamChat, usesResponsesApi, voiceModel, voiceReasoningEffort, type LlmEvent, type LlmUsage } from './llm';
+import { llmCostUsd } from './llm-pricing';
 import { CHECK_IN_LINES, FOLLOW_UP_LINES, REPEAT_LINES } from './fillers';
 import type { SttEvents } from './stt';
 import { CachedSpeech, type SpeechEngine } from './tts';
@@ -65,6 +66,31 @@ export async function diagnoseRefusal(
   const req = JSON.parse(body);
   const { apiKey } = llmConfig();
   const without = (k: string) => Object.fromEntries(Object.entries(req).filter(([key]) => key !== k));
+  if (Array.isArray(req.input)) {
+    // A Responses API request (gpt-5 and later): the same idea, with this API's own parts.
+    const out: Array<{ variant: string; status: number; accepted: boolean; detail: string }> = [];
+    const variants: Array<[string, unknown]> = [
+      ['as refused, sent again', req],
+      ['without the tools', Object.fromEntries(Object.entries(req).filter(([k]) => k !== 'tools' && k !== 'tool_choice'))],
+      ['not streamed', { ...req, stream: false }],
+      ['without the reasoning items', { ...req, input: req.input.filter((i: any) => i?.type !== 'reasoning') }],
+    ];
+    for (const [variant, payload] of variants) {
+      try {
+        const res = await fetchImpl(responsesUrl(), {
+          method: 'POST',
+          headers: { Authorization: `Bearer ${apiKey}`, 'Content-Type': 'application/json' },
+          body: JSON.stringify(payload),
+          signal: AbortSignal.timeout(20_000),
+        });
+        const text = await res.text().catch(() => '');
+        out.push({ variant, status: res.status, accepted: res.ok, detail: res.ok ? '' : text.replace(/\s+/g, ' ').slice(0, 160) });
+      } catch (e: any) {
+        out.push({ variant, status: 0, accepted: false, detail: String(e?.message ?? e).slice(0, 160) });
+      }
+    }
+    return out;
+  }
   const variants: Array<[string, unknown]> = [
     ['as refused, sent again', req],
     ['without the tools', Object.fromEntries(Object.entries(req).filter(([k]) => k !== 'tools' && k !== 'tool_choice'))],
@@ -102,6 +128,19 @@ export async function diagnoseRefusal(
 /** The refused request's shape, without the long script: roles, lengths, and the (scripted) turns. */
 export function describeRequest(body: string): string[] {
   const req = JSON.parse(body);
+  if (Array.isArray(req.input)) {
+    const lines = [
+      `model=${req.model} api=responses stream=${req.stream} tools=${(req.tools ?? []).length} (${(req.tools ?? []).map((t: any) => t.name).join(', ')}) ` +
+        `reasoning=${req.reasoning?.effort ?? '-'} store=${req.store} max_output_tokens=${req.max_output_tokens ?? '-'}`,
+    ];
+    for (const i of req.input) {
+      if (i.type === 'reasoning') lines.push('  reasoning item (encrypted)');
+      else if (i.type === 'function_call') lines.push(`  function_call ${i.name} [${i.call_id}]`);
+      else if (i.type === 'function_call_output') lines.push(`  function_call_output [${i.call_id}]: ${JSON.stringify(String(i.output).slice(0, 120))}`);
+      else lines.push(`  ${i.role}: ${i.role === 'developer' ? `(${String(i.content).length} characters)` : JSON.stringify(i.content)}`);
+    }
+    return lines;
+  }
   const lines = [
     `model=${req.model} stream=${req.stream} tools=${(req.tools ?? []).length} (${(req.tools ?? []).map((t: any) => t.function?.name).join(', ')}) ` +
       `tool_choice=${req.tool_choice ?? '-'} reasoning_effort=${req.reasoning_effort ?? '-'} temperature=${req.temperature ?? '-'} max_tokens=${req.max_tokens ?? '-'}`,
@@ -158,12 +197,18 @@ const SPOKEN_REFERENCE = /\b(reference|ticket number|complaint number|tracking (
 
 /** Problems common to every scenario, in what the caller would hear. */
 /** The model's token use over a whole check: the check costs credits too (1 Dec 2026). */
-export const checkUsage = { requests: 0, prompt: 0, cached: 0, output: 0 };
+export const checkUsage = { requests: 0, prompt: 0, cached: 0, output: 0, cacheWrite: 0, reasoning: 0 };
+/** Characters sent to speech synthesis by this check (fixed lines included: here nothing is cached). */
+let spokenChars = 0;
+/** Milliseconds from each model request to its first word (requests that only called tools have none). */
+export const checkFirstTextMs: number[] = [];
 function addCheckUsage(u: LlmUsage): void {
   checkUsage.requests++;
   checkUsage.prompt += u.prompt;
   checkUsage.cached += u.cached;
   checkUsage.output += u.output;
+  checkUsage.cacheWrite += u.cacheWrite ?? 0;
+  checkUsage.reasoning += u.reasoning ?? 0;
 }
 
 /** What the model said, without the line's own fixed lines (follow-ups, check-ins), which are in the call's language. */
@@ -1037,6 +1082,19 @@ async function settle(session: VoiceSession, settleMs: number, maxMs = 90_000): 
   }
 }
 
+/** Passes a model reply through, noting how long its first word took. */
+async function* timedFirstText(events: AsyncIterable<LlmEvent>): AsyncGenerator<LlmEvent> {
+  const started = Date.now();
+  let noted = false;
+  for await (const ev of events) {
+    if (!noted && ev.type === 'text') {
+      checkFirstTextMs.push(Date.now() - started);
+      noted = true;
+    }
+    yield ev;
+  }
+}
+
 /** One scripted call, through the real VoiceSession, against `llm` (the real model by default). */
 export async function runScenario(
   org: AgentOrganization & { timezone?: string | null },
@@ -1053,6 +1111,7 @@ export async function runScenario(
     name: 'conversation-check',
     synthesize: async (text: string) => {
       heard.push(text);
+      spokenChars += text.length;
       return Buffer.alloc(320);
     },
   };
@@ -1062,7 +1121,11 @@ export async function runScenario(
   // The last request sent to the model, kept so a refusal can be diagnosed.
   let lastRequest = '';
   const recordingFetch = ((url: any, init: any) => {
-    if (init?.body && JSON.parse(init.body).max_tokens !== 1) lastRequest = String(init.body);
+    if (init?.body) {
+      const b = JSON.parse(init.body);
+      // Not the warm-up (1 token on Chat Completions, 16 on the Responses API, never streamed there).
+      if (b.max_tokens !== 1 && !(b.input && b.stream === false)) lastRequest = String(init.body);
+    }
     return fetch(url, init);
   }) as typeof fetch;
   const session = new VoiceSession(
@@ -1074,7 +1137,7 @@ export async function runScenario(
         return { send: () => undefined, close: () => undefined };
       },
       assistantVoice: new CachedSpeech(engine as any, null),
-      llm: (m, t, s, u) => (llm === streamChat ? streamChat(m, t, s, recordingFetch, (x) => (addCheckUsage(x), u?.(x))) : llm(m, t, s)),
+      llm: (m, t, s, u) => (llm === streamChat ? timedFirstText(streamChat(m, t, s, recordingFetch, (x) => (addCheckUsage(x), u?.(x)))) : llm(m, t, s)),
       tools: localToolDefinitions(),
       runTool: async (name, args) => {
         calls.push({ name, args });
@@ -1189,6 +1252,18 @@ async function main() {
   }
   if (broken) console.log(`\n${broken} run(s) FAILED to complete (see "THE CALL FAILED"): those results are not a test of the agent. Re-run once the cause is fixed.`);
   console.log(`\nModel use by this check: ${checkUsage.requests} requests, ${checkUsage.prompt} prompt tokens (${checkUsage.cached} from the cache), ${checkUsage.output} output tokens.`);
+  // The cost report: provider-reported tokens only, priced from llm-pricing.ts. Reasoning and cache writes are parts of output and prompt.
+  const cost = llmCostUsd(voiceModel(), checkUsage);
+  const sorted = [...checkFirstTextMs].sort((a, b) => a - b);
+  const pct = (q: number) => (sorted.length ? sorted[Math.min(sorted.length - 1, Math.floor(q * sorted.length))] : 0);
+  const calls = selected.length * runs;
+  console.log(
+    `COST_REPORT model=${voiceModel()} api=${usesResponsesApi() ? 'responses' : 'chat'} effort=${usesResponsesApi() ? voiceReasoningEffort() : '-'} calls=${calls}` +
+      ` requests=${checkUsage.requests} prompt=${checkUsage.prompt} cached=${checkUsage.cached} cache_write=${checkUsage.cacheWrite}` +
+      ` output=${checkUsage.output} reasoning=${checkUsage.reasoning} cache_hit_rate=${checkUsage.prompt ? (checkUsage.cached / checkUsage.prompt).toFixed(3) : '0'}` +
+      ` cost_usd=${cost?.toFixed(4) ?? 'unpriced'} cost_per_call_usd=${cost !== null && calls ? (cost / calls).toFixed(5) : 'unpriced'}` +
+      ` first_text_ms_p50=${pct(0.5)} first_text_ms_p90=${pct(0.9)} spoken_chars=${spokenChars} spoken_chars_per_call=${calls ? Math.round(spokenChars / calls) : 0}`,
+  );
   console.log(`\nModel refusals or failed calls: ${broken}.`);
   await prisma.$disconnect();
   // --refusals-only (the deploy gate): fails only on a refused or broken call.
