@@ -219,6 +219,13 @@ describe('the Responses API stream', () => {
     ]);
   });
 
+  it('typographic quotes reach the line as plain ones, so its guards read "don\'t have" as a decline', async () => {
+    const fetchImpl = (async () => responsesStream(textEvents('I don\u2019t have that, but \u201Cyes\u201D I can\u2019t.'))) as any;
+    const events: LlmEvent[] = [];
+    for await (const ev of streamChat([{ role: 'user', content: 'hi' }], [], new AbortController().signal, fetchImpl)) events.push(ev);
+    expect(events).toEqual([{ type: 'text', delta: 'I don\'t have that, but "yes" I can\'t.' }]);
+  });
+
   it('a tool call is yielded once, complete, with its call id and the reasoning before it; nothing is spoken', async () => {
     const fetchImpl = (async () => responsesStream(toolCallEvents('search-knowledge', '{"query":"plans"}'))) as any;
     const events: LlmEvent[] = [];

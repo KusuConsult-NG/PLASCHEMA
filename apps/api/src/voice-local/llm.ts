@@ -290,6 +290,17 @@ export function toResponsesInput(messages: ChatMessage[]): any[] {
   return out;
 }
 
+/**
+ * Typographic quotes as plain ones. gpt-6.2-sol writes "don’t" and "can’t"
+ * with U+2019 where gpt-4.1 wrote "don't"; the line's guards and checks match
+ * the plain apostrophe ("don't have", "can't see"), so with the curly one a
+ * decline read as no decline (conversation-check, 14 Dec 2026: D5, D5b, D5c,
+ * D7 and P5 failed on this alone). Speech is the same either way.
+ */
+export function plainQuotes(text: string): string {
+  return text.replace(/[‘’‛′]/g, "'").replace(/[“”‟″]/g, '"');
+}
+
 /** The line's tools in the Responses API's shape. `strict: false` keeps their schemas as Chat Completions read them. */
 export function toResponsesTools(tools: OpenAiTool[]): any[] {
   return tools.map((t) => ({ type: 'function', name: t.function.name, description: t.function.description, parameters: t.function.parameters, strict: false }));
@@ -405,7 +416,7 @@ async function* streamResponses(
       }
       switch (ev?.type) {
         case 'response.output_text.delta':
-          if (typeof ev.delta === 'string' && ev.delta) yield { type: 'text', delta: ev.delta };
+          if (typeof ev.delta === 'string' && ev.delta) yield { type: 'text', delta: plainQuotes(ev.delta) };
           break;
         case 'response.output_item.done': {
           const item = ev.item;
