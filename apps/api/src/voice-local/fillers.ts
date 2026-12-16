@@ -148,6 +148,23 @@ export const THANKS_LINES = {
   pcm: ['Thank you well well.', 'I understand you, thank you.', 'I dey follow you, thank you.'],
 } as const;
 
+/**
+ * LOOKUP LINES ARE BACK, ONE PER REPLY (owner, 15 Dec 2026, replacing the 2 Dec
+ * "thank-you only"; the same rule as the customer-care line). Spitch takes
+ * about 2 s to make each new sentence (customer-care line's turn log, 13 Dec 2026), so a
+ * caller who asked a question heard 3–9 s of silence. Now, from the lines
+ * approved above (LOOKUP_LINES and the Hausa and Pidgin ones), played from disk:
+ * - after a caller's question (isCallerEnquiry), when the answer has not started
+ *   LOCAL_VOICE_ACK_AFTER_MS after they stopped; or
+ * - as a lookup tool (LOOKUP_TOOLS) starts, when the reply has not started.
+ * Still: at most one filler per reply (a thank-you or a lookup line, never
+ * both), none on words of distress, never the same lookup line twice in a call,
+ * no hold or warm lines, and never a lookup phrase in the model's instructions:
+ * the line plays them, the model does not say them. LOCAL_VOICE_LOOKUP_LINES=off
+ * returns to thank-you fillers only.
+ */
+export const LOOKUP_TOOLS: ReadonlySet<string> = new Set(['search-knowledge', 'check-booking', 'check-availability', 'payment-details', 'check-enrolment-status']);
+
 /** The thank-you pool for this call's language. */
 export function thanksPool(lang: 'en' | 'ha' | 'pcm' = 'en'): readonly string[] {
   return THANKS_LINES[lang] ?? THANKS_LINES.en;
@@ -156,6 +173,18 @@ export function thanksPool(lang: 'en' | 'ha' | 'pcm' = 'en'): readonly string[] 
 /** Whether the agent's last words to the caller asked them something: only then is their reply thanked. */
 export function agentAskedSomething(agentWords: string): boolean {
   return /\?\s*["”’']?\s*$/.test(agentWords.trim());
+}
+
+/**
+ * Whether the caller's words are an enquiry / information question rather than
+ * an answer to the agent's question. An enquiry is never thanked; it may get
+ * one lookup line instead (the 15 Dec 2026 rule above).
+ */
+const CALLER_ENQUIRY =
+  /\?\s*$|\b(who\s+(?:is|are|was|were)|what\s+(?:is|are|was|were|plans?|hospitals?|facilit(?:y|ies)|services?)|where\s+(?:is|are|can)|when\s+(?:is|was|will|did)|how\s+(?:do|does|did|can|much|many|long)|can\s+you\s+(?:tell|give|list|explain|check|help\s+me\s+find)|could\s+you\s+(?:tell|give|list|explain)|i\s+(?:also\s+)?(?:want|would\s+like|need)\s+to\s+know|tell\s+me\b|give\s+me\b|list\s+(?:of|the)\b|do\s+you\s+(?:know|have)\b|which\s+(?:hospital|facility|clinic|plan|office|lga)\b|wetin\s+be\b|abeg\s+tell\s+me\b|wane\s+ne\b|wace\s+ce\b|me\s+ne\s+ne\b|ina\s+ne\b)/i;
+
+export function isCallerEnquiry(words: string): boolean {
+  return CALLER_ENQUIRY.test(words.trim());
 }
 
 /** A line is not reused while it is among the last this many said. */
@@ -221,10 +250,12 @@ export function lookupPool(lang: 'en' | 'ha' | 'pcm' = 'en'): readonly string[] 
  * you, Amina." keeps the caller's name.
  */
 export function withoutEchoedAck(sentence: string): string {
-  const m = sentence.match(/^\s*(thank you|thanks|okay|ok|alright|all right|noted|i understand)\s*[,.!]\s+(\S+)(\s[\s\S]*)?$/i);
+  const m = sentence.match(
+    /^\s*(?:(?:okay|ok|alright|all right)\s*,\s*thank you|thank you(?:\s+for\s+(?:that(?:\s+information)?|confirming(?:\s+that)?|sharing(?:\s+that)?|letting\s+me\s+know))?|thanks|okay|ok|alright|all right|noted|i understand)\s*[,.!]\s+(\S+)(\s[\s\S]*)?$/i,
+  );
   if (!m) return sentence;
-  const first = m[2];
-  const rest = `${first}${m[3] ?? ''}`.trim();
+  const first = m[1];
+  const rest = `${first}${m[2] ?? ''}`.trim();
   if (/[,.!?;:]$/.test(first)) return sentence; // "Thank you, Amina." — a name, keep it
   if (rest.split(/\s+/).length < 3) return sentence;
   return rest.charAt(0).toUpperCase() + rest.slice(1);

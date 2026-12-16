@@ -1,7 +1,7 @@
 import { FRAME_BYTES, FRAME_MS } from './audiosocket';
 import { CallRecorder, forPlayback, rms, silence, toFrames } from './pcm';
-import { ALL_FILLERS, ALL_HAUSA_FILLERS, ALL_PIDGIN_FILLERS, agentAskedSomething, CHECK_IN_LINES, FOLLOW_UP_LINES, REASON_LINE_EN, REPEAT_LINES, isDistress, pickFiller, thanksPool, withoutEchoedAck } from './fillers';
-import { SentenceSplitter, type ChatMessage, type LlmEvent, type LlmUsage, type OnUsage, type ToolCall } from './llm';
+import { agentAskedSomething, ALL_FILLERS, ALL_HAUSA_FILLERS, ALL_PIDGIN_FILLERS, CHECK_IN_LINES, FOLLOW_UP_LINES, isCallerEnquiry, isDistress, LOOKUP_TOOLS, lookupPool, pickFiller, REASON_LINE_EN, REPEAT_LINES, thanksPool, withoutEchoedAck } from './fillers';
+import { type ChatMessage, type LlmEvent, type LlmUsage, type OnUsage, SentenceSplitter, TITLE_ABBREVIATIONS, type ToolCall } from './llm';
 import type { CachedSpeech } from './tts';
 import type { HausaTurnTranscriber, SttEvents, SttFactory, SttLanguage, SttStream } from './stt';
 import type { OpenAiTool } from './voice-tools';
@@ -109,6 +109,11 @@ export function languageChoice(said: string): CallLanguage | null {
   // "Also,". Match these phonetic mishearings ONLY as a standalone reply to
   // the language question, never inside a sentence ("I also want to report…").
   if (short && /^\s*(also|house|how sir|haws|haus)\s*(please|abeg)?\s*$/i.test(t.trim())) return 'ha';
+  // Customer-care line, real call on 15 Dec 2026 (local-f6fdd3b4): Deepgram English ASR heard a
+  // bare "Pidgin" as "agent" (causing the model to try booking a callback).
+  // Match ONLY as a standalone reply to the opening language question — never
+  // inside a sentence ("I want to speak to an agent").
+  if (short && /^\s*(agent|pageant|beijing)\s*(please|abeg)?\s*$/i.test(t.trim())) return 'pcm';
   return null;
 }
 
@@ -316,6 +321,14 @@ function ackAfterMs(): number {
   const n = Number(raw);
   return Number.isFinite(n) && n >= 150 ? n : ACK_AFTER_MS;
 }
+/**
+ * Lookup lines (owner, 15 Dec 2026; fillers.ts LOOKUP_LINES): on by default,
+ * LOCAL_VOICE_LOOKUP_LINES=off returns to thank-you fillers only.
+ */
+export function lookupLinesEnabled(): boolean {
+  const raw = process.env.LOCAL_VOICE_LOOKUP_LINES?.trim().toLowerCase();
+  return !(raw === 'off' || raw === '0' || raw === 'false');
+}
 // The lines themselves, and how each is chosen: fillers.ts.
 export { ALL_FILLERS, ALL_HAUSA_FILLERS, ALL_PIDGIN_FILLERS } from './fillers';
 /** After the caller carries on speaking: how long to wait for the rest of their words before answering what was said. */
@@ -521,6 +534,11 @@ export class VoiceSession {
   private loudSince = 0;
   private turnFirstAudio = 0;
   private ackTimer: NodeJS.Timeout | null = null;
+  /** When this turn's filler started playing, and which kind it was (for the turn log). */
+  private turnFillerAt = 0;
+  private turnFillerKind: 'thanks' | 'lookup' | null = null;
+  /** The first reply clip's Spitch timing this turn, when it was not from disk. */
+  private turnSpitchTiming: { queuedMs?: number; headersMs?: number; totalMs?: number } | null = null;
   private ackPlayedThisTurn = false;
   private holdTimer: NodeJS.Timeout | null = null;
   private lookupLinePlayedThisTurn = false;
@@ -1275,14 +1293,31 @@ export class VoiceSession {
     this.turnFirstAudio = 0;
     this.ackPlayedThisTurn = false;
     this.lookupLinePlayedThisTurn = false;
+    this.turnFillerAt = 0;
+    this.turnFillerKind = null;
+    this.turnSpitchTiming = null;
+    // Connect to the voice while the model thinks, so the first sentence does not pay for it (tts.ts SpitchTts.warm).
+    this.warmVoice('turn');
     if (this.holdTimer) clearTimeout(this.holdTimer);
-    // No hold line (owner, 2 Dec 2026: thank-you fillers only, fillers.ts THANKS_LINES).
+    // No hold line (owner, 2 Dec 2026). One filler per reply (fillers.ts): a thank-you or a lookup line.
     if (this.ackTimer) clearTimeout(this.ackTimer);
     const delay = ackAfterMs();
     if (delay <= 0) return;
-    // Only a reply to a question the agent asked is thanked, and never words of distress (owner, 2 Dec 2026).
+    const callerWords = lastCallerWords(this.messages);
+    // Never on words of distress (owner, 2 Dec 2026).
+    if (isDistress(callerWords)) return;
+    // A caller asking for information hears a lookup line if the answer is not ready (owner, 15 Dec 2026); a caller
+    // answering the agent's question hears a thank-you (2 Dec 2026). An enquiry is never thanked.
+    if (isCallerEnquiry(callerWords)) {
+      if (!lookupLinesEnabled()) return;
+      this.ackTimer = setTimeout(() => {
+        this.ackTimer = null;
+        this.playLookupLine('enquiry');
+      }, delay);
+      this.ackTimer.unref?.();
+      return;
+    }
     if (!agentAskedSomething(agentWordsBeforeCaller(this.messages))) return;
-    if (isDistress(lastCallerWords(this.messages))) return;
     this.ackTimer = setTimeout(() => {
       this.ackTimer = null;
       if (this.turnFirstAudio || this.outcome || this.playQueue.length || this.ackPlayedThisTurn || this.fillerAwaitingAnswer) return;
@@ -1292,9 +1327,49 @@ export class VoiceSession {
       const text = this.playFiller(thanksPool(this.activeLanguage));
       if (!text) return;
       this.ackPlayedThisTurn = true;
+      this.turnFillerAt = this.now();
+      this.turnFillerKind = 'thanks';
       this.deps.log('voice_local_ack', { text, ms: this.now() - this.turnStartedAt });
     }, delay);
     this.ackTimer.unref?.();
+  }
+
+  /**
+   * One lookup line (fillers.ts LOOKUP_LINES), when the reply has not started:
+   * `enquiry` at LOCAL_VOICE_ACK_AFTER_MS after a caller's question, `tool` as
+   * a lookup tool starts. Owner, 15 Dec 2026. At most one filler per reply,
+   * none on distress, never the same line twice in a call, and only lines
+   * already on disk (they are prerendered), so it plays at once.
+   */
+  private playLookupLine(trigger: 'enquiry' | 'tool'): void {
+    if (!lookupLinesEnabled() || ackAfterMs() <= 0) return;
+    if (!this.turnStartedAt || this.turnFirstAudio || this.outcome || this.playQueue.length) return;
+    if (this.ackPlayedThisTurn || this.lookupLinePlayedThisTurn || this.fillerAwaitingAnswer) return;
+    if (this.inGreeting()) return;
+    if (isDistress(lastCallerWords(this.messages))) return;
+    // Still making sound: they have not finished, and a filler now talks over them.
+    if (this.lastLoudAt && this.now() - this.lastLoudAt < ACK_QUIET_MS) return;
+    const unsaid = lookupPool(this.activeLanguage).filter((t) => !this.fillersSaid.includes(t));
+    const text = this.playFiller(unsaid);
+    if (!text) return;
+    if (this.ackTimer) clearTimeout(this.ackTimer);
+    this.ackTimer = null;
+    this.lookupLinePlayedThisTurn = true;
+    this.turnFillerAt = this.now();
+    this.turnFillerKind = 'lookup';
+    this.deps.log('voice_local_lookup_line', { text, trigger, ms: this.now() - this.turnStartedAt });
+  }
+
+  /** Warm the active voice's connection; the result is logged, never awaited. */
+  private warmVoice(when: 'turn' | 'tools'): void {
+    const voice = this.activeVoice() as Partial<CachedSpeech>;
+    if (typeof voice.warm !== 'function') return;
+    void voice
+      .warm()
+      .then((r) => {
+        if (r) this.deps.log('voice_local_spitch_warm', { when, ...r });
+      })
+      .catch(() => undefined);
   }
 
   /** One filler from `pool` in the active language's voice, from disk, never repeated. Null when none is on disk. */
@@ -1443,6 +1518,23 @@ export class VoiceSession {
       searchText += ` ${earlier}`;
     }
     try {
+      // The caller is saying goodbye: the approved farewell plays from disk at once and the call ends, with no model
+      // call in between (customer-care line, live call 1abfbbaa, 10 Dec 2026: the caller said thanks and goodbye, a thank-you filler came
+      // 3 s later, the model's farewell 9 s later, and the caller hung up mid-sentence). The `finally` below speaks
+      // farewellFor() and ends the call, as it does when the model calls end_call without a goodbye.
+      if (this.messages[this.messages.length - 1]?.role === 'user') {
+        const words = lastCallerWords(this.messages);
+        if (callerIsLeaving(words, agentWordsBeforeCaller(this.messages))) {
+          if (this.ackTimer) {
+            clearTimeout(this.ackTimer);
+            this.ackTimer = null;
+          }
+          this.spokenThisTurn = '';
+          this.hangupRequested = true;
+          this.deps.log('voice_local_caller_goodbye', { words: words.split(/\s+/).filter(Boolean).length, ms: this.now() - this.turnStartedAt });
+          return;
+        }
+      }
       // A question PLASCHEMA's records may answer: the line searches with the caller's own words and gives the
       // model the result with the question, so it answers in ONE call. 30 Nov 2026: such turns took two model
       // calls in a row (about 2.5 s each: decide to search, then answer), 6-10 s in all, and callers repeated
@@ -1608,6 +1700,8 @@ export class VoiceSession {
         let ran = { wrote: false, allOk: true, searched: false };
         if (calls.length) {
           ran = await this.runTools(calls, abort.signal);
+          // The model is asked again now: reconnect to the voice if the lookup outlasted the open connection.
+          this.warmVoice('tools');
           if (ran.wrote) wrote = true;
           allOk = ran.allOk;
         }
@@ -1866,7 +1960,8 @@ export class VoiceSession {
         allOk = false;
       }
       args = guard.args;
-      // No lookup line (owner, 2 Dec 2026: thank-you fillers only, at most one per reply).
+      // A lookup line while a lookup runs, if the reply has not started and no filler was played (owner, 15 Dec 2026).
+      if (LOOKUP_TOOLS.has(call.function.name)) this.playLookupLine('tool');
       const filler: NodeJS.Timeout | null = null;
       const started = this.now();
       let result: unknown;
@@ -1944,6 +2039,13 @@ export class VoiceSession {
         llm_cached_tokens: this.llmUsage.cached,
         chars: text.length,
         cached,
+        // What the caller heard first: a filler from disk, when one played before the reply.
+        filler: this.turnFillerKind,
+        filler_ms: this.turnFillerAt ? this.turnFillerAt - this.turnStartedAt : null,
+        // The first clip's Spitch request, when it was not from disk (tts.ts SpitchTiming).
+        spitch_queued_ms: this.turnSpitchTiming?.queuedMs ?? null,
+        spitch_headers_ms: this.turnSpitchTiming?.headersMs ?? null,
+        spitch_total_ms: this.turnSpitchTiming?.totalMs ?? null,
       });
     }
     this.enqueue(clip);
@@ -1963,9 +2065,11 @@ export class VoiceSession {
   }
 
   private sayPart(text: string, clause: boolean, signal: AbortSignal): void {
+    // The reply's first sentence: the caller is waiting for it, so it goes ahead of other calls' later sentences.
+    const urgent = !!this.turnStartedAt && !this.turnFirstSentence;
     if (this.turnStartedAt && !this.turnFirstSentence) this.turnFirstSentence = this.now();
     this.turnPendingSynths++;
-    const synth = this.activeVoice().speak(pronounced(text, undefined, this.activeLanguage), { personal: this.setup.personal, signal }).catch((err: any) => {
+    const synth = this.activeVoice().speak(pronounced(text, undefined, this.activeLanguage), { personal: this.setup.personal, signal, urgent }).catch((err: any) => {
       if (!signal.aborted) this.fail(`speech: ${err?.message ?? err}`);
       return null;
     });
@@ -1973,7 +2077,10 @@ export class VoiceSession {
       const r = await synth;
       this.turnPendingSynths = Math.max(0, this.turnPendingSynths - 1);
       if (!r || signal.aborted || this.outcome) return;
-      if (this.turnStartedAt && !this.turnFirstClip) this.turnFirstClip = this.now();
+      if (this.turnStartedAt && !this.turnFirstClip) {
+        this.turnFirstClip = this.now();
+        this.turnSpitchTiming = r.timing ?? null;
+      }
       const clip = forPlayback(r.audio);
       if (this.turnPlaybackStarted) {
         if (this.playQueue.length === 0) {
@@ -2314,7 +2421,13 @@ function factTokens(sentence: string): { names: string[]; numbers: string[] } {
       if (digits) numbers.push(digits);
       return;
     }
-    if (i === 0 || !/^\p{Lu}/u.test(bare) || bare.length < 3) return;
+    // The first word of a sentence is capitalised whatever it is: the first word of the piece, and a word after
+    // another sentence's end, since short sentences are spoken together ("…right. Could you…" held "could" as a
+    // name on the deploy test call, 14 Dec 2026). A full stop after a title ("Dr. Gyang") ends no sentence.
+    const prev = i > 0 ? words[i - 1] : '';
+    const opensSentence =
+      i === 0 || (/[.!?]["'”’)]*$/.test(prev) && !TITLE_ABBREVIATIONS.has(prev.replace(/[^\p{L}]/gu, '').toLowerCase()));
+    if (opensSentence || !/^\p{Lu}/u.test(bare) || bare.length < 3) return;
     for (const part of bare.split(/[-'’]/)) if (part.length >= 3 && !LINE_WORDS.has(part.toLowerCase())) names.push(part.toLowerCase());
   });
   return { names, numbers };
@@ -2518,9 +2631,16 @@ export const UNBACKED_CLAIM_NOTE =
  * directions ("Goodbye. [Ending the call now.]") and text formatting; every
  * character sent to the voice is read aloud. Square-bracketed asides, markdown
  * marks and ellipses go; the words stay.
+ *
+ * Tool arguments written as text go too. 14 Dec 2026 (conversation check C8, gpt-6.2-sol, 1 run of 50):
+ * the model wrote `{"fullName":"Joy Sunday"}Thank you, Joy Sunday.` in place of calling update-caller-profile.
+ * A JSON object, or the part of one a sentence split cut off, is never meant for the caller.
  */
 export function speakable(sentence: string): string {
   return sentence
+    .replace(/\{[^{}]*\{[^{}]*\}[^{}]*\}|\{[^{}]*\}/g, ' ')
+    .replace(/\{\s*"[^{}]*$/, ' ')
+    .replace(/^[^{}]*"\s*\}/, ' ')
     .replace(/\[[^\]]*\]/g, ' ')
     .replace(/[*_#`~|<>]/g, ' ')
     .replace(/(\.\s*){2,}|…/g, ', ')
@@ -2773,6 +2893,33 @@ export function spellingPatienceMs(): number {
 }
 
 /** The agent's most recent spoken words in the history. */
+/** Words that only ever close a call. */
+const FAREWELL_WORDS =
+  /\b(good\s*-?\s*bye|bye(?:[\s-]*bye)?|take\s+care|have\s+a\s+(?:nice|good|great|pleasant|blessed)\s+(?:day|evening|night|weekend)|good\s*night|sai\s+an\s*jima|sai\s+wani\s+lokaci|sai\s+anjima)\b/i;
+/** Answers that close a call only when the agent has just asked whether there is anything else. */
+const DONE_ANSWER =
+  /^(?:(?:no|nope|nah|okay|ok|alright|all\s+right)\b[\s,.!]*)*(?:thank(?:s| you)(?:\s+(?:so|very)\s+much)?[\s,.!]*)?(?:no|nope|nothing(?:\s+(?:else|more))?|that'?s\s+all|that\s+is\s+all|that'?s\s+it|i'?m\s+(?:fine|good|okay|ok|done)|i\s+am\s+(?:fine|good|okay|ok|done)|we(?:'re|\s+are)\s+(?:done|good)|(?:you\s+(?:can|may)\s+)?(?:end|drop)\s+(?:the\s+)?call|a'?a|babu|ba\s+komai|i\s+dey\s+okay|na\s+all)\b/i;
+/** The agent's closing question (PHASE 10, or the line's own FOLLOW_UP_LINES.more). */
+// Not "something else": the language check asks "…or did you say something else?" (confirmLanguageSwitchPrompt).
+const CLOSING_QUESTION = /\b(anything\s+else|any\s+other\s+(?:thing|matter|issue|question)|end\s+the\s+call|akwai\s+wani\s+abu\s+kuma)\b/i;
+/** Words that mean the caller is not finished, whatever else they say. */
+const NOT_FINISHED = /\b(but|before|wait|another|also|question|what|who|where|when|why|how|which|wetin|tell|can\s+you|could\s+you|one\s+more|again|still|problem\s+with|complain\w*|report\w*|help\s+me|please\s+help)\b/i;
+
+/**
+ * Whether the caller is ending the call: a short reply with a farewell word ("Thank you, bye."), or, after the
+ * agent asked whether there is anything else, a reply that says no ("No, that's all, thank you."). Never a
+ * question, distress, or words that add something ("Okay bye, but one more thing"). A read-back the caller is
+ * confirming ("Is that correct?") is left to the model, which still has to record the report.
+ */
+export function callerIsLeaving(callerWords: string, agentWordsBefore: string): boolean {
+  const words = callerWords.trim();
+  if (!words || words.split(/\s+/).length > 14) return false;
+  if (isCallerEnquiry(words) || isDistress(words) || NOT_FINISHED.test(words)) return false;
+  if (/\b(correct|right|confirm|did\s+i\s+get)\b/i.test(agentWordsBefore) && !CLOSING_QUESTION.test(agentWordsBefore)) return false;
+  if (FAREWELL_WORDS.test(words)) return true;
+  return agentAskedSomething(agentWordsBefore) && CLOSING_QUESTION.test(agentWordsBefore) && DONE_ANSWER.test(words);
+}
+
 export function lastAgentWords(messages: ChatMessage[]): string {
   for (let i = messages.length - 1; i >= 0; i--) {
     const m = messages[i];

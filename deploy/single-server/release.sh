@@ -75,7 +75,10 @@ ci_state() {
   fi
   python3 -c '
 import json, sys
-runs = json.loads(sys.argv[1]).get("check_runs", [])
+# Ignore the jobs of the scheduled keep-warm workflow ("ping", "Production monitor"): a
+# transient failure during a container restart or rollback attaches a red run to HEAD
+# even when CI is green.
+runs = [r for r in json.loads(sys.argv[1]).get("check_runs", []) if r.get("name") not in ("ping", "Production monitor")]
 required = sys.argv[2].split()
 if not runs: print("pending:no CI results yet"); sys.exit()
 done = [r for r in runs if r.get("status") == "completed"]

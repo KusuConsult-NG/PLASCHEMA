@@ -258,10 +258,12 @@ describe('voice-local: a whole call over AudioSocket', () => {
       expect(toolReply ?? note).toBeTruthy();
       expect(JSON.parse(toolReply ? toolReply.content : String(note.content).slice(PREFETCHED_SEARCH_NOTE.length + 1))).toHaveProperty('ok');
 
-      // The caller is done; the model says goodbye and calls end_call.
+      // The caller is done: the line plays the approved farewell itself, with no model call, and hangs up.
+      const asked = modelCalls.length;
       stt.events!.onFinal('No thank you, goodbye.', true);
       await pbx.closed; // the server ended the AudioSocket leg
-      expect(assistant.said.slice(-2)).toEqual(['Thank you for calling.', 'Goodbye.']);
+      expect(modelCalls.length).toBe(asked);
+      expect(assistant.said.slice(-2)).toEqual(['Take good care of yourself.', 'Goodbye.']);
     } finally {
       pbx.stop();
     }
@@ -1138,6 +1140,14 @@ describe('voice-local: parts', () => {
     expect(speakable('[Ending the call now.]')).toBe('');
     expect(speakable('Your reference is **48213**.')).toBe('Your reference is 48213.');
     expect(speakable('Let me check... one moment.')).toBe('Let me check, one moment.');
+    // Tool arguments the model wrote as text (gpt-6.2-sol, 14 Dec 2026) are never read out, whole or cut by a sentence split.
+    expect(speakable('{"fullName":"Joy Sunday"}Thank you, Joy Sunday.')).toBe('Thank you, Joy Sunday.');
+    expect(speakable('{"lga":"Jos South","notes":{"a":"b"}} Which community are you calling from?')).toBe('Which community are you calling from?');
+    expect(speakable('Thank you. {"notes":"Caller asked about')).toBe('Thank you.');
+    expect(speakable('roads in Jos."} Which community are you calling from?')).toBe('Which community are you calling from?');
+    expect(speakable('{"fullName":"Joy Sunday"}')).toBe('');
+    // Ordinary speech with quotes is untouched.
+    expect(speakable('You said "Rantya", is that right?')).toBe('You said "Rantya", is that right?');
     expect(speakable('Thank you, Steven.')).toBe('Thank you, Steven.');
     expect(ALL_FILLERS.every((a) => a.split(/\s+/).length >= 2)).toBe(true);
   });
