@@ -135,6 +135,7 @@ export default function TelephonyPage() {
     } catch {}
   }, []);
 
+  const isOwner = role === 'OWNER';
   const isAdmin = role === 'OWNER' || role === 'ADMIN';
 
   const fetchCallLogs = useCallback(async () => {
@@ -546,8 +547,8 @@ export default function TelephonyPage() {
         )}
       </div>
 
-      {/* Provider Selection & Readiness (Owners / Administrators only) */}
-      {isAdmin && (
+      {/* Provider Selection & Readiness (Technical Owners only) */}
+      {isOwner && (
         <>
           <div className="grid grid-cols-1 lg:grid-cols-3 gap-6">
             <div className="lg:col-span-2 rounded-2xl p-6 border border-slate-200 dark:border-slate-800 space-y-6" style={{ background: 'rgba(255,255,255,0.03)' }}>
