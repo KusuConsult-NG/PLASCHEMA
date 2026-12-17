@@ -181,7 +181,7 @@ export function agentAskedSomething(agentWords: string): boolean {
  * one lookup line instead (the 15 Dec 2026 rule above).
  */
 const CALLER_ENQUIRY =
-  /\?\s*$|\b(who\s+(?:is|are|was|were)|what\s+(?:is|are|was|were|plans?|hospitals?|facilit(?:y|ies)|services?)|where\s+(?:is|are|can)|when\s+(?:is|was|will|did)|how\s+(?:do|does|did|can|much|many|long)|can\s+you\s+(?:tell|give|list|explain|check|help\s+me\s+find)|could\s+you\s+(?:tell|give|list|explain)|i\s+(?:also\s+)?(?:want|would\s+like|need)\s+to\s+know|tell\s+me\b|give\s+me\b|list\s+(?:of|the)\b|do\s+you\s+(?:know|have)\b|which\s+(?:hospital|facility|clinic|plan|office|lga)\b|wetin\s+be\b|abeg\s+tell\s+me\b|wane\s+ne\b|wace\s+ce\b|me\s+ne\s+ne\b|ina\s+ne\b)/i;
+  /\?\s*$|\b(who\s+(?:is|are|was|were)|what\s+(?:is|are|was|were|about|plans?|hospitals?|facilit(?:y|ies)|services?)|where\s+(?:is|are|can)|when\s+(?:is|was|will|did)|how\s+(?:do|does|did|can|much|many|long|about)|can\s+you\s+(?:tell|give|list|explain|check|help\s+me\s+find)|could\s+you\s+(?:tell|give|list|explain)|i\s+(?:also\s+)?(?:want|would\s+like|need)\s+to\s+know|find(?:ing)?\s+out\b|looking\s+for\b|ask(?:ing)?\s+about\b|details?\s+(?:on|about)\b|information\s+(?:on|about)\b|updates?\s+(?:on|about)\b|status\s+of\b|tell\s+me\b|give\s+me\b|list\s+(?:of|the)\b|do\s+you\s+(?:know|have)\b|which\s+(?:hospital|facility|clinic|plan|office|lga)\b|wetin\s+be\b|abeg\s+tell\s+me\b|wane\s+ne\b|wace\s+ce\b|me\s+ne\s+ne\b|ina\s+ne\b)/i;
 
 export function isCallerEnquiry(words: string): boolean {
   return CALLER_ENQUIRY.test(words.trim());
@@ -247,9 +247,21 @@ export function lookupPool(lang: 'en' | 'ha' | 'pcm' = 'en'): readonly string[] 
  * After a filler, the reply's own opening "Thank you." / "Okay," would be
  * heard twice in a row ("Thank you for that. Thank you. Which ward…"). That
  * opening is dropped, but only where what follows is a full clause: "Thank
- * you, Amina." keeps the caller's name.
+ * you, Amina." keeps the caller's name unless `stripNameThanks` is set (when a
+ * thank-you filler already played this turn and another sentence follows).
  */
-export function withoutEchoedAck(sentence: string): string {
+export function withoutEchoedAck(sentence: string, opts?: { stripNameThanks?: boolean }): string {
+  if (opts?.stripNameThanks) {
+    const named = sentence.match(
+      /^\s*(?:(?:okay|ok|alright|all right)\s*,\s*)?(?:thank you|thanks)(?:\s+for\s+(?:that(?:\s+information)?|confirming(?:\s+that)?|sharing(?:\s+that)?|letting\s+me\s+know))?\s*,\s*[A-Za-z][A-Za-z'-]{1,24}\s*[.!]\s+([\s\S]+)$/i,
+    );
+    if (named) {
+      const rest = named[1].trim();
+      if (rest.split(/\s+/).length >= 3) {
+        return rest.charAt(0).toUpperCase() + rest.slice(1);
+      }
+    }
+  }
   const m = sentence.match(
     /^\s*(?:(?:okay|ok|alright|all right)\s*,\s*thank you|thank you(?:\s+for\s+(?:that(?:\s+information)?|confirming(?:\s+that)?|sharing(?:\s+that)?|letting\s+me\s+know))?|thanks|okay|ok|alright|all right|noted|i understand)\s*[,.!]\s+(\S+)(\s[\s\S]*)?$/i,
   );

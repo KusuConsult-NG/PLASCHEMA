@@ -590,14 +590,17 @@ export class SpitchTts implements SpeechEngine {
       if (synthOpts.timing) synthOpts.timing.queuedMs = Date.now() - queuedAt;
       let lastErr = '';
       const format = process.env.SPITCH_TTS_FORMAT?.trim().toLowerCase() === 'wav' ? 'wav' : 'pcm_s16le';
+      const retainData = process.env.SPITCH_DATA_RETENTION?.trim().toLowerCase() === 'true';
       for (let tries = 0; tries < 3; tries++) {
         sentAt = Date.now();
+        const headers: Record<string, string> = {
+          Authorization: `Bearer ${this.opts.key}`,
+          'Content-Type': 'application/json',
+        };
+        if (!retainData) headers['X-Data-Retention'] = 'false';
         const res = await fetch(`${this.baseUrl}/v1/speech`, {
           method: 'POST',
-          headers: {
-            Authorization: `Bearer ${this.opts.key}`,
-            'Content-Type': 'application/json',
-          },
+          headers,
           body: JSON.stringify({
             text: clean,
             language: this.language,
@@ -634,7 +637,10 @@ export class SpitchTts implements SpeechEngine {
 
         const handleRawChunk = (buf: Buffer) => {
           if (!buf.length) return;
-          if (firstChunkMs === undefined) firstChunkMs = Date.now() - sentAt;
+          if (firstChunkMs === undefined) {
+            firstChunkMs = Date.now() - sentAt;
+            if (synthOpts.timing) synthOpts.timing.firstChunkMs = firstChunkMs;
+          }
           if (mode === 'unknown') {
             mode = buf.length >= 4 && buf.toString('ascii', 0, 4) === 'RIFF' ? 'wav' : 'pcm';
           }
