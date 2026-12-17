@@ -17,6 +17,7 @@
 export type Role = 'OWNER' | 'ADMIN' | 'AGENT' | 'VIEWER' | 'PROVIDER';
 
 const ALL_ROLES: Role[] = ['OWNER', 'ADMIN', 'AGENT', 'VIEWER', 'PROVIDER'];
+const OWNERS: Role[] = ['OWNER'];
 const ADMINS: Role[] = ['OWNER', 'ADMIN'];
 const DESK: Role[] = ['OWNER', 'ADMIN', 'AGENT'];
 const ANALYTICS_VIEWERS: Role[] = ['OWNER', 'ADMIN', 'VIEWER'];
@@ -58,9 +59,9 @@ export const SCREENS: Record<string, { view: Role[]; write: Role[]; label: strin
   '/knowledge':           { view: ADMINS,               write: ADMINS,               label: 'Knowledge Base' },
   '/analytics':           { view: ANALYTICS_VIEWERS,    write: ADMINS,               label: 'Insights' },
   '/telephony':           { view: DESK,                 write: DESK,                 label: 'Telephone Service' },
-  '/agent-provisioning':  { view: ADMINS,               write: ADMINS,               label: 'Agent Provisioning' },
+  '/agent-provisioning':  { view: OWNERS,               write: OWNERS,               label: 'Agent Provisioning' },
   '/settings':            { view: ADMINS,               write: ADMINS,               label: 'Settings' },
-  '/system-health':       { view: ADMINS,               write: ADMINS,               label: 'System Health' },
+  '/system-health':       { view: OWNERS,               write: OWNERS,               label: 'System Health' },
 };
 
 /** The signed-in member's role, as the stored session reports it. */

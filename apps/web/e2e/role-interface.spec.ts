@@ -99,14 +99,29 @@ async function openAs(page: Page, member: Member & { providerFacility?: string |
   await page.waitForLoadState('networkidle');
 }
 
-const ADMIN_ONLY = ['Enrollee Notices', 'Agent Provisioning', 'System Health'];
+const OWNER_ONLY = ['Agent Provisioning', 'System Health'];
+const ADMIN_ONLY = ['Enrollee Notices', ...OWNER_ONLY];
 
-test('an administrator still sees the whole dashboard', async ({ page }) => {
-  await openAs(page, await seedMember('ADMIN'));
+test('an owner still sees the whole dashboard including technical screens', async ({ page }) => {
+  await openAs(page, await seedMember('OWNER'));
   const nav = page.locator('nav');
   for (const label of [...ADMIN_ONLY, 'Enrolment Appointments', 'Callbacks', 'Enrollees']) {
     await expect(nav.getByText(label, { exact: false }).first()).toBeVisible({ timeout: 15000 });
   }
+});
+
+test('an agency administrator sees operational screens without developer/infrastructure menus', async ({ page }) => {
+  await openAs(page, await seedMember('ADMIN'));
+  const nav = page.locator('nav');
+  for (const label of ['Enrollee Notices', 'Enrolment Appointments', 'Callbacks', 'Enrollees', 'Settings']) {
+    await expect(nav.getByText(label, { exact: false }).first()).toBeVisible({ timeout: 15000 });
+  }
+  for (const label of OWNER_ONLY) {
+    await expect(nav.getByText(label, { exact: false })).toHaveCount(0);
+  }
+
+  await page.goto('/system-health');
+  await page.waitForURL('**/', { timeout: 15000 });
 });
 
 test('a front-desk officer is not offered the agency administration or provider screens', async ({ page }) => {
