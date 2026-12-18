@@ -553,10 +553,10 @@ describe('voice-local: a whole call over AudioSocket', () => {
       }
     };
     try {
-      const pool = THANKS_LINES.en.length;
-      const answers = Array.from({ length: pool + 2 }, (_, i) => `Answer number ${i}.`);
-      const calm = await call('+2348031110041', 'I want to ask about the carnival.', answers, (i) => Math.min(i + 1, pool));
-      expect(new Set(calm).size).toBe(pool); // never repeated: once all are used, silence rather than a repeat
+      const answers = ['Answer number 0.', 'Answer number 1.', 'Answer number 2.'];
+      // Strict per-call thank-you cap (PR #253): at most 1 thank-you filler per entire call.
+      const calm = await call('+2348031110041', 'I want to ask about the carnival.', answers, () => 1);
+      expect(calm).toHaveLength(1);
       for (const line of calm) expect(THANKS_LINES.en).toContain(line); // thank-yous only
       // The reply after a filler does not open with "Thank you." again.
       expect(assistant.said.some((t) => /^Which ward is number \d+ in\?$/.test(t))).toBe(true);
