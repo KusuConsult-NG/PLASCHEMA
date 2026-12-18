@@ -2,6 +2,7 @@ import { Injectable, NotFoundException, OnModuleDestroy, OnModuleInit } from '@n
 import { prisma, outboundContactHoursFrom, mayContactNow, withWhatsAppCredentials } from '@ace/database';
 import { WhatsAppCloudClient } from '@ace/whatsapp-sdk';
 import { AceLogger } from '../config/logger';
+import { TermiiService } from '../messaging/termii.service';
 
 const log = new AceLogger('RenewalReminderService');
 
@@ -314,7 +315,7 @@ export class RenewalReminderService implements OnModuleInit, OnModuleDestroy {
     organizationId: string,
     contactId: string,
     opts?: { stageKey?: string },
-  ): Promise<{ ok: true; channel: 'whatsapp' | 'logged'; sentAt: string; message: string }> {
+  ): Promise<{ ok: true; channel: 'whatsapp' | 'sms' | 'logged'; sentAt: string; message: string }> {
     const contact = await prisma.contact.findFirst({
       where: { id: contactId, organizationId },
     });
@@ -332,7 +333,7 @@ export class RenewalReminderService implements OnModuleInit, OnModuleDestroy {
       `Hello ${contact.fullName}, your ${planType} coverage with PLASCHEMA expires on ${expiresAt}. ` +
       `${renewHint} Keep your healthcare access uninterrupted.`;
 
-    let channel: 'whatsapp' | 'logged' = 'logged';
+    let channel: 'whatsapp' | 'sms' | 'logged' = 'logged';
     try {
       const rawConfig = await prisma.whatsAppConfig.findFirst({ where: { organizationId } });
       const config = rawConfig ? withWhatsAppCredentials(rawConfig) : null;
@@ -352,6 +353,20 @@ export class RenewalReminderService implements OnModuleInit, OnModuleDestroy {
         contactId,
         error: err instanceof Error ? err.message : String(err),
       });
+    }
+
+    if (channel === 'logged' && contact.phoneNumber) {
+      const termii = new TermiiService();
+      if (termii.isConfigured()) {
+        const smsRes = await termii.sendSms({
+          to: contact.phoneNumber,
+          message,
+          channel: 'dnd',
+        });
+        if (smsRes.ok) {
+          channel = 'sms';
+        }
+      }
     }
 
     const sentAt = new Date().toISOString();

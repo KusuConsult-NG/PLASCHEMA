@@ -6,6 +6,7 @@ import {
   emailProviderProblem,
 } from '../common/mailer';
 import { AceLogger } from '../config/logger';
+import { TermiiService } from '../messaging/termii.service';
 
 const log = new AceLogger('AppointmentReminderService');
 
@@ -409,17 +410,22 @@ export class AppointmentReminderService implements OnModuleInit, OnModuleDestroy
 
   private async sendSmsNotification(phoneNumber?: string, message?: string): Promise<boolean> {
     if (!phoneNumber || !message) return false;
-    // HONESTY: no SMS gateway is integrated yet — this used to log
-    // 'sms_reminder_sent', which read as a delivered SMS in the logs.
-    log.warn('sms_reminder_skipped_no_provider', {
-      phoneNumber,
-      reason: 'No SMS provider integrated — wire Twilio/Africa\'s Talking SMS here',
-      intendedMessage: message.slice(0, 120),
-    });
-    // FALSE, and the callers now act on it. While this is a stub every tier
-    // that depends on it releases its marker, so a booking stops recording
-    // reminders that no gateway exists to deliver.
-    return false;
+    const termii = new TermiiService();
+    if (!termii.isConfigured()) {
+      log.warn('sms_reminder_skipped_no_provider', {
+        phoneNumber,
+        reason: 'TERMII_API_KEY is not configured',
+        intendedMessage: message.slice(0, 120),
+      });
+      return false;
+    }
+    const res = await termii.sendSms({ to: phoneNumber, message, channel: 'dnd' });
+    if (!res.ok) {
+      log.warn('sms_reminder_termii_failed', { phoneNumber, error: res.error });
+      return false;
+    }
+    log.info('sms_reminder_sent_via_termii', { phoneNumber, messageId: res.messageId });
+    return true;
   }
 
   /**

@@ -27,6 +27,7 @@ import { EnrolmentModule } from './enrolment/enrolment.module';
 import { PaymentsModule } from './payments/payments.module';
 import { FilesModule } from './files/files.module';
 import { PortalModule } from './portal/portal.module';
+import { TermiiModule } from './messaging/termii.module';
 
 @Module({
   imports: [
@@ -57,6 +58,7 @@ import { PortalModule } from './portal/portal.module';
     PaymentsModule,
     FilesModule,
     PortalModule,
+    TermiiModule,
     AuthModule,
     OrganizationsModule,
     PlatformModule,

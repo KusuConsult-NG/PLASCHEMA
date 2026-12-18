@@ -4,6 +4,7 @@ import { SELFIE_MAX_UPLOAD_ATTEMPTS, createSelfieRequest, hashSelfieToken, prism
 import { WhatsAppCloudClient } from '@ace/whatsapp-sdk';
 import { MessageSender } from '@ace/shared-types';
 import { AceLogger } from '../config/logger';
+import { TermiiService } from '../messaging/termii.service';
 import { SELFIE_BUCKET, deleteObject, signedUrl, uploadObject } from '../common/object-storage';
 import { MAX_IMAGE_BYTES, inspectImage } from '../common/image-validation';
 
@@ -47,6 +48,9 @@ export class OnboardingService {
     );
     if (waConfig?.phoneNumberId && waConfig?.accessToken) {
       return 'WHATSAPP';
+    }
+    if (process.env.TERMII_API_KEY?.trim()) {
+      return 'SMS';
     }
     if (process.env.TWILIO_ACCOUNT_SID?.trim() && process.env.TWILIO_AUTH_TOKEN?.trim() && process.env.TWILIO_PHONE_NUMBER?.trim()) {
       return 'SMS';
@@ -308,7 +312,29 @@ export class OnboardingService {
       }
     }
 
-    // 2. Automatic SMS fallback when no WhatsApp number is set or WhatsApp fails
+    // 2. Automatic Termii SMS (DND) fallback when no WhatsApp number is set or WhatsApp fails
+    const termii = new TermiiService();
+    if (termii.isConfigured()) {
+      const smsBody = `Hi ${firstName}, this is ${agency}. To complete your registration${reason}, please upload your photograph:\n${uploadUrl}${paymentSection}${helpline}`;
+      const termiiRes = await termii.sendSms({
+        to: contact.phoneNumber,
+        message: smsBody,
+        channel: 'dnd',
+      });
+      if (termiiRes.ok) {
+        log.info('selfie_link_sent_via_termii_sms', {
+          organizationId,
+          contactId: contact.id,
+          to: contact.phoneNumber,
+          messageId: termiiRes.messageId,
+          encoding: termiiRes.encoding,
+        });
+        return { delivered: true, via: 'SMS', note: 'Sent via Termii SMS.' };
+      }
+      log.warn('termii_sms_delivery_failed', { error: termiiRes.error });
+    }
+
+    // 3. Secondary Twilio SMS fallback
     const twilioSid = process.env.TWILIO_ACCOUNT_SID?.trim();
     const twilioToken = process.env.TWILIO_AUTH_TOKEN?.trim();
     const twilioFrom = process.env.TWILIO_PHONE_NUMBER?.trim();

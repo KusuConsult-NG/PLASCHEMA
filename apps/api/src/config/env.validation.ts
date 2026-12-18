@@ -156,6 +156,11 @@ export const ENV_SPECS: EnvSpec[] = [
   { key: 'CALLBACK_AUTO_DIAL', required: false, description: 'Set to 1 to ring every due callback automatically. OFF by default: an officer rings the enrollee from the Callbacks page with the update they are owed' },
   { key: 'TWILIO_ACCOUNT_SID', required: false, description: 'Twilio Account SID (SMS photo-link fallback and optional telephony)' },
   { key: 'TWILIO_AUTH_TOKEN', required: false, description: 'Twilio Auth Token (SMS photo-link fallback and optional telephony)' },
+  { key: 'TERMII_API_KEY', required: false, description: 'Termii live API key for Nigerian bulk SMS, DND transactional SMS, and WhatsApp messaging' },
+  { key: 'TERMII_BASE_URL', required: false, description: 'Termii API base URL (default https://v3.api.termii.com)' },
+  { key: 'TERMII_SENDER_ID', required: false, description: 'Approved Termii alphanumeric Sender ID, 3-11 chars (default PLASCHEMA)' },
+  { key: 'TERMII_SMS_CHANNEL', required: false, description: 'Default Termii SMS route: dnd (transactional, default) or generic' },
+  { key: 'TERMII_WHATSAPP_DEVICE_ID', required: false, description: 'Termii WhatsApp Device ID for Meta-approved template messages (/api/send/template)' },
   { key: 'TELNYX_PUBLIC_KEY', required: false, description: 'Telnyx Ed25519 public key (required to verify Telnyx webhooks)' },
   // ── Email, over HTTPS, from whichever provider is configured ──────────────
   //

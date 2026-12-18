@@ -8,6 +8,7 @@ import { randomBytes } from 'crypto';
 import { prisma, withWhatsAppCredentials } from '@ace/database';
 import { WhatsAppCloudClient } from '@ace/whatsapp-sdk';
 import { AceLogger } from '../config/logger';
+import { TermiiService } from '../messaging/termii.service';
 import { PlaschemaEnrolmentService, type FinalizeOutcome } from '../enrolment/enrolment.service';
 import type { PaymentProvider, PaymentTransactionStatus } from './payment-provider.interface';
 import { PaystackPaymentProvider, UnconfiguredPaymentProvider } from './paystack.provider';
@@ -631,19 +632,6 @@ export class PaymentsService {
       enrolleeId?: string;
     },
   ) {
-    const rawConfig = await prisma.whatsAppConfig.findFirst({ where: { organizationId } });
-    const config = rawConfig ? withWhatsAppCredentials(rawConfig) : null;
-    if (!config?.phoneNumberId || !config?.accessToken || !contact.phoneNumber) return;
-
-    const to = contact.phoneNumber.replace(/[^0-9]/g, '');
-    if (!to) return;
-
-    const client = new WhatsAppCloudClient({
-      phoneNumberId: config.phoneNumberId,
-      accessToken: config.accessToken,
-      verifyToken: config.webhookVerifyToken ?? '',
-    });
-
     const lines = [
       `PLASCHEMA Electronic Payment Receipt`,
       `Receipt No: ${details.receiptNumber}`,
@@ -654,7 +642,30 @@ export class PaymentsService {
       ...(details.enrolleeId ? [`Enrollee ID: ${details.enrolleeId}`] : []),
       `Thank you for contributing to the Plateau State Contributory Healthcare Scheme. Helpline: 0700-700-1111.`,
     ];
-    await client.sendTextMessage(to, lines.join('\n')).catch(() => {});
+
+    const rawConfig = await prisma.whatsAppConfig.findFirst({ where: { organizationId } });
+    const config = rawConfig ? withWhatsAppCredentials(rawConfig) : null;
+    const to = contact.phoneNumber ? contact.phoneNumber.replace(/[^0-9]/g, '') : '';
+
+    if (config?.phoneNumberId && config?.accessToken && to) {
+      const client = new WhatsAppCloudClient({
+        phoneNumberId: config.phoneNumberId,
+        accessToken: config.accessToken,
+        verifyToken: config.webhookVerifyToken ?? '',
+      });
+      await client.sendTextMessage(to, lines.join('\n')).catch(() => {});
+      return;
+    }
+
+    // Fallback to Termii DND SMS when Meta WhatsApp is not configured (₦ -> NGN auto-normalized)
+    const termii = new TermiiService();
+    if (termii.isConfigured() && contact.phoneNumber) {
+      await termii.sendSms({
+        to: contact.phoneNumber,
+        message: lines.join('\n'),
+        channel: 'dnd',
+      });
+    }
   }
 
   private async findContactByReference(reference: string, organizationId?: string) {
