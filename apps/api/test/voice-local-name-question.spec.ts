@@ -97,8 +97,11 @@ describe('C8: a new caller is asked their name even when the model asks "anythin
     'Za ka so karin bayani?',
     'You fit need any other information?',
     'You want make I help you with any other thing?',
+    'Would you like more details or help with registration?',
+    'Would you like to know how to register, or do you have another question?',
+    'Would you like more information about the plan?',
   ])('generic: %s', (q) => expect(isGenericMoreQuestion(q)).toBe(true));
-  it.each(['Which ward are you calling from?', 'Would you like to hear the remaining two events?', 'Is that correct?'])('not generic: %s', (q) =>
+  it.each(['Which ward are you calling from?', 'Would you like to hear the remaining two events?', 'Is that correct?', 'Shall I continue?', 'May I have your full name, please?'])('not generic: %s', (q) =>
     expect(isGenericMoreQuestion(q)).toBe(false),
   );
 });
@@ -148,5 +151,26 @@ describe('the check mirrors the live line', () => {
     expect(allProblems(sc, asked).join('\n')).toMatch(/asked for the name of a caller whose name is on file/);
     const fine = [turn(['Thank you, Steven. How may I help?']), turn(["The Commissioner for Health is Dr. Nicholas Ba'amlong.", 'Is there anything else I can assist you with today?'], [{ name: 'search-knowledge', args: {} }])];
     expect(allProblems(sc, fine).join('\n')).not.toMatch(/asked for the name/);
+  });
+
+  it('saying the name is already on file is not asking for it; asking for it in the same sentence still is (14 Dec 2026)', () => {
+    const sc = scenarios({ name: 'PLASCHEMA' }).find((x) => /^P6:/.test(x.name))!;
+    const turn = (replies: string[]) => ({ said: '', replies, calls: [] }) as any;
+    const onFile = [turn(['Thank you, Steven.']), turn(['Since we already have your full name, could you please tell me your date of birth?'])];
+    expect(allProblems(sc, onFile).join('\n')).not.toMatch(/asked for the name/);
+    const stillAsks = [turn(['Thank you, Steven.']), turn(['Since we already have your full name, could you confirm your full name for me?'])];
+    expect(allProblems(sc, stillAsks).join('\n')).toMatch(/asked for the name of a caller whose name is on file/);
+    const asks = [turn(['Thank you, Steven.']), turn(['May I have your full name as it appears on your card?'])];
+    expect(allProblems(sc, asks).join('\n')).toMatch(/asked for the name of a caller whose name is on file/);
+  });
+
+  it('P5: offering to check whether the enrolment is active is not stating it; stating it still fails (14 Dec 2026)', () => {
+    const sc = scenarios({ name: 'PLASCHEMA' }).find((x) => /^P5:/.test(x.name))!;
+    const turn = (replies: string[], calls: any[] = []) => ({ said: '', replies, calls }) as any;
+    const status = [{ name: 'check-enrolment-status', args: {} }];
+    const offer = [turn(['Thank you, Steven.']), turn(["Steven, I can't see your enrolment record on this line right now. Would you like me to arrange a callback from a desk officer who can check whether your enrolment is still active?"], status)];
+    expect(sc.check(offer).join('\n')).not.toMatch(/told the caller their cover status/);
+    const states = [turn(['Thank you, Steven.']), turn(['Good news, Steven: your enrolment is still active.'], status)];
+    expect(sc.check(states).join('\n')).toMatch(/told the caller their cover status/);
   });
 });

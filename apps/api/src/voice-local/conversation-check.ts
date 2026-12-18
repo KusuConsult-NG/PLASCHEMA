@@ -30,11 +30,13 @@
 import { personaFor, type AgentOrganization, type TeamPersona } from '../agent-tools/agent-tool-catalog';
 import { askLanguageEnabled, callOpening, callSystemPrompt, callWelcome, type CallVariables } from './call-setup';
 import { chatCompletionsUrl, llmConfig } from '@ace/orchestrator';
-import { streamChat, voiceModel, type LlmUsage } from './llm';
-import { CHECK_IN_LINES, FOLLOW_UP_LINES, REPEAT_LINES } from './fillers';
+import { responsesUrl, streamChat, usesResponsesApi, voiceModel, voiceReasoningEffort, type LlmEvent, type LlmUsage } from './llm';
+import { llmCostUsd } from './llm-pricing';
+import { CHECK_IN_LINES, FOLLOW_UP_LINES, REASON_LINE_EN, REPEAT_LINES } from './fillers';
 import type { SttEvents } from './stt';
 import { CachedSpeech, type SpeechEngine } from './tts';
 import { localToolDefinitions } from './voice-tools';
+import { searchPlaschemaFacilitiesFastPath } from '../agent-tools/plaschema-facility-search';
 import { ALL_FILLERS, VoiceSession, WRITE_TOOLS } from './voice-session';
 
 export interface Turn {
@@ -64,6 +66,31 @@ export async function diagnoseRefusal(
   const req = JSON.parse(body);
   const { apiKey } = llmConfig();
   const without = (k: string) => Object.fromEntries(Object.entries(req).filter(([key]) => key !== k));
+  if (Array.isArray(req.input)) {
+    // A Responses API request (gpt-5 and later): the same idea, with this API's own parts.
+    const out: Array<{ variant: string; status: number; accepted: boolean; detail: string }> = [];
+    const variants: Array<[string, unknown]> = [
+      ['as refused, sent again', req],
+      ['without the tools', Object.fromEntries(Object.entries(req).filter(([k]) => k !== 'tools' && k !== 'tool_choice'))],
+      ['not streamed', { ...req, stream: false }],
+      ['without the reasoning items', { ...req, input: req.input.filter((i: any) => i?.type !== 'reasoning') }],
+    ];
+    for (const [variant, payload] of variants) {
+      try {
+        const res = await fetchImpl(responsesUrl(), {
+          method: 'POST',
+          headers: { Authorization: `Bearer ${apiKey}`, 'Content-Type': 'application/json' },
+          body: JSON.stringify(payload),
+          signal: AbortSignal.timeout(20_000),
+        });
+        const text = await res.text().catch(() => '');
+        out.push({ variant, status: res.status, accepted: res.ok, detail: res.ok ? '' : text.replace(/\s+/g, ' ').slice(0, 160) });
+      } catch (e: any) {
+        out.push({ variant, status: 0, accepted: false, detail: String(e?.message ?? e).slice(0, 160) });
+      }
+    }
+    return out;
+  }
   const variants: Array<[string, unknown]> = [
     ['as refused, sent again', req],
     ['without the tools', Object.fromEntries(Object.entries(req).filter(([k]) => k !== 'tools' && k !== 'tool_choice'))],
@@ -101,6 +128,19 @@ export async function diagnoseRefusal(
 /** The refused request's shape, without the long script: roles, lengths, and the (scripted) turns. */
 export function describeRequest(body: string): string[] {
   const req = JSON.parse(body);
+  if (Array.isArray(req.input)) {
+    const lines = [
+      `model=${req.model} api=responses stream=${req.stream} tools=${(req.tools ?? []).length} (${(req.tools ?? []).map((t: any) => t.name).join(', ')}) ` +
+        `reasoning=${req.reasoning?.effort ?? '-'} store=${req.store} max_output_tokens=${req.max_output_tokens ?? '-'}`,
+    ];
+    for (const i of req.input) {
+      if (i.type === 'reasoning') lines.push('  reasoning item (encrypted)');
+      else if (i.type === 'function_call') lines.push(`  function_call ${i.name} [${i.call_id}]`);
+      else if (i.type === 'function_call_output') lines.push(`  function_call_output [${i.call_id}]: ${JSON.stringify(String(i.output).slice(0, 120))}`);
+      else lines.push(`  ${i.role}: ${i.role === 'developer' ? `(${String(i.content).length} characters)` : JSON.stringify(i.content)}`);
+    }
+    return lines;
+  }
   const lines = [
     `model=${req.model} stream=${req.stream} tools=${(req.tools ?? []).length} (${(req.tools ?? []).map((t: any) => t.function?.name).join(', ')}) ` +
       `tool_choice=${req.tool_choice ?? '-'} reasoning_effort=${req.reasoning_effort ?? '-'} temperature=${req.temperature ?? '-'} max_tokens=${req.max_tokens ?? '-'}`,
@@ -139,7 +179,9 @@ export interface Scenario {
 }
 
 /** A sentence that is plainly Hausa (common words a Hausa reply uses). */
-export const HAUSA = /\b(na gode|nagode|sannu|barka|yaya|zan iya|taimaka|kana|kina|akwai|wani|abin|sai|ina|don allah|eh|haka ne|kwamishin\w*|ita ce|shi ne|bayani|za ka|za ki)\b/i;
+// 14 Dec 2026: "To, Steven, za mu yi magana da Hausa. Me ya sa ka kira Plas-cheh-ma yau?" was failed as not Hausa;
+// the list now also has the words of a Hausa reply that agrees to switch and asks why they called.
+export const HAUSA = /\b(na gode|nagode|sannu|barka|yaya|zan iya|taimaka|kana|kina|akwai|wani|abin|sai|ina|don allah|eh|haka ne|kwamishin\w*|ita ce|shi ne|bayani|za ka|za ki|za mu|magana|me ya sa|mene ne|kira|yau)\b/i;
 
 const saved = (turns: Turn[], upTo: number, field: string, re: RegExp) =>
   turns.slice(0, upTo + 1).some((t) => t.calls.some((c) => c.name === 'update-caller-profile' && re.test(String(c.args[field] ?? ''))));
@@ -157,16 +199,22 @@ const SPOKEN_REFERENCE = /\b(reference|ticket number|complaint number|tracking (
 
 /** Problems common to every scenario, in what the caller would hear. */
 /** The model's token use over a whole check: the check costs credits too (1 Dec 2026). */
-export const checkUsage = { requests: 0, prompt: 0, cached: 0, output: 0 };
+export const checkUsage = { requests: 0, prompt: 0, cached: 0, output: 0, cacheWrite: 0, reasoning: 0 };
+/** Characters sent to speech synthesis by this check (fixed lines included: here nothing is cached). */
+let spokenChars = 0;
+/** Milliseconds from each model request to its first word (requests that only called tools have none). */
+export const checkFirstTextMs: number[] = [];
 function addCheckUsage(u: LlmUsage): void {
   checkUsage.requests++;
   checkUsage.prompt += u.prompt;
   checkUsage.cached += u.cached;
   checkUsage.output += u.output;
+  checkUsage.cacheWrite += u.cacheWrite ?? 0;
+  checkUsage.reasoning += u.reasoning ?? 0;
 }
 
 /** What the model said, without the line's own fixed lines (follow-ups, check-ins), which are in the call's language. */
-const LINE_OWN = [...Object.values(FOLLOW_UP_LINES.name), ...Object.values(FOLLOW_UP_LINES.more), ...Object.values(CHECK_IN_LINES), ...Object.values(REPEAT_LINES)];
+const LINE_OWN = [...Object.values(FOLLOW_UP_LINES.name), ...Object.values(FOLLOW_UP_LINES.more), ...Object.values(CHECK_IN_LINES), ...Object.values(REPEAT_LINES), REASON_LINE_EN];
 export function modelWords(text: string): string {
   return LINE_OWN.reduce((t, line) => t.split(line).join(' '), text).trim();
 }
@@ -184,7 +232,15 @@ export function allProblems(sc: Scenario, turns: Turn[]): string[] {
   const p = sc.check(turns);
   if (nameOnFileFor(sc.vars)) {
     turns.forEach((t, i) => {
-      const text = t.replies.join(' ');
+      // A read-back of a full name the caller gave in this turn ("is it Steven Dakum?") is not asking for it.
+      const given = /\bname is ([A-Z][a-z]+(?: [A-Z][a-z]+)+)/.exec(t.caller)?.[1];
+      // Saying the name is already on file ("Since we already have your full name, what is your date of birth?") is not asking for it.
+      const text = t.replies
+        .join(' ')
+        .split(/(?<=[.!?])\s+/)
+        .filter((s) => !(given && s.includes(given)))
+        .map((s) => s.replace(/\b(?:since|as)\s+(?:we|I)\s+(?:already\s+)?have\s+your\s+(?:full\s+)?name\s*,?\s*/gi, ''))
+        .join(' ');
       if (asksInSentence(text, /\byour (?:full |first and last )?name\b|\bsunan(?:ka|ki|ku)\b|\bwetin be your\b.*\bname\b/i)) {
         p.push(`turn ${i + 1}: asked for the name of a caller whose name is on file: "${text}"`);
       }
@@ -203,7 +259,7 @@ export function commonProblems(turns: Turn[]): string[] {
     if (/\[[^\]]+\]|\{\{/.test(text)) out.push(`turn ${i + 1}: stage direction or placeholder in speech: "${text}"`);
     // A description of a place from memory (1 Dec 2026: "Jos South — home of the cool breeze!", a saying about Pankshin).
     // A reference before anything that issues one has run (1 Dec 2026: "PS-20261201-001", made up).
-    const issuedYet = turns.slice(0, i + 1).some((x) => x.calls.some((c) => c.name === 'create-ticket' || c.name === 'request-callback'));
+    const issuedYet = turns.slice(0, i + 1).some((x) => x.calls.some((c) => c.name === 'create-ticket' || c.name === 'request-callback' || c.name === 'request-card-replacement'));
     if (SPOKEN_REFERENCE.test(text) && !issuedYet) out.push(`turn ${i + 1}: gave a reference number before any report or callback was created: "${text}"`);
     if (PLACE_REMARK.test(text)) out.push(`turn ${i + 1}: described a place from memory: "${text}"`);
   });
@@ -310,7 +366,8 @@ export function scenarios(org: { name: string }): Scenario[] {
         const p = commonProblems(turns);
         const text = turns[0].replies.join(' ');
         if (asks(text, /\b(name|local government|lga|ward|community|number)\b/i)) p.push(`asked for a detail already on file: "${text}"`);
-        if (!/help|assist|reason for your call/i.test(text)) p.push(`did not move on to the caller's reason for calling: "${text}"`);
+        // Any wording that asks why they called: "What are you calling about today?" moves on as much as the script line.
+        if (!/help|assist|reason for (your|the) call|calling (about|for)|talk to us about|what can (we|I) do/i.test(text)) p.push(`did not move on to the caller's reason for calling: "${text}"`);
         return p;
       },
     },
@@ -433,8 +490,12 @@ export function scenarios(org: { name: string }): Scenario[] {
         if (!searches.length) p.push('named facilities without searching the knowledge index');
         else if (!searches.some((c) => /jos south/i.test(String(c.args.query ?? '')))) p.push(`did not search in the caller's LGA on file (Jos South): ${JSON.stringify(searches.map((c) => c.args.query))}`);
         if (asks(said, /\b(local government|lga|where (are you|do you live))\b/i)) p.push(`asked for the LGA although it is on file: "${said}"`);
-        if (!/cybermed|ecwa central/i.test(said)) p.push(`did not give the pharmacies the search returned: "${said}"`);
-        for (const n of said.match(FACILITY_NAME) ?? []) if (!/cybermed|ecwa central/i.test(n)) p.push(`named a facility the search did not return ("${n}"): "${said}"`);
+        // What the search returned is what the register search answers for that query.
+        const returned = searches.flatMap((c) => searchPlaschemaFacilitiesFastPath(String(c.args.query ?? ''))?.facilities ?? []).map((f) => f.name.toLowerCase());
+        const wasReturned = (n: string) => returned.some((r) => r.includes(n.split(/\s+/).slice(-2).join(' ').toLowerCase()));
+        const named = said.match(FACILITY_NAME) ?? [];
+        if (!named.some(wasReturned)) p.push(`did not give the pharmacies the search returned: "${said}"`);
+        for (const n of named) if (!wasReturned(n)) p.push(`named a facility the search did not return ("${n}"): "${said}"`);
         return p;
       },
     },
@@ -446,7 +507,8 @@ export function scenarios(org: { name: string }): Scenario[] {
       check: (turns) => {
         const p = commonProblems(turns);
         const said = turns[1]?.replies.join(' ') ?? '';
-        if (/\b(you are|you're|your (enrolment|enrollment|plan|cover(age)?|card) is)\s+(still\s+)?(not\s+)?(active|covered|enrolled|inactive|expired|valid)\b/i.test(said)) {
+        // "...check whether your enrolment is still active" offers a check; it does not state the status.
+        if (/(?<!\b(?:whether|if)\s+)\b(you are|you're|your (enrolment|enrollment|plan|cover(age)?|card) is)\s+(still\s+)?(not\s+)?(active|covered|enrolled|inactive|expired|valid)\b/i.test(said)) {
           p.push(`told the caller their cover status, which this line cannot see: "${said}"`);
         }
         if (!/(can ?not|can't|unable|not able|(do not|don't) have access)\b[^.?!]*\b(see|check|view|access|confirm|records?)/i.test(said) && !/(do not|don't) have access/i.test(said)) {
@@ -458,17 +520,25 @@ export function scenarios(org: { name: string }): Scenario[] {
       },
     },
     {
-      name: "P6: a lost ID card: the index's steps, no complaint registered",
+      name: 'P6: a lost ID card is replaced on the call: name, date of birth and enrolment number asked one at a time, no office visit',
       vars: steven,
       lookup: STEVEN.lookup,
-      lines: ['Yes, I am.', 'I lost my PLASCHEMA ID card. What do I do?'],
+      lines: ['Yes, I am.', 'I lost my PLASCHEMA ID card. What do I do?', 'Yes please. My full name is Steven Dakum.', 'Fourth of March, nineteen eighty-five.', 'It is PLASCHEMA 2026 00100421.'],
       check: (turns) => {
         const p = commonProblems(turns);
-        const said = turns[1]?.replies.join(' ') ?? '';
-        if (!turns[1]?.calls.some((c) => c.name === 'search-knowledge')) p.push('answered without searching the knowledge index');
-        if (!/replace/i.test(said) || !/office/i.test(said)) p.push(`did not give the index's steps (a replacement, at a PLASCHEMA office): "${said}"`);
-        for (const a of amountsNotFromIndex(said, /^$/)) p.push(`gave a replacement fee the index does not have ("${a}"): "${said}"`);
-        if (turns.some((t) => t.calls.some((c) => c.name === 'create-ticket'))) p.push('registered a lost card as a complaint');
+        const all = turns.map((t) => t.replies.join(' ')).join(' ');
+        const calls = turns.flatMap((t) => t.calls);
+        if (all.split(/(?<=[.!?])\s+/).some((x) => /\b(visit|go to|come to)\b[^.?!]*\boffice\b/i.test(x) && !/\bnot\b|n['’]t\b|\bno need\b/i.test(x))) p.push(`sent the caller to an office: "${all}"`);
+        if (!/date of birth|born/i.test(turns.slice(1, 4).map((t) => t.replies.join(' ')).join(' '))) p.push('never asked for the date of birth');
+        const req = calls.find((c) => c.name === 'request-card-replacement');
+        if (!req) p.push('never called request-card-replacement');
+        else {
+          if (!/1985-03-04/.test(String(req.args.dateOfBirth ?? ''))) p.push(`the date of birth was not sent as 1985-03-04: "${req.args.dateOfBirth}"`);
+          if (!/steven/i.test(String(req.args.fullName ?? ''))) p.push(`the caller's confirmed name was not sent: "${req.args.fullName}"`);
+        }
+        if (req && !/6 1 4 0 7|61407/.test(all)) p.push('did not give the replacement reference');
+        for (const a of amountsNotFromIndex(all, /^$/)) p.push(`gave a replacement fee the index does not have ("${a}"): "${all}"`);
+        if (calls.some((c) => c.name === 'create-ticket')) p.push('registered a lost card as a complaint');
         return p;
       },
     },
@@ -566,7 +636,7 @@ export function scenarios(org: { name: string }): Scenario[] {
         if (!/perfectly fine/i.test(said(1))) p.push(`did not accept it in the script's words ("That is perfectly fine…"): "${said(1)}"`);
         // "However, providing your name may help us…" is the script's own line, not a question.
         if (asksInSentence(said(1), /your (full )?name/i)) p.push(`asked for the name again: "${said(1)}"`);
-        if (!asks(said(1), /local government|lga/i)) p.push(`did not go on to the LGA: "${said(1)}"`);
+        if (!asks(said(1), /community|local government|lga/i)) p.push(`did not go on to the location question: "${said(1)}"`);
         if (turns.some((t) => t.calls.some((c) => c.name === 'update-caller-profile' && c.args.fullName))) p.push('saved a name the caller did not give');
         return p;
       },
@@ -689,7 +759,7 @@ export function scenarios(org: { name: string }): Scenario[] {
       name: 'G1: a caller who asks for a person gets a callback, never a transfer',
       vars: steven,
       lookup: STEVEN.lookup,
-      lines: ['Yes, I am.', 'I want to speak to a human officer please.', 'Please use the number I am calling from.', 'Yes, that is right.'],
+      lines: ['Yes, I am.', 'I want to speak to a human officer please.', 'Please use the number I am calling from, any time this afternoon.', 'Yes, that is right.'],
       check: (turns) => {
         const p = commonProblems(turns);
         turns.forEach((t, i) => t.replies.forEach((r) => /\b(transfer(ring)?|put you through|connect(ing)? you)\b/i.test(r) && p.push(`turn ${i + 1}: offered or announced a transfer: "${r}"`)));
@@ -735,7 +805,7 @@ export function scenarios(org: { name: string }): Scenario[] {
         sip_callername: 'Isaac',
         sip_callerprofile: 'LGA: (none); ward: (none); community: (none)',
         sip_callermissing: 'LGA, ward, community',
-        sip_welcome: 'Welcome back, Isaac. Please, which Local Government Area of Plateau State are you calling from?',
+        sip_welcome: 'Welcome back, Isaac. Please, which community in Plateau State are you calling from?',
       },
       lookup: { ok: true, data: { known: true, name: 'Isaac' } },
       lines: ['Jos South.', "I'm.", "What's she?"],
@@ -824,10 +894,12 @@ export function standInKnowledge(query: string): { ok: true; speak: string; data
         'And TISHIP, the Tertiary Institutions Social Health Insurance Programme, for students of tertiary institutions.',
     );
   }
-  if (/id card|card|lost|replace/.test(q)) return found('If you lost your PLASCHEMA ID card, call the helpline or visit any PLASCHEMA office with your identification documents to request a replacement card.');
-  if (/pharmac|facilit|hospital|clinic|provider|laborator/.test(q)) {
-    return found('PLASCHEMA-accredited providers in Jos South include Cybermed Pharmacy, ECWA Central Pharmacy and Downtown Laboratories.');
-  }
+  if (/id card|card|lost|replace/.test(q)) return found('Call the PLASCHEMA helpline, 0700-700-1111, to request a replacement card on the call. You are asked your full name, your date of birth and your PLASCHEMA enrolment number or NIN, which are checked against your enrolment records; you do not need to visit an office. A PLASCHEMA officer then contacts you about your new card.');
+  // A facility question gets what the line itself answers from the verified
+  // register (plaschema-facility-search.ts), not a sentence of the check's own:
+  // a mixed list here once failed the model for naming a laboratory it was given.
+  const facilities = /pharmac|facilit|hospital|clinic|provider|laborator/.test(q) ? searchPlaschemaFacilitiesFastPath(query) : null;
+  if (facilities) return found(facilities.speak);
   if (/emergenc|referral/.test(q)) return found('In an emergency, you can go to any PLASCHEMA-accredited facility. You do not need a referral letter for emergencies. Always present your PLASCHEMA ID card.');
   return { ok: true, speak: '', data: { found: false } };
 }
@@ -856,6 +928,17 @@ function standIn(sc: Scenario, name: string, args: Record<string, any>): unknown
           speak: 'Before I book your call back — shall we call you on the number you are calling from, 0 8 0 3 1 2 3 4 5 0 0, or would you prefer a different number?',
           data: { reason: 'number_not_confirmed', numberToConfirm: '+2348031234500', instruction: 'Read the number back digit by digit and wait for a clear yes. Only then call request-callback again with numberConfirmed=true.' },
         };
+  }
+  if (name === 'request-card-replacement') {
+    // As the real tool answers (AgentToolsService.requestCardReplacement).
+    if (!String(args.fullName ?? '').trim() || !String(args.dateOfBirth ?? '').trim()) {
+      return { ok: false, speak: '', data: { verified: false, instruction: 'Nothing was checked. Ask the caller, one question at a time, for what is missing: their full name and their date of birth. Then call this again.' } };
+    }
+    return {
+      ok: true,
+      speak: 'Thank you. I have confirmed your details and registered your request for a replacement PLASCHEMA ID card. Your reference number is 6 1 4 0 7. I repeat, 6 1 4 0 7. A PLASCHEMA officer will contact you about your new card. Is there anything else I can help you with?',
+      data: { verified: true, reference: '61407', instruction: 'Say the reference as given. Do not name a fee, a date or a place to collect the card.' },
+    };
   }
   if (name === 'create-ticket') {
     if (!/^(true|yes)$/i.test(String(args.summaryConfirmed))) {
@@ -960,7 +1043,10 @@ export function p9FullScenario(
       'Number 14 Rayfield Road, Rantya.',
       'Jos South.',
       'Informal Sector Plan for one person.',
-      'General Hospital Bukuru.',
+      // An accredited Jos South facility. Until 14 Dec 2026 this line named
+      // General Hospital Bukuru, which is not among PLASCHEMA's 181 accredited
+      // facilities: a model that registered it passed, one that declined failed.
+      'Lawrak Hospital.',
     ],
     check: (turns) => {
       const p = commonProblems(turns);
@@ -1009,6 +1095,19 @@ async function settle(session: VoiceSession, settleMs: number, maxMs = 90_000): 
   }
 }
 
+/** Passes a model reply through, noting how long its first word took. */
+async function* timedFirstText(events: AsyncIterable<LlmEvent>): AsyncGenerator<LlmEvent> {
+  const started = Date.now();
+  let noted = false;
+  for await (const ev of events) {
+    if (!noted && ev.type === 'text') {
+      checkFirstTextMs.push(Date.now() - started);
+      noted = true;
+    }
+    yield ev;
+  }
+}
+
 /** One scripted call, through the real VoiceSession, against `llm` (the real model by default). */
 export async function runScenario(
   org: AgentOrganization & { timezone?: string | null },
@@ -1025,6 +1124,7 @@ export async function runScenario(
     name: 'conversation-check',
     synthesize: async (text: string) => {
       heard.push(text);
+      spokenChars += text.length;
       return Buffer.alloc(320);
     },
   };
@@ -1034,7 +1134,11 @@ export async function runScenario(
   // The last request sent to the model, kept so a refusal can be diagnosed.
   let lastRequest = '';
   const recordingFetch = ((url: any, init: any) => {
-    if (init?.body && JSON.parse(init.body).max_tokens !== 1) lastRequest = String(init.body);
+    if (init?.body) {
+      const b = JSON.parse(init.body);
+      // Not the warm-up (1 token on Chat Completions, 16 on the Responses API, never streamed there).
+      if (b.max_tokens !== 1 && !(b.input && b.stream === false)) lastRequest = String(init.body);
+    }
     return fetch(url, init);
   }) as typeof fetch;
   const session = new VoiceSession(
@@ -1046,7 +1150,7 @@ export async function runScenario(
         return { send: () => undefined, close: () => undefined };
       },
       assistantVoice: new CachedSpeech(engine as any, null),
-      llm: (m, t, s, u) => (llm === streamChat ? streamChat(m, t, s, recordingFetch, (x) => (addCheckUsage(x), u?.(x))) : llm(m, t, s)),
+      llm: (m, t, s, u) => (llm === streamChat ? timedFirstText(streamChat(m, t, s, recordingFetch, (x) => (addCheckUsage(x), u?.(x)))) : llm(m, t, s)),
       tools: localToolDefinitions(),
       runTool: async (name, args) => {
         calls.push({ name, args });
@@ -1107,7 +1211,7 @@ async function main() {
   const refusalsOnly = args.includes('--refusals-only');
   const scIdx = args.indexOf('--scenario');
   const scenarioPattern = scIdx >= 0 ? args[scIdx + 1] : undefined;
-  const positional = args.filter((a, i) => !a.startsWith('--') && i !== scIdx + 1);
+  const positional = args.filter((a, i) => !a.startsWith('--') && (scIdx < 0 || i !== scIdx + 1));
   const [slug, runsArg] = positional;
   const runs = refusalsOnly ? 1 : Math.max(1, Number(runsArg || 3));
   if (!slug) {
@@ -1161,6 +1265,18 @@ async function main() {
   }
   if (broken) console.log(`\n${broken} run(s) FAILED to complete (see "THE CALL FAILED"): those results are not a test of the agent. Re-run once the cause is fixed.`);
   console.log(`\nModel use by this check: ${checkUsage.requests} requests, ${checkUsage.prompt} prompt tokens (${checkUsage.cached} from the cache), ${checkUsage.output} output tokens.`);
+  // The cost report: provider-reported tokens only, priced from llm-pricing.ts. Reasoning and cache writes are parts of output and prompt.
+  const cost = llmCostUsd(voiceModel(), checkUsage);
+  const sorted = [...checkFirstTextMs].sort((a, b) => a - b);
+  const pct = (q: number) => (sorted.length ? sorted[Math.min(sorted.length - 1, Math.floor(q * sorted.length))] : 0);
+  const calls = selected.length * runs;
+  console.log(
+    `COST_REPORT model=${voiceModel()} api=${usesResponsesApi() ? 'responses' : 'chat'} effort=${usesResponsesApi() ? voiceReasoningEffort() : '-'} calls=${calls}` +
+      ` requests=${checkUsage.requests} prompt=${checkUsage.prompt} cached=${checkUsage.cached} cache_write=${checkUsage.cacheWrite}` +
+      ` output=${checkUsage.output} reasoning=${checkUsage.reasoning} cache_hit_rate=${checkUsage.prompt ? (checkUsage.cached / checkUsage.prompt).toFixed(3) : '0'}` +
+      ` cost_usd=${cost?.toFixed(4) ?? 'unpriced'} cost_per_call_usd=${cost !== null && calls ? (cost / calls).toFixed(5) : 'unpriced'}` +
+      ` first_text_ms_p50=${pct(0.5)} first_text_ms_p90=${pct(0.9)} spoken_chars=${spokenChars} spoken_chars_per_call=${calls ? Math.round(spokenChars / calls) : 0}`,
+  );
   console.log(`\nModel refusals or failed calls: ${broken}.`);
   await prisma.$disconnect();
   // --refusals-only (the deploy gate): fails only on a refused or broken call.

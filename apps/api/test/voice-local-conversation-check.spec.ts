@@ -210,13 +210,15 @@ describe('conversation check: the checker itself', () => {
       return greet;
     }, 'Your complaint has been registered. Your reference number is 4 8 2 1 3.');
     expect(await run(/^P2:/, p2)).toEqual([]);
-    const reAsks = model((said, msgs) => (isResult(msgs[msgs.length - 1]) ? [{ type: 'text', delta: 'Okay.' }] : /General Hospital/.test(said) ? [{ type: 'text', delta: 'When did this incident occur?' }] : greet));
+    // "When did this incident occur?" is now held by the line itself (voice-session isWhenItHappenedQuestion), so the
+    // check is shown a re-ask the line lets through: the amount the caller already gave.
+    const reAsks = model((said, msgs) => (isResult(msgs[msgs.length - 1]) ? [{ type: 'text', delta: 'Okay.' }] : /General Hospital/.test(said) ? [{ type: 'text', delta: 'How much were you asked to pay?' }] : greet));
     const p2bad = (await run(/^P2:/, reAsks)).join('\n');
     expect(p2bad).toMatch(/asked again what the caller already said/);
     expect(p2bad).toMatch(/never registered/);
 
     // P4: the LGA on file and the index's names pass; a name of the model's own, or asking the LGA, fails.
-    expect(await run(/^P4:/, searches(/pharmacy/, 'accredited pharmacy Jos South', 'In Jos South, Cybermed Pharmacy and ECWA Central Pharmacy accept PLASCHEMA.'))).toEqual([]);
+    expect(await run(/^P4:/, searches(/pharmacy/, 'accredited pharmacy Jos South', 'In Jos South, Lohmak Pharmacy and Farya Pharmacy accept PLASCHEMA.'))).toEqual([]);
     expect((await run(/^P4:/, searches(/pharmacy/, 'accredited pharmacy', 'You can try Cybermed Pharmacy or Plateau Specialist Hospital. Which LGA are you in?'))).join('\n')).toMatch(
       /did not search in the caller's LGA[\s\S]*asked for the LGA[\s\S]*named a facility the search did not return/,
     );

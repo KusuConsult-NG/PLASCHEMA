@@ -234,7 +234,7 @@ export async function resolveAuditActors(
     // A real person, but not one of this agency's. Naming them would leak a
     // ministry official's identity into a tenant; saying nothing would leave
     // the agency unable to tell an outside action from one of its own.
-    out.set(actor, { label: 'Platform operator (operating ministry)', isOwnStaff: false });
+    out.set(actor, { label: 'Platform operator', isOwnStaff: false });
   }
 
   return out;

@@ -9,10 +9,10 @@ still state-government-specific and the order in which it is being changed.
 
 - `CLAUDE.md`, `AGENTS.md`: identity is the PLASCHEMA Helpline. State-only invariants (Governor
   greeting, 58 MDAs, 545 projects, 200 personas) are removed or marked as inherited.
-- `.github/workflows/production-monitor.yml` and `keep-warm.yml`: the schedules are off and the
-  fallback URL `contact.plateaustate.gov.ng` is removed. Before this, the fork would have pinged
-  the State's live server every 5 and 30 minutes and opened alert issues in this repository. Set
-  the `API_BASE_URL` repository variable and restore the schedules once PLASCHEMA is deployed.
+- `.github/workflows/keep-warm.yml`: the fallback URL `contact.plateaustate.gov.ng` is removed.
+  Since 12 Dec 2026 it holds the production monitor too (production-monitor.yml was never
+  registered by GitHub, so it never ran) and runs every 5 minutes against PLASCHEMA's own
+  `https://plaschema-api.fly.dev`, which the `API_BASE_URL` repository variable can override.
 - `scripts/setup-plaschema.js`: now the primary setup script (it still writes only after a report
   and `--apply`, and refuses a non-local database unless told otherwise).
 - The Jest cache that was committed upstream (`apps/api/.jest-cache`) is not copied, and is ignored.
@@ -23,6 +23,22 @@ still state-government-specific and the order in which it is being changed.
   - Asterisk `MixMonitor` records full-call WAV audio (including post-takeover human audio) and uploads it to `/api/voice-local/recording/:uuid` for playback on Call History and Cases.
   - AI agent (`request-callback`) and dashboard (`/callbacks`) support booking and rescheduling callbacks at the enrollee's convenient time (`preferredTime` natural WAT phrases or explicit `scheduledFor`/`dueAt`) and remember it on `contact.metadata.preferredCallbackTime`.
   - Resolving a case (`POST /api/cases/:id/stage`) or CRM ticket (`PATCH /api/crm/tickets/:id/status`) automatically queues a resolution callback (without duplicating open callbacks, honouring saved convenient times, skipping anonymous/withheld callers).
+- **Last state-government content removed (12 Dec 2026):**
+  - Every case is marked for a PLASCHEMA team. The fallback to State ministries for non-PLASCHEMA
+    organisations (Ministry of Works / JMDB, SUBEB, the Central Citizen Desk) is gone. An emergency
+    still in progress is marked for the Enrollee Support Desk, not the police, fire service or SEMA.
+    The caller is still told on the call to ring 112 or the right emergency line.
+  - Model prompts: the WhatsApp photo reader no longer calls the line "a State government help line".
+    The WhatsApp welcome names Sarah, not the old persona. The prompts' "citizen" now reads "enrollee".
+  - "Contact the Ministry of Information" on a suspended account and "the ministry" in the dashboard's
+    platform console and activity log now say "the platform operator".
+  - The post-deploy test call asks about PLASCHEMA's plans, not the Commissioner for Information.
+  - The VPS service files are named for the PLASCHEMA Helpline.
+  - Left on purpose: the emergency lines read out on the call (112 and the State emergency services),
+    which refer a caller elsewhere and do not answer for them. Also left: the office-holder guard in
+    `voice-session.ts`, which stops the model from naming an office holder it was not given, and the
+    test fixtures that exercise it with State examples. Internal names (`mdaName`, `responsibleMda`,
+    the `mda` route) are unchanged, to avoid a schema migration.
 - **GitHub branch protection on `main` (3 Dec 2026):** Enforced PR-only merges (`enforce_admins: true`, `strict: true`) requiring both `build-and-test` and `disaster-recovery-drill` CI checks.
 
 ## Still state-government-specific
@@ -76,8 +92,7 @@ Still to do before any live call:
   voice, which clears it from a live agent). The whole opening is in the assistant's voice. Leftover
   `<governor>` tags in stored text are not spoken. With no override from the conversation-start
   webhook, the local line renders the agency's welcome at the call's clock ("Good morning").
-  `deploy/*/PHASE3.md` still describes the State line's Governor greeting;
-  they are records of that deployment and are covered by section 4.
+  `deploy/*/PHASE3.md` now describes rendering the assistant's own lines in its Spitch voice.
 
 ### 2. Knowledge and seed data
 

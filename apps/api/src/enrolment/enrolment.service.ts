@@ -14,6 +14,7 @@ import {
   UnconfiguredPlaschemaEnrolmentAdapter,
 } from './http-enrolment.adapter';
 import { MockPlaschemaEnrolmentAdapter } from './mock-enrolment.adapter';
+import { enrolmentIdForms, localPhone, sameDate, sameName } from './identity-match';
 
 const log = new AceLogger('PlaschemaEnrolmentService');
 
@@ -222,6 +223,34 @@ export class PlaschemaEnrolmentService {
    * Falls back cleanly (`fallback: true`) when neither source is populated so
    * Sarah never guesses or invents cover status.
    */
+  /**
+   * Whether the caller is the enrollee they say they are, against the register
+   * PLASCHEMA lodged (enrollee_records): their name and date of birth must
+   * match a record found by their enrolment ID, their NIN or the number they
+   * are calling from. Returns no detail of any record that does not match.
+   */
+  async verifyEnrolleeIdentity(
+    organizationId: string,
+    q: { phoneNumber?: string; enrolleeId?: string; nin?: string; fullName?: string; dateOfBirth?: string },
+  ): Promise<{ registry: false } | { registry: true; verified: false } | { registry: true; verified: true; recordId: string; enrolleeId: string | null }> {
+    const hasRegistry = await prisma.enrolleeRecord.findFirst({ where: { organizationId }, select: { id: true } }).catch(() => null);
+    if (!hasRegistry) return { registry: false };
+    const or: any[] = [];
+    const eid = q.enrolleeId?.trim();
+    // Spoken, the number arrives as "PLASCHEMA 2026 00100421" or "... slash 2026 ..."; the register writes "PLASCHEMA/2026/00100421".
+    if (eid) or.push({ enrollmentId: { in: enrolmentIdForms(eid), mode: 'insensitive' } });
+    const nin = q.nin?.replace(/\D/g, '');
+    if (nin && nin.length === 11) or.push({ nin });
+    const phone = localPhone(q.phoneNumber);
+    if (phone) or.push({ phoneNumber: phone });
+    if (!or.length || !q.fullName?.trim() || !q.dateOfBirth?.trim()) return { registry: true, verified: false };
+    const candidates = await prisma.enrolleeRecord
+      .findMany({ where: { organizationId, OR: or }, select: { id: true, enrollmentId: true, fullName: true, dateOfBirth: true }, take: 25 })
+      .catch(() => []);
+    const match = candidates.find((r) => sameName(q.fullName, r.fullName) && sameDate(q.dateOfBirth, r.dateOfBirth));
+    return match ? { registry: true, verified: true, recordId: match.id, enrolleeId: match.enrollmentId ?? null } : { registry: true, verified: false };
+  }
+
   async checkEnrolmentStatus(
     query: EnrolmentStatusQuery,
     organizationId?: string,

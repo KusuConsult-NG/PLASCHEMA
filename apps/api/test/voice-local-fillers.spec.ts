@@ -18,6 +18,7 @@ import {
   RECENT_BLOCK,
   WARM_LINES,
   ackPool,
+  isCallerEnquiry,
   isDistress,
   lookupPool,
   pickFiller,
@@ -25,6 +26,7 @@ import {
   thanksPool,
   agentAskedSomething,
 } from '../src/voice-local/fillers';
+import { notForTheRecords } from '../src/voice-local/voice-session';
 import { isCacheable } from '../src/voice-local/tts';
 
 describe('fillers', () => {
@@ -157,5 +159,29 @@ describe('fillers', () => {
     expect(withoutEchoedAck('Thank you for calling the contact centre.')).toBe('Thank you for calling the contact centre.');
     expect(withoutEchoedAck('Thank you. Goodbye.')).toBe('Thank you. Goodbye.');
     expect(withoutEchoedAck('Which ward is that in?')).toBe('Which ward is that in?');
+    // With stripNameThanks (after a thank-you filler already played), drop redundant "Thank you, <Name>." before a real sentence.
+    expect(withoutEchoedAck('Thank you, Amina. Which community are you calling from?', { stripNameThanks: true })).toBe(
+      'Which community are you calling from?',
+    );
+    expect(withoutEchoedAck('Thank you, Amina.', { stripNameThanks: true })).toBe('Thank you, Amina.');
+  });
+
+  it('recognises enquiry phrases (including what about / how about / find out / details on) and meta-questions', () => {
+    for (const q of [
+      'What about Pankshin General Hospital',
+      'How about the informal sector plan',
+      'I am calling to find out about enrolment',
+      'I am looking for an accredited clinic',
+      'I want to ask about my card',
+      'Give me details on the BHCPF plan',
+      'Any updates on my application',
+      'Check the status of my enrolment',
+    ]) {
+      expect(isCallerEnquiry(q)).toBe(true);
+    }
+    expect(notForTheRecords('Why did you say thank you?')).toBe(true);
+    expect(notForTheRecords('Why do you want to end the call?')).toBe(true);
+    expect(notForTheRecords('What did you mean by that?')).toBe(true);
+    expect(notForTheRecords('What is the annual premium for PLASCHEMA?')).toBe(false);
   });
 });

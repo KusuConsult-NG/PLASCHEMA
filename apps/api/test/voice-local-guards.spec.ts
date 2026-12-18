@@ -292,6 +292,21 @@ describe('helpers', () => {
     expect(unbackedFacts('Your report about Rantya has been noted.', result, 'I live in Rantya.')).toBeNull();
   });
 
+  it('a word that opens a new sentence inside one spoken piece is not a name (deploy test call, 14 Dec 2026)', () => {
+    // Short sentences are spoken together, so "…in Bukuru. Could you…" reaches the guard as one piece, and the
+    // capitalised "Could" was held as an unbacked fact; the line spoke its own name question in its place.
+    const result = JSON.stringify({ ok: true, speak: 'Kugiya Market is in Bukuru, Jos South.', data: { found: true } });
+    const earlier = 'Where is Kugiya Market?';
+    for (const ok of [
+      'Yes, that is right. Could you please tell me your full name?',
+      'I am glad to help! May I have your name?',
+      'That is all on it. What else can I help you with?',
+    ]) expect({ ok, held: unbackedFacts(ok, result, earlier) }).toEqual({ ok, held: null });
+    // A name later in the new sentence is still checked, and so is a name after a title's full stop.
+    expect(unbackedFacts('Yes, that is right. Contact Madaki Gyang there.', result, earlier)).toEqual(['madaki', 'gyang']);
+    expect(unbackedFacts('It is managed by Dr. Gyang.', result, earlier)).toEqual(['gyang']);
+  });
+
   it('the session: an added fact after the search is not heard; an answer made only of added facts is asked again from the result', async () => {
     const result = { ok: true, speak: "The Commissioner for Health is Dr. Nicholas Ba'amlong.", data: { found: true } };
     let rounds = 0;
@@ -472,6 +487,32 @@ describe('the session enforces it', () => {
     await t.s.finish('completed');
     expect(t.tools).toEqual([{ name: 'update-caller-profile', args: { lga: 'Jos South' } }]);
     expect(t.logs).toContain('voice_local_lga_saved');
+  });
+
+  it('saves an LGA given in answer to the community question, when the agent then asks for the community', async () => {
+    const t = await session((m) => {
+      const u = lastUser(m);
+      if (/complain/.test(u)) return [{ type: 'text', delta: 'Please, which community in Plateau State are you calling from?' }];
+      if (/Jos South/.test(u)) return [{ type: 'text', delta: 'Alright, Jos South. Which community in Jos South are you calling from?' }];
+      return [{ type: 'text', delta: 'Okay.' }];
+    });
+    await t.say('I want to complain about a clinic.');
+    await t.say('Jos South.');
+    await t.s.finish('completed');
+    expect(t.tools).toEqual([{ name: 'update-caller-profile', args: { lga: 'Jos South' } }]);
+  });
+
+  it('does not save an LGA given for where a clinic is', async () => {
+    const t = await session((m) => {
+      const u = lastUser(m);
+      if (/clinic/.test(u)) return [{ type: 'text', delta: 'Which community is the clinic in?' }];
+      if (/Jos South/.test(u)) return [{ type: 'text', delta: 'Thank you. Which community in Jos South is it?' }];
+      return [{ type: 'text', delta: 'Okay.' }];
+    });
+    await t.say('A clinic refused to treat me.');
+    await t.say('Jos South.');
+    await t.s.finish('completed');
+    expect(t.tools).toEqual([]);
   });
 
   it('does not save an LGA mentioned outside an answer to the LGA question, or one the agent saved itself', async () => {

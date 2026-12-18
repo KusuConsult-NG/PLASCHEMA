@@ -116,12 +116,23 @@ function titleCaseName(name: string): string {
     .replace(/\b(Ltd|Phc|Ent|Gra|Nimg|Ecwa|Juth|Fmc)\b/gi, (m) => m.toUpperCase());
 }
 
-function formatFacilityForSpeech(f: FacilityRecord): string {
+/**
+ * The services in the order they are spoken: the one the caller asked for
+ * first, so a hospital given for "a pharmacy" is heard to have one (11 Dec
+ * 2026: "Parkview … offering primary, obstetrics & gynaecology, paediatrics"
+ * was the answer to a pharmacy question).
+ */
+function servicesToSpeak(f: FacilityRecord, asked: RegExp | null): string[] {
+  if (!asked) return f.services;
+  return [...f.services.filter((s) => asked.test(s)), ...f.services.filter((s) => !asked.test(s))];
+}
+
+function formatFacilityForSpeech(f: FacilityRecord, asked: RegExp | null = null): string {
   const parts: string[] = [titleCaseName(f.name)];
   if (f.address) parts.push(`located at ${f.address}`);
   else if (f.lga) parts.push(`in ${f.lga}`);
   if (f.services.length > 0) {
-    const svc = f.services.slice(0, 3).map((s) => s.toLowerCase()).join(', ');
+    const svc = servicesToSpeak(f, asked).slice(0, 3).map((s) => s.toLowerCase()).join(', ');
     parts.push(`offering ${svc}`);
   }
   if (f.phone) parts.push(`phone ${f.phone.split(',')[0].trim()}`);
@@ -161,13 +172,17 @@ export function searchPlaschemaFacilitiesFastPath(rawQuery: string): FacilityFas
 
   // If the query mentions a distinctive facility name token (even without LGA), try exact/name match first
   if (tokens.length > 0) {
+    // A place word in a name ("pharmacy near Bukuru" and Bukuru Specialist
+    // Hospital) is not a match for a different kind of facility: the kind the
+    // caller asked for still applies.
     const nameMatches = facilities.filter((f) => {
       const lowerName = f.name.toLowerCase();
+      if (serviceFilter && !f.services.some((s) => serviceFilter.serviceRe.test(s))) return false;
       return tokens.every((t) => lowerName.includes(t)) || (tokens.length >= 2 && tokens.filter((t) => lowerName.includes(t)).length >= 2);
     });
     if (nameMatches.length > 0 && nameMatches.length <= 5) {
       const top = nameMatches.slice(0, 3);
-      const summary = top.map((f) => formatFacilityForSpeech(f)).join('. ');
+      const summary = top.map((f) => formatFacilityForSpeech(f, serviceFilter?.serviceRe ?? null)).join('. ');
       const prefix =
         nameMatches.length === 1
           ? `Yes, ${titleCaseName(top[0].name)} is a PLASCHEMA-accredited facility`
@@ -203,6 +218,17 @@ export function searchPlaschemaFacilitiesFastPath(rawQuery: string): FacilityFas
 
   if (serviceFilter) {
     filtered = filtered.filter((f) => f.services.some((s) => serviceFilter.serviceRe.test(s)));
+    // A place that is only what was asked for (a pharmacy, a laboratory) comes
+    // before a hospital that also has one: a caller asking for a pharmacy wants
+    // somewhere to fill a prescription. A community the caller named still
+    // comes before both.
+    const only = (f: FacilityRecord) => f.services.every((s) => serviceFilter.serviceRe.test(s));
+    filtered = [...filtered.filter(only), ...filtered.filter((f) => !only(f))];
+    if (loc.community) {
+      const commLower = loc.community.toLowerCase();
+      const inCommunity = (f: FacilityRecord) => f.searchText.includes(commLower);
+      filtered = [...filtered.filter(inCommunity), ...filtered.filter((f) => !inCommunity(f))];
+    }
   }
 
   const lgaLabel = loc.community
@@ -246,7 +272,7 @@ export function searchPlaschemaFacilitiesFastPath(rawQuery: string): FacilityFas
     filtered.length === 1
       ? `PLASCHEMA has 1 accredited ${serviceFilter ? serviceFilter.label : 'facility'}${where}`
       : `PLASCHEMA has ${filtered.length} ${what}${where}. Here are the first ${top3.length}`;
-  const listText = top3.map((f) => formatFacilityForSpeech(f)).join('. ');
+  const listText = top3.map((f) => formatFacilityForSpeech(f, serviceFilter?.serviceRe ?? null)).join('. ');
   const moreHint = filtered.length > 3 ? ` Would you like to hear more options in ${lgaLabel || 'this category'}?` : '';
 
   return {

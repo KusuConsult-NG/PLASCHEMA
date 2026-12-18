@@ -1,6 +1,6 @@
 {
   "source": "COMPREHENSIVE_FACILITY_DATA.xlsx",
-  "count": 187,
+  "count": 181,
   "facilities": [
     {
       "name": "NASARAWA MEDICAL CENTRE",
@@ -74,7 +74,7 @@
     },
     {
       "name": "PEMARK HOSPITAL",
-      "lga": "Bassa",
+      "lga": "Shendam",
       "ward": null,
       "address": "Along Lafia Rd.Shendam",
       "phone": "08036002144",
@@ -153,7 +153,7 @@
       ]
     },
     {
-      "name": "JAMA\u2019A MEDICAL CENTER",
+      "name": "JAMA’A MEDICAL CENTER",
       "lga": "Jos North",
       "ward": null,
       "address": "No 25 Tafawa Balewa Street",
@@ -324,7 +324,7 @@
       "name": "ALSHUKURA CLINIC DENGI",
       "lga": "Kanam",
       "ward": null,
-      "address": "Behind Emir\u2019S Palace Deng-Kanam LGA",
+      "address": "Behind Emir’S Palace Deng-Kanam LGA",
       "phone": "08028174002, 07036449494",
       "services": [
         "PRIMARY",
@@ -481,7 +481,7 @@
     },
     {
       "name": "MANDELA HOSPITAL K-VOM",
-      "lga": "Jos North",
+      "lga": "Jos South",
       "ward": null,
       "address": "After Police Station K/Vom",
       "phone": "08065500234, 08059988503",
@@ -504,7 +504,7 @@
     },
     {
       "name": "HWOLSHE MEDICAL CENTRE",
-      "lga": "Jos North",
+      "lga": "Jos South",
       "ward": "Hwolshe",
       "address": "Gofwen Close, Off T/Wada Ring Road Jos",
       "phone": "08033960493",
@@ -689,7 +689,7 @@
       "name": "GENERAL HOSPITAL BARKIN LADI",
       "lga": "Barkin Ladi",
       "ward": null,
-      "address": "Last gate, Dadin kowa Jos",
+      "address": "Barkin Ladi",
       "phone": "08035039526",
       "services": [
         "PRIMARY",
@@ -1092,7 +1092,7 @@
     },
     {
       "name": "LAMINGO MEDICAL CENTER",
-      "lga": "Jos South",
+      "lga": "Jos North",
       "ward": null,
       "address": "Lamingo Road, Jos",
       "phone": "09020111757",
@@ -1532,16 +1532,6 @@
       ]
     },
     {
-      "name": "COMMUNITY PHARMACIES",
-      "lga": "",
-      "ward": null,
-      "address": null,
-      "phone": null,
-      "services": [
-        "PRIMARY"
-      ]
-    },
-    {
       "name": "ORIT PHARMACY & CHEMIST NIG.",
       "lga": "Jos North",
       "ward": null,
@@ -1903,7 +1893,7 @@
     },
     {
       "name": "JKF PHARMACEUTICAL CHEMIST LTD DAW0",
-      "lga": "Jos South",
+      "lga": "Mangu",
       "ward": null,
       "address": "Dawo, Opposite Pilot Science Primary School Bugha Mangu",
       "phone": "07041805817",
@@ -2002,18 +1992,8 @@
       ]
     },
     {
-      "name": "LABORATORIES/DIAGNOSTIC CENTRES",
-      "lga": "",
-      "ward": null,
-      "address": null,
-      "phone": null,
-      "services": [
-        "PRIMARY"
-      ]
-    },
-    {
-      "name": "RA \u2013 VEE\u2019S MEDICAL LABORATORIES",
-      "lga": "",
+      "name": "RA – VEE’S MEDICAL LABORATORIES",
+      "lga": "Jos North",
       "ward": null,
       "address": null,
       "phone": "08035889044",
@@ -2102,16 +2082,6 @@
       ]
     },
     {
-      "name": "DENTAL FACILITIES",
-      "lga": "",
-      "ward": null,
-      "address": null,
-      "phone": null,
-      "services": [
-        "PRIMARY"
-      ]
-    },
-    {
       "name": "GRACE DENTAL SERVICES",
       "lga": "Jos South",
       "ward": null,
@@ -2125,20 +2095,10 @@
       "name": "HOPMAT DENTAL SERVICES LTD",
       "lga": "",
       "ward": null,
-      "address": null,
+      "address": "12 Beach Road, Jos",
       "phone": null,
       "services": [
         "DENTAL"
-      ]
-    },
-    {
-      "name": "OPHTHALMOLOGY FACILITIES",
-      "lga": "",
-      "ward": null,
-      "address": null,
-      "phone": null,
-      "services": [
-        "PRIMARY"
       ]
     },
     {
@@ -2152,16 +2112,6 @@
       ]
     },
     {
-      "name": "AUDIOLOGY FACILITIES",
-      "lga": "",
-      "ward": null,
-      "address": null,
-      "phone": null,
-      "services": [
-        "PRIMARY"
-      ]
-    },
-    {
       "name": "KAZAHYET AUDIOLOGY SERVICES",
       "lga": "Jos North",
       "ward": "KABONG",
@@ -2169,16 +2119,6 @@
       "phone": "08023634233",
       "services": [
         "AUDIOLOGY"
-      ]
-    },
-    {
-      "name": "ADOPTED FACILITIES",
-      "lga": "",
-      "ward": null,
-      "address": null,
-      "phone": null,
-      "services": [
-        "PRIMARY"
       ]
     },
     {

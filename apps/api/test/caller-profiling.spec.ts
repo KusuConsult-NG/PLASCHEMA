@@ -32,6 +32,7 @@ import { AgentToolsService } from '../src/agent-tools/agent-tools.service';
 import { WorkflowTriggerModule } from '../src/workflows/workflow-trigger.module';
 import { AGENT_KEY_PREFIX } from '../src/agent-tools/agent-key.guard';
 import { caseClassFor } from '../src/agent-tools/call-report';
+import { PLASCHEMA_TEAMS } from '../src/agent-tools/plaschema-routing';
 import {
   SYSTEM_PROMPT,
   TOOL_NAMES,
@@ -163,7 +164,8 @@ describe('The Contact Centre script on the phone line', () => {
         expect(res.body.data.known).toBe(false);
         expect(res.body.data.missingProfileFields).toEqual(SCRIPT_FIELDS);
         expect(res.body.data.prompt).toMatch(/the name is optional/i);
-        expect(res.body.data.prompt).toMatch(/ward and community/i);
+        // PHASE 2 asks only the community; the tool maps it to its ward and LGA (11 Dec 2026).
+        expect(res.body.data.prompt).toMatch(/ask ONLY which community in Plateau State they are calling from — never their LGA, ward or postal code/);
         expect(res.body.data.prompt).toMatch(/Never ask for a home address, occupation or preferred language/);
         expect(res.body.speak).toBe('To get started, may I kindly know your full name?');
       });
@@ -203,7 +205,7 @@ describe('The Contact Centre script on the phone line', () => {
         expect(res.body.data.known).toBe(true);
         expect(res.body.speak).toContain('Dachung Pam');
         expect(res.body.data.missingProfileFields).toEqual(['ward', 'community']);
-        expect(res.body.data.prompt).toMatch(/ask ONLY for what is missing \(ward and community\)/);
+        expect(res.body.data.prompt).toMatch(/ask ONLY this location question: "Please, which community in Plateau State are you calling from\?" — never a ward or postal code/);
         expect(res.body.data.prompt).not.toMatch(/^NEW CALLER/);
       });
 
@@ -365,7 +367,73 @@ describe('The Contact Centre script on the phone line', () => {
       it('does not move on to the reason for the call while the location is incomplete', async () => {
         const res = await post('update-caller-profile', { phoneNumber: phone(), fullName: 'Ladi Gyang', lga: 'Bokkos' });
         expect(res.body.speak).toBe('');
-        expect(res.body.data.instruction).toMatch(/Next: Ask for their ward and community/);
+        // The community next — never the ward, which the community maps to.
+        expect(res.body.data.instruction).toMatch(/Next: Ask which community in Bokkos they are calling from/);
+        expect(res.body.data.instruction).toMatch(/never ask for postal code or ward/);
+      });
+
+      it('a community alone is mapped to its ward and LGA, saved, and read back', async () => {
+        const number = phone();
+        const res = await post('update-caller-profile', { phoneNumber: number, fullName: 'Ladi Gyang', community: 'Rantya' });
+        expect(res.body.ok).toBe(true);
+        expect(res.body.data).toMatchObject({ lga: 'Jos South', ward: 'Gyel B', community: 'Rantya' });
+        expect(res.body.data.instruction).toMatch(/Mapped Rantya to Gyel B ward, Jos South\. Repeat the community, ward, and LGA/);
+        const row = await prisma.contact.findFirst({ where: { organizationId: orgId, phoneNumber: number } });
+        expect(row?.city).toBe('Jos South');
+        expect(row?.metadata).toMatchObject({ community: 'Rantya', ward: 'Gyel B', postalCode: '930104' });
+      });
+
+      it('"Jos South" given as a community is the LGA — never Jos North, never saved as a community', async () => {
+        // 11 Dec 2026: the bare key "jos" matched inside "Jos South" and "Jos East"
+        // and put those callers in Jos North, "Jos Central" ward.
+        for (const said of ['Jos South', 'I live in Jos East']) {
+          const number = phone();
+          const res = await post('update-caller-profile', { phoneNumber: number, fullName: 'Ladi Gyang', community: said });
+          const lga = said.includes('East') ? 'Jos East' : 'Jos South';
+          expect(res.body.data.instruction).toMatch(new RegExp(`Next: Ask which community in ${lga} they are calling from`));
+          const row = await prisma.contact.findFirst({ where: { organizationId: orgId, phoneNumber: number } });
+          expect(row?.city).toBe(lga);
+          expect((row?.metadata as any)?.community).toBeUndefined();
+          expect((row?.metadata as any)?.ward).toBeUndefined();
+        }
+      });
+
+      it('a returning caller who moves is read back the new ward and LGA, and that is what is saved', async () => {
+        const number = phone();
+        await prisma.contact.create({
+          data: {
+            organizationId: orgId,
+            phoneNumber: number,
+            fullName: 'Nanret Davou',
+            city: 'Jos North',
+            metadata: { community: 'Angwan Rogo', ward: 'Ali Kazaure', phoneConfirmedForFollowUp: true },
+          },
+        });
+        const asked = await post('update-caller-profile', { phoneNumber: number, community: 'Bukuru' });
+        expect(asked.body.ok).toBe(false);
+        expect(asked.body.data.locationToConfirm).toBe('Bukuru, Bukuru ward, Jos South');
+        let row = await prisma.contact.findFirst({ where: { organizationId: orgId, phoneNumber: number } });
+        expect(row?.city).toBe('Jos North');
+
+        const saved = await post('update-caller-profile', { phoneNumber: number, community: 'Bukuru', locationConfirmed: true });
+        expect(saved.body.ok).toBe(true);
+        row = await prisma.contact.findFirst({ where: { organizationId: orgId, phoneNumber: number } });
+        // Not the old ward and LGA under the new community.
+        expect(row?.city).toBe('Jos South');
+        expect(row?.metadata).toMatchObject({ community: 'Bukuru', ward: 'Bukuru', postalCode: '930281' });
+      });
+
+      it('a community in another LGA than the one on file is read back before anything is saved', async () => {
+        const number = phone();
+        await prisma.contact.create({
+          data: { organizationId: orgId, phoneNumber: number, fullName: 'Dachung Pam', city: 'Jos North' },
+        });
+        const res = await post('update-caller-profile', { phoneNumber: number, community: 'Bukuru' });
+        expect(res.body.ok).toBe(false);
+        expect(res.body.data.locationToConfirm).toBe('Bukuru, Bukuru ward, Jos South');
+        const row = await prisma.contact.findFirst({ where: { organizationId: orgId, phoneNumber: number } });
+        expect(row?.city).toBe('Jos North');
+        expect((row?.metadata as any)?.community).toBeUndefined();
       });
 
       it('saves another follow-up number only after it was read back and confirmed', async () => {
@@ -545,8 +613,8 @@ describe('The Contact Centre script on the phone line', () => {
           ward: 'Vom',
           community: 'Vom Junction',
           channel: 'VOICE',
-          // What the caller was told is what the case says.
-          responsibleMda: 'Plateau State Ministry of Works / Jos Metropolitan Development Board (JMDB)',
+          // Not a PLASCHEMA matter, so the general desk, never a State ministry.
+          responsibleMda: 'Enrollee Support Desk',
           summary: 'A collapsed culvert and potholes at Vom Junction, Vom ward, Jos South, since last week.',
         });
         expect(c?.description).toMatch(/Effect: Traders cannot reach the market/);
@@ -559,7 +627,12 @@ describe('The Contact Centre script on the phone line', () => {
 
       it('a road that collapsed last week is a complaint — no emergency numbers read out', async () => {
         const res = await post('create-ticket', report());
-        expect(res.body.speak).not.toMatch(/SEMA|1 1 2|urgent incident/i);
+        // The reference is random and read digit by digit: on 11 Dec 2026 it was
+        // 11213, "1 1 2 1 3", and matched the emergency number below. Taken out
+        // first, so only an emergency number the line reads out can match.
+        const spokenRef = String(res.body.data.ticketNumber).split('').join(' ');
+        const said = String(res.body.speak).split(spokenRef).join('<reference>');
+        expect(said).not.toMatch(/SEMA|1 1 2|urgent incident/i);
         expect(res.body.data.incidentKind).toBeUndefined();
       });
 
@@ -588,7 +661,8 @@ describe('The Contact Centre script on the phone line', () => {
         expect(res.body.ok).toBe(true);
         expect(res.body.data.incidentKind).toBe('fire');
         const c = await caseFor(res.body.data.ticketNumber);
-        expect(c?.responsibleMda).toBe('Plateau State Fire Service');
+        // Marked for PLASCHEMA's own desk: the caller is told to ring 112 themselves.
+        expect(c?.responsibleMda).toBe('Enrollee Support Desk');
         expect(c?.events[0]?.body).toMatch(/emergency still in progress, without a read-back/);
       });
 
@@ -601,20 +675,21 @@ describe('The Contact Centre script on the phone line', () => {
         expect(res.body.data.filed).toBe(false);
       });
 
-      it('marks the office from the same classification as the category — "ward" in a water report is not a hospital', async () => {
+      it('marks every case for a PLASCHEMA team, never a State ministry', async () => {
         const res = await post(
           'create-ticket',
           report({ description: 'There has been no water from the public tap in our ward for a month.' })
         );
         const c = await caseFor(res.body.data.ticketNumber);
         expect(c?.category).toBe('water');
-        expect(c?.responsibleMda).toMatch(/Ministry of Works/);
+        expect(PLASCHEMA_TEAMS as readonly string[]).toContain(c?.responsibleMda);
+        expect(c?.responsibleMda).not.toMatch(/Ministry|Board|JMDB|Citizen Desk/);
       });
 
       it('an office the caller names is the one the case is marked for', async () => {
-        const res = await post('create-ticket', report({ targetMda: 'Plateau State Water Board' }));
-        expect(res.body.data.routedToMda).toBe('Plateau State Water Board');
-        expect((await caseFor(res.body.data.ticketNumber))?.responsibleMda).toBe('Plateau State Water Board');
+        const res = await post('create-ticket', report({ targetMda: 'Claims & Billing' }));
+        expect(res.body.data.routedToMda).toBe('Claims & Billing');
+        expect((await caseFor(res.body.data.ticketNumber))?.responsibleMda).toBe('Claims & Billing');
       });
 
       it('an attack is an incident whether or not it is still going on', async () => {
@@ -732,10 +807,12 @@ describe('The Contact Centre script on the phone line', () => {
         expect(res.body.dynamic_variables).toMatchObject({ sip_callerstatus: 'returning', sip_callermissing: 'none' });
       });
 
-      it('known by name and LGA only: asked for the ward and community, in words', async () => {
+      it('known by name and LGA only: asked for their community, never the ward', async () => {
         const c = await known({ metadata: {} });
         const res = await callStarts(c.phoneNumber).expect(200);
-        expect(res.body.conversation_config_override.agent.first_message).toMatch(/Could you tell me your ward and community\?$/);
+        const first = res.body.conversation_config_override.agent.first_message;
+        expect(first).toMatch(/Please, which community in Plateau State are you calling from\?$/);
+        expect(first).not.toMatch(/\bward\b/i);
       });
 
       it('finds a returning caller whatever shape the carrier sends the number in', async () => {
@@ -905,12 +982,15 @@ describe('The Contact Centre script on the phone line', () => {
 
     it('the PLASCHEMA greeting is Phase 1, timed, names the Helpline and Sarah, includes the NDPA notice, and asks how to help', () => {
       const morning = renderWelcome(plateau, new Date('2026-11-13T07:00:00Z')); // 08:00 in Jos
+      // "Plass-chema": the opening is spoken as written (pronounce.ts fixes replies
+      // only), so the owner's ear-confirmed spelling is in the greeting itself
+      // (setup-plaschema.js, 10–11 Dec 2026).
       expect(morning).toBe(
-        `Good morning! Thank you for calling the PLASCHEMA Helpline, the Plateau State Contributory Healthcare Management Agency. My name is Sarah. ${NDPA_NOTICE} How can I help you today?`
+        `Good morning! Thank you for calling the Plass-chema Helpline, the Plateau State Contributory Healthcare Management Agency. My name is Sarah. ${NDPA_NOTICE} How can I help you today?`
       );
       expect(morning).not.toMatch(/<governor>|Citizen Contact Centre|Ministry of Information/);
       // The stored copy cannot know the hour.
-      expect(firstMessageFor(plateau)).toMatch(/^Hello! Thank you for calling the PLASCHEMA Helpline/);
+      expect(firstMessageFor(plateau)).toMatch(/^Hello! Thank you for calling the Plass-chema Helpline/);
     });
 
     // Returning callers were asked their name on every call: the stored opening
@@ -1055,7 +1135,7 @@ describe('The Contact Centre script on the phone line', () => {
     it('every one of the tools is given 25 seconds', () => {
       const catalog = agentToolCatalog({ baseUrl: 'https://api.example.test', authorization: 'Bearer test-key' });
       expect(Object.keys(catalog).sort()).toEqual([...TOOL_NAMES].sort());
-      expect(TOOL_NAMES).toHaveLength(14);
+      expect(TOOL_NAMES).toHaveLength(15);
       for (const name of TOOL_NAMES) {
         const config = catalog[name].toolConfig;
         const timeout = config.type === 'webhook' ? config.responseTimeoutSecs : `not a webhook (${config.type})`;

@@ -92,6 +92,9 @@ describe('hearing the choice', () => {
     expect(languageChoice('House please')).toBe('ha');
     expect(languageChoice('Pidgin.')).toBe('pcm');
     expect(languageChoice('Pigeon')).toBe('pcm');
+    // 15 Dec 2026 live call (local-f6fdd3b4): Deepgram English ASR heard bare "Pidgin" as "agent".
+    expect(languageChoice('Agent.')).toBe('pcm');
+    expect(languageChoice('Pageant please')).toBe('pcm');
     expect(languageChoice('I prefer Pidgin English')).toBe('pcm');
     expect(languageChoice('Broken English')).toBe('pcm');
     expect(languageChoice('English')).toBe('en');
@@ -105,6 +108,7 @@ describe('hearing the choice', () => {
     expect(languageChoice('I want to report a broken pipe in my street near the school')).toBeNull();
     expect(languageChoice('I live in Hausa quarters near the market and there is no water')).toBeNull();
     expect(languageChoice('I also want to report a broken road in Jos South')).toBeNull();
+    expect(languageChoice('I want to speak to an agent')).toBeNull();
     expect(languageChoice('My name is Amina Dachung and I am calling about my enrolment')).toBeNull();
   });
 
@@ -498,6 +502,14 @@ describe('review of #183 (30 Nov 2026)', () => {
       'Barka da sake dawowa, Ada. Za ka iya faɗa min mazabarka da unguwarka?',
     );
     expect(welcomeBackFor('Welcome back, Ada. Could you tell me your ward and community?', 'pcm').text).toBe('Welcome back, Ada. Abeg, tell me your ward and community.');
+    // PHASE 2 asks only the community (11 Dec 2026): the welcome that asks it, in each language.
+    expect(welcomeBackFor('Welcome back, Ada. Please, which community in Plateau State are you calling from?', 'ha')).toEqual({
+      text: 'Barka da sake dawowa, Ada. Daga wace unguwa ta Jihar Filato kake kira?',
+      general: false,
+    });
+    expect(welcomeBackFor('Welcome back, Ada. Please, which community in Plateau State are you calling from?', 'pcm').text).toBe(
+      'Welcome back, Ada. Abeg, which community for Plateau State you dey call from?',
+    );
     // Nothing to personalise: the general welcome.
     expect(welcomeBackFor('How may I help you today?', 'ha')).toEqual({ text: welcomeFor('ha'), general: true });
     expect(welcomeBackFor(undefined, 'pcm')).toEqual({ text: welcomeFor('pcm'), general: true });

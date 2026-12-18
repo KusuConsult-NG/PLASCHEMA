@@ -144,6 +144,7 @@ describe('why a call went to the backup line', () => {
     expect(failoverReason('model: Language model refused (HTTP 429) {"error":{"message":"You have no credits remaining. Add credits to continue","type":"insufficient_quota"}}')).toBe('openai_no_credit');
     expect(failoverReason('model: Language model refused (HTTP 429) Request too large for gpt-4o on tokens per min (TPM): Limit 10000')).toBe('openai_rate_limit');
     expect(failoverReason('model: Language model refused (HTTP 500)')).toBe('openai_error');
+    expect(failoverReason('model: Language model stalled: nothing for 15000 ms')).toBe('openai_timeout');
     expect(failoverReason('fallback spitch-circuit-open')).toBe('spitch');
     expect(failoverReason('speech recognition: Speech recognition closed (1011)')).toBe('deepgram');
     expect(failoverReason('fallback busy')).toBe('busy');

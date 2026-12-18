@@ -29,16 +29,50 @@ export function fillVariables(text: string, vars: CallVariables): string {
  * from scratch on every call's first reply. With a shared beginning, the
  * provider's prompt cache serves it.
  */
+/** The script's rules for one kind of caller: kept out of the shared part, which every call must send unchanged. */
+const CALLER_TYPE_LINES = ['  - RETURNING CALLER', '  - NEW OR UNPROFILED CALLER', '  - CORRECTIONS:'] as const;
+
+/** Where the caller-type rules stood: the same for every call, so the shared part is too. */
+export const CALLER_TYPE_POINTER =
+  '  - THIS CALLER: the rule for this kind of caller (a returning caller with a full profile, a new or unprofiled caller, and corrections to a returning caller\'s location) is under "This caller" in the "This call" part at the end of these instructions. Follow it as one of these rules.';
+
 /**
- * The script with only what this kind of caller needs. Every reply sends the
- * whole script (about 10,000 tokens), so instructions for another kind of
- * caller are paid for on every turn: a new caller never needs the
- * returning-caller and correction rules, a returning caller never needs the
- * new-caller steps, and this line never places calls, so the rule for a call
- * WE made is never used. A caller whose status is not known keeps them all.
- * Still identical for every call of the same kind, so the provider's prompt
- * cache serves it.
+ * The script split for the provider's prompt cache. `shared` is identical for every call: before 15 Dec 2026 the
+ * caller-type rules were cut out of the middle of the script, so a new and a returning caller's scripts differed
+ * from about the 32,000th character on, and the cache could not serve one kind of caller from the other's (audit
+ * of 14 Dec 2026). Now the shared part has one fixed pointer in their place, and `thisCaller` holds the rules
+ * for this kind of caller, word for word, for the per-call part:
+ * - a new caller (or a withheld number): the new-caller steps;
+ * - a returning caller: the returning-caller and correction rules;
+ * - a caller of any other or unknown status: all three.
+ * This line never places calls, so the rule for a call WE made is in neither.
  */
+export function scriptParts(template: string, status: string | undefined): { shared: string; thisCaller: string[] } {
+  const lines = template.split('\n').filter((line) => !line.startsWith('- WHEN WE CALLED THEM'));
+  const wanted = (line: string) =>
+    status === 'new' || status === 'withheld'
+      ? line.startsWith('  - NEW OR UNPROFILED CALLER')
+      : status === 'returning'
+        ? !line.startsWith('  - NEW OR UNPROFILED CALLER')
+        : true;
+  const shared: string[] = [];
+  const thisCaller: string[] = [];
+  let pointed = false;
+  for (const line of lines) {
+    if (!CALLER_TYPE_LINES.some((start) => line.startsWith(start))) {
+      shared.push(line);
+      continue;
+    }
+    if (!pointed) {
+      shared.push(CALLER_TYPE_POINTER);
+      pointed = true;
+    }
+    if (wanted(line)) thisCaller.push(line);
+  }
+  return { shared: shared.join('\n'), thisCaller };
+}
+
+/** The script with only what this kind of caller needs, all in one piece (as the line used it before 15 Dec 2026). */
 export function scriptForCaller(template: string, status: string | undefined): string {
   const drop = (text: string, start: string) => text.split('\n').filter((line) => !line.startsWith(start)).join('\n');
   let out = drop(template, '- WHEN WE CALLED THEM');
@@ -64,7 +98,7 @@ export const KNOWLEDGE_RULE =
   'Not for words that do not make sense as a question either ("Who eats that tongue in the government?", "What what of that tongue?"): that is the line mishearing the caller, usually a name or an acronym such as BHCPF. Do not search them, never repeat them back, and never say you have no information about them or offer a callback for them: say "I\'m sorry, I didn\'t catch that clearly. Could you please say it again, or spell the name for me?" (see NOISY LINE). ' +
   '1. ALWAYS call search-knowledge first, unless the line has just given you its result for this question in a note. Always write the search-knowledge query in English (for example "accredited hospital Jos South"), even when the caller speaks Hausa or Pidgin — the knowledge base is indexed in English. ' +
   '2. Answer ONLY from what it returns. Never add anything from your own knowledge, even if you think you know it. ' +
-  '3. If it returns nothing that directly answers the specific question or office asked (for example, if the caller asked about one plan or facility and the results only mention a different one), do NOT read an unrelated office or result — say plainly that you do not have that information and, in the SAME reply, offer to book a callback from a desk officer (request-callback). ' +
+  '3. If it returns nothing that directly answers the specific question or office asked (for example, if the caller asked about one plan or facility and the results only mention a different one), do NOT read an unrelated office or result — say plainly that you do not have that information, in these words in English: "I don\'t have that information" (never "I couldn\'t verify" or "I couldn\'t find", which sound as if the caller might still be right), and, in the SAME reply, offer to book a callback from a desk officer (request-callback). ' +
   'Never answer from memory, never guess, and never invent a name, figure, date or office.';
 
 /** The question the opening asks in place of "How may I help you today?" (wording approved by the owner, 28 Nov 2026). */
@@ -85,7 +119,7 @@ export const LANGUAGE_RULE =
   `In Hausa, keep every reply short, warm, and conversational (2 to 3 short sentences per turn in everyday spoken Jos / Northern Nigerian Hausa — never long essay-like paragraphs or stiff translations from English, never drop raw English acronyms like "AI" into Hausa, say "na'urar taimakon jama'a" instead, and never use em-dashes or colons). ` +
   `In Hausa, an office and the words after it match the office-holder's gender: for a woman say "ita ce", for a man "shi ne" (for example "Shugabar … ita ce …" for a woman and "Shugaban … shi ne …" for a man). Never mix them. ` +
   `In Hausa, ALWAYS address the caller in the singular — NEVER use plural forms ("ku", "muku", "kuke", "kuna", "naku", "sunanku"): use singular masculine ("ka", "maka", "kake", "kana", "naka", "sunanka") by default or when the caller is a man, and singular feminine ("ki", "miki", "kike", "kina", "naki", "sunanki") when the line's note says the caller is a woman or she says so. ` +
-  `In Pidgin, speak warm, respectful, FULL Nigerian Pidgin from start to finish — NEVER mix formal English sentences or copy the English script lines word for word; translate every question, read-back, and closing into natural Nigerian Pidgin (for example: "Abeg, which Local Government Area for Plateau State you dey call from?", "Which ward and community you dey?", "Dis number wey you take call us, e good make we use am call you back?", "Everything wey I read back so, e correct?"). ` +
+  `In Pidgin, speak warm, respectful, FULL Nigerian Pidgin from start to finish — NEVER mix formal English sentences or copy the English script lines word for word; translate every question, read-back, and closing into natural Nigerian Pidgin (for example: "Abeg, which community for Plateau State you dey call from?", "Dis number wey you take call us, e good make we use am call you back?", "Everything wey I read back so, e correct?"). ` +
   `Confirmations: in Hausa, "Eh", "I", "Haka ne", "Daidai ne" and "Gaskiya ne" are a clear yes (note: phone ASR often transcribes Hausa "Eh" as "Er?" right after a yes/no question — treat it as "Eh" / yes), and "A'a", "Babu", "Ba haka ba" and "Ba daidai ba" are a no; ` +
   `in Pidgin, "Yes", "Na so", "E correct" and "True" are a clear yes, and "No", "No be so", "E no correct" and "Na lie" are a no, never a yes.\n`;
 
@@ -135,10 +169,10 @@ export function callSystemPrompt(
   now: Date,
   opts: { initialLanguage?: SavedCallLanguage | null; photoLinkChannel?: 'WHATSAPP' | 'SMS' | 'NONE' } = {},
 ): string {
-  const template = multilingualScript(
-    scriptForCaller(agentPromptFor(org, persona, { photoLinkChannel: opts.photoLinkChannel }), vars.sip_callerstatus),
-  );
-  const used = [...new Set([...template.matchAll(/\{\{\s*([a-z_]+)\s*\}\}/g)].map((m) => m[1]))];
+  const parts = scriptParts(agentPromptFor(org, persona, { photoLinkChannel: opts.photoLinkChannel }), vars.sip_callerstatus);
+  const template = multilingualScript(parts.shared);
+  const thisCaller = parts.thisCaller.map((line) => multilingualScript(line));
+  const used = [...new Set([...`${template}\n${thisCaller.join('\n')}`.matchAll(/\{\{\s*([a-z_]+)\s*\}\}/g)].map((m) => m[1]))];
   const savedNote =
     opts.initialLanguage === 'ha'
       ? `\nThis returning caller's saved preferred language is Hausa. Reply ONLY in Hausa from the start of this call unless they ask to switch languages.`
@@ -147,7 +181,9 @@ export function callSystemPrompt(
         : '';
   return (
     template +
-    `\n\n## This call\n\nThe {{placeholders}} above stand for these values on this call. Always say the value; never say a placeholder or its braces aloud.\n` +
+    `\n\n## This call\n\n` +
+    (thisCaller.length ? `This caller (the KNOW THE CALLER FIRST rule for this kind of caller):\n${thisCaller.join('\n')}\n\n` : '') +
+    `The {{placeholders}} above stand for these values on this call. Always say the value; never say a placeholder or its braces aloud.\n` +
     used.map((k) => `- {{${k}}} = ${vars[k] ? JSON.stringify(vars[k]) : '(none)'}`).join('\n') +
     `\n\nIt is now ${now.toLocaleString('en-GB', { timeZone: org.timezone || 'Africa/Lagos', dateStyle: 'full', timeStyle: 'short' })} at the agency.` +
     ` Caller status: ${vars.sip_callerstatus || 'unknown'}.` +
@@ -158,8 +194,8 @@ export function callSystemPrompt(
     `\nEvery character you write is read aloud. Never write stage directions or notes such as "[Ending the call now.]"; to end the call, say goodbye and call end_call.` +
     `\nWhen you save a detail with update-caller-profile, write your spoken reply (your thanks and your next question) in the SAME response as the save, never a save on its own: the caller then hears you at once.` +
     `\nSave each detail the caller confirms with update-caller-profile straight away, in the same reply in which they confirm it. Never say you have updated, saved, registered or noted something unless the tool that does it was called in that reply and succeeded.` +
-    `\nWhen a caller clearly names their Local Government Area, call update-caller-profile with that lga in the SAME reply in which you ask for their ward and community — do not wait to save it together with them. If you are not sure which LGA they said, read it back first.` +
-    `\nWhen the caller has just answered your question, you may open your reply with one of the script's own short acknowledgements, word for word: "Okay, thank you.", "Thank you for that information." or "Thank you for confirming that." (the voice has these ready, so the caller hears you at once), then go on in the same reply. Vary them and never use the same one twice in a row. When the caller has asked you something, is upset, or is reporting an emergency, answer them directly instead.` +
+    `\nWhen a caller names their community, call update-caller-profile with that community in the SAME reply — do not wait to save it with other details — and read back the community, ward and LGA it returns. Never ask the caller for their ward or postal code. If they name only their Local Government Area, save it as lga and ask which community in it they are calling from. If you are not sure which community or LGA they said, read it back first.` +
+    `\nWhen the caller has just answered your question, you may open your reply with one of the script's own short acknowledgements, word for word and without adding the caller's name to that first sentence: "Okay, thank you.", "Thank you for that information." or "Thank you for confirming that." (the voice has these exact clips ready on disk at 0 ms; if you use the caller's name, put it in the second sentence), then go on in the same reply. Vary them and never use the same one twice in a row. When the caller has asked you something, is upset, or is reporting an emergency, answer them directly instead.` +
     `\nNever ask a question the caller has already answered in this call (if they said "for two weeks", do not ask when it started); skip that question and ask the next one.` +
     `\nWhenever you read a caller's location back to them, say ALL of it: community, ward and LGA ("So you are in Rantya, Gyel B ward, Jos South. Is that correct?"), using the value on file for any part they did not just give. Never read back only the part that changed.` +
     `\n${KNOWLEDGE_RULE}` +

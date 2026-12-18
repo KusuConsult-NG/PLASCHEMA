@@ -16,31 +16,31 @@ PLASCHEMA maintains a network of **400+ accredited healthcare providers** across
 
 1. Visit the **PLASCHEMA Provider Directory**: https://plaschema.pl.gov.ng/providers
 2. Filter by **LGA** (e.g., Jos North, Pankshin, Shendam) and **Category** (Hospital, Pharmacy, Laboratory, etc.)
-3. Or call **0700-700-1111** (24/7 toll-free) to ask a desk officer to locate a facility near you
+3. Or call **0700-700-1111** (24/7) to ask a desk officer to locate a facility near you
 
 ---
 
 ## 17 Local Government Areas Covered
 
-All 17 LGAs of Plateau State have accredited PLASCHEMA providers:
+All 17 LGAs of Plateau State have accredited PLASCHEMA providers. Some of the towns and communities in each LGA:
 
-1. **Jos North** — Including Gwong, Tudun Wada, Nasarawa, Kabong areas
-2. **Jos South** — Including Bukuru, Gyel, Vwang areas
-3. **Jos East** — Including Federe, Hoss, Vom areas
-4. **Mangu** — Including Mangu town, Panyam, Ampang West areas
-5. **Pankshin** — Including Pankshin town, Dengi, Kalong areas
-6. **Barkin Ladi** — Including Barkin Ladi town, Ropp, Fan areas
-7. **Riyom** — Including Riyom town, Sho, Teel areas
-8. **Bassa** — Including Bassa town, Rukuba areas
-9. **Bokkos** — Including Bokkos town, Yelwa, Mushere areas
-10. **Kanam** — Including Shendam road, Dengi areas
-11. **Kanke** — Including Kabwir, Sura areas
-12. **Langtang North** — Including Shendam road, Yum areas
-13. **Langtang South** — Including Lantang town, Gazol areas
-14. **Mikang** — Including Shendam road, Gashish areas
-15. **Qua'an Pan** — Including Shendam, Namu areas
-16. **Shendam** — Including Shendam town, Plateau areas
-17. **Wase** — Including Wase town, Gindiri areas
+1. **Jos North** — Tudun Wada, Kabong, Gwong, Nasarawa Gwong, Farin Gada, Angwan Rogo, Jenta, Lamingo
+2. **Jos South** — Bukuru, Rayfield, Gyel, Rantya, Vom, Vwang, Kuru, Zawan, Dadin Kowa, Hwolshe
+3. **Jos East** — Federe, Fobur, Shere, Angware
+4. **Mangu** — Mangu town, Gindiri, Panyam, Ampang West, Pushit, Kerang
+5. **Pankshin** — Pankshin town, Wuseli, Chip, Fier
+6. **Barkin Ladi** — Barkin Ladi town, Heipang, Ropp, Foron, Gashish
+7. **Riyom** — Riyom town, Hoss, Bachit, Ganawuri
+8. **Bassa** — Miango, Rukuba, Jebbu Bassa, Jengre
+9. **Bokkos** — Bokkos town, Mushere, Daffo, Richa
+10. **Kanam** — Dengi, Kanam, Kantana
+11. **Kanke** — Kabwir, Kwali, Ampang East
+12. **Langtang North** — Langtang
+13. **Langtang South** — Mabudi
+14. **Mikang** — Tunkus, Piapung
+15. **Qua'an Pan** — Baap, Namu, Kwalla, Doemak
+16. **Shendam** — Shendam town, Yelwa, Kalong
+17. **Wase** — Wase town, Bashar, Zurak
 
 ---
 
@@ -51,9 +51,9 @@ All 17 LGAs of Plateau State have accredited PLASCHEMA providers:
 - Various government PHCs and private clinics
 
 ### Jos South
-- Cybermed Pharmacy
-- Downtown Laboratories
-- ECWA Central Pharmacy
+- Cybermed Pharmacy — pharmacy, Bukuru
+- ECWA Central Pharmacy — pharmacy, Noad Avenue, Jos
+- Downtown Laboratories — laboratory (not a pharmacy), Rayfield, Jos
 - Various registered hospitals and clinics
 
 ### Mangu
@@ -65,8 +65,8 @@ All 17 LGAs of Plateau State have accredited PLASCHEMA providers:
 
 ### Tertiary Hospitals (State-Wide Referral)
 - **Jos University Teaching Hospital (JUTH)** — Federal tertiary hospital, Jos
-- **Plateau State Specialist Hospital** — Bukuru, Jos South
-- **Bingham University Teaching Hospital (ABUTH)** — Jos
+- **Plateau State Specialist Hospital** — John Samchi Road, Jos North
+- **Bingham University Teaching Hospital** — Zaria By-Pass, Jos North
 - **Faith Alive Hospital** — Jos
 
 ---
@@ -95,7 +95,7 @@ All 17 LGAs of Plateau State have accredited PLASCHEMA providers:
 
 If a facility refuses to treat you, demands illegal out-of-pocket payments, or does not have essential drugs:
 
-1. Call **0700-700-1111** immediately (toll-free, 24/7)
+1. Call **0700-700-1111** immediately (24/7)
 2. Report: facility name, LGA, date, and nature of the problem
 3. Email: **info@plaschema.pl.gov.ng** or **support@plaschema.pl.gov.ng**
 4. Escalate to the **Director of Health Services, Standards and Quality Control** at PLASCHEMA headquarters if unresolved

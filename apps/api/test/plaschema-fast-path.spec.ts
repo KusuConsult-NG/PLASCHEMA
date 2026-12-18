@@ -85,6 +85,23 @@ describe('PLASCHEMA Deterministic Fast-Paths & Phone-ASR Normalizer', () => {
       expect(res!.speak).not.toMatch(/\*\*|^#|\n-/m);
     });
 
+    it('gives places that are only a pharmacy or a laboratory first, and says the service asked for', () => {
+      const pharmacy = searchPlaschemaFacilitiesFastPath('accredited pharmacy Jos South');
+      expect(pharmacy?.categoryLabel).toBe('pharmacy');
+      expect(pharmacy?.facilities).toHaveLength(3);
+      for (const f of pharmacy!.facilities) expect(f.services).toEqual(['PHARMACY']);
+      expect(pharmacy!.speak).not.toMatch(/laborator|hospital/i);
+      const lab = searchPlaschemaFacilitiesFastPath('laboratory in Jos South');
+      for (const f of lab!.facilities) expect(f.services).toEqual(['LABORATORY']);
+      // Where a hospital is given for a service, that service is said first.
+      const dental = searchPlaschemaFacilitiesFastPath('dental clinic in Jos North');
+      if (dental?.facilities.length) expect(dental.speak).toMatch(/offering dental/i);
+      // A place in a facility's name does not turn a hospital into a pharmacy.
+      const bukuru = searchPlaschemaFacilitiesFastPath('pharmacy near Bukuru');
+      expect(bukuru?.facilities.length).toBeGreaterThan(0);
+      for (const f of bukuru!.facilities) expect(f.services).toContain('PHARMACY');
+    });
+
     it('answers specific facility accreditation queries directly', () => {
       const res = searchPlaschemaFacilitiesFastPath('Is Focus Hospital accredited?');
       expect(res).not.toBeNull();

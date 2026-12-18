@@ -258,10 +258,12 @@ describe('voice-local: a whole call over AudioSocket', () => {
       expect(toolReply ?? note).toBeTruthy();
       expect(JSON.parse(toolReply ? toolReply.content : String(note.content).slice(PREFETCHED_SEARCH_NOTE.length + 1))).toHaveProperty('ok');
 
-      // The caller is done; the model says goodbye and calls end_call.
+      // The caller is done: the line plays the approved farewell itself, with no model call, and hangs up.
+      const asked = modelCalls.length;
       stt.events!.onFinal('No thank you, goodbye.', true);
       await pbx.closed; // the server ended the AudioSocket leg
-      expect(assistant.said.slice(-2)).toEqual(['Thank you for calling.', 'Goodbye.']);
+      expect(modelCalls.length).toBe(asked);
+      expect(assistant.said.slice(-2)).toEqual(['Take good care of yourself.', 'Goodbye.']);
     } finally {
       pbx.stop();
     }
@@ -344,7 +346,7 @@ describe('voice-local: a whole call over AudioSocket', () => {
     ]);
     expect(uuid).toMatch(/^[0-9a-f-]{36}$/);
     // The model heard both of the test caller's turns: the call really went through recognition and the model.
-    expect(modelCalls.some((m) => m.some((x) => x.role === 'user' && /Commissioner for Information/.test(String(x.content))))).toBe(true);
+    expect(modelCalls.some((m) => m.some((x) => x.role === 'user' && /What health plans does PLASCHEMA offer/.test(String(x.content))))).toBe(true);
     // And the caller spoke after the opening, not into its pause.
     expect(modelCalls.some((m) => m.some((x) => x.role === 'user' && /while the greeting was still playing/.test(String(x.content))))).toBe(false);
     // Nothing kept: wait past the moment a citizen's call is recorded (the whole-call test sees it within a second).
@@ -551,10 +553,10 @@ describe('voice-local: a whole call over AudioSocket', () => {
       }
     };
     try {
-      const pool = THANKS_LINES.en.length;
-      const answers = Array.from({ length: pool + 2 }, (_, i) => `Answer number ${i}.`);
-      const calm = await call('+2348031110041', 'I want to ask about the carnival.', answers, (i) => Math.min(i + 1, pool));
-      expect(new Set(calm).size).toBe(pool); // never repeated: once all are used, silence rather than a repeat
+      const answers = ['Answer number 0.', 'Answer number 1.', 'Answer number 2.'];
+      // Strict per-call thank-you cap (PR #253): at most 1 thank-you filler per entire call.
+      const calm = await call('+2348031110041', 'I want to ask about the carnival.', answers, () => 1);
+      expect(calm).toHaveLength(1);
       for (const line of calm) expect(THANKS_LINES.en).toContain(line); // thank-yous only
       // The reply after a filler does not open with "Thank you." again.
       expect(assistant.said.some((t) => /^Which ward is number \d+ in\?$/.test(t))).toBe(true);
@@ -1138,6 +1140,14 @@ describe('voice-local: parts', () => {
     expect(speakable('[Ending the call now.]')).toBe('');
     expect(speakable('Your reference is **48213**.')).toBe('Your reference is 48213.');
     expect(speakable('Let me check... one moment.')).toBe('Let me check, one moment.');
+    // Tool arguments the model wrote as text (gpt-6.2-sol, 14 Dec 2026) are never read out, whole or cut by a sentence split.
+    expect(speakable('{"fullName":"Joy Sunday"}Thank you, Joy Sunday.')).toBe('Thank you, Joy Sunday.');
+    expect(speakable('{"lga":"Jos South","notes":{"a":"b"}} Which community are you calling from?')).toBe('Which community are you calling from?');
+    expect(speakable('Thank you. {"notes":"Caller asked about')).toBe('Thank you.');
+    expect(speakable('roads in Jos."} Which community are you calling from?')).toBe('Which community are you calling from?');
+    expect(speakable('{"fullName":"Joy Sunday"}')).toBe('');
+    // Ordinary speech with quotes is untouched.
+    expect(speakable('You said "Rantya", is that right?')).toBe('You said "Rantya", is that right?');
     expect(speakable('Thank you, Steven.')).toBe('Thank you, Steven.');
     expect(ALL_FILLERS.every((a) => a.split(/\s+/).length >= 2)).toBe(true);
   });
@@ -1221,7 +1231,7 @@ describe('voice-local: parts', () => {
     for (const q of SCRIPT_QUOTES) expect(SYSTEM_PROMPT).toContain(`"${q}"`);
     const lines = scriptLines();
     // Respelled as a reply is (Plateau → Platoe), never the written form.
-    expect(lines).toContain('Please, which Local Government Area of Platoe State are you calling from?');
+    expect(lines).toContain('Please, which community in Platoe State are you calling from?');
     expect(lines.some((t) => /\bPlateau\b/.test(t))).toBe(false);
     // A sentence with a blank to fill differs per call: left out. The rest of its quote is kept.
     expect(lines.some((t) => /[[\]{}]|\d/.test(t))).toBe(false);

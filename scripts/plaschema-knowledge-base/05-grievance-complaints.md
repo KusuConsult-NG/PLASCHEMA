@@ -54,7 +54,7 @@ As a registered PLASCHEMA enrollee, you have the following rights:
 ## How to File a Formal Complaint
 
 ### Step 1 — Call Immediately
-Call the 24/7 toll-free line: **0700-700-1111**
+Call the 24/7 helpline: **0700-700-1111**
 
 The desk officer will:
 - Record your complaint
@@ -84,7 +84,7 @@ If the complaint is not resolved within 5–10 working days:
 
 | Contact | Details |
 |---|---|
-| **PLASCHEMA Toll-Free Line** | 0700-700-1111 (24 hours, 7 days a week) |
+| **PLASCHEMA Helpline** | 0700-700-1111 (24 hours, 7 days a week) |
 | **Email** | info@plaschema.pl.gov.ng |
 | **Support Email** | support@plaschema.pl.gov.ng |
 | **Address** | PLASCHEMA Headquarters, Jos, Plateau State |

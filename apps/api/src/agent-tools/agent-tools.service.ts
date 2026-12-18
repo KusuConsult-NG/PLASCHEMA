@@ -39,25 +39,23 @@ import { genderFrom } from '../voice-local/voice-gender';
 import { callReferenceText } from '../common/call-case-link';
 import {
   CALLER_VARIABLE_DEFAULTS,
-  LOCATION_FIELDS,
   PROFILE_FIELDS,
   callerNumberShown,
   callerVariablesFor,
   locationPhrase,
-  missingPhrase,
+  locationQuestionFor,
   profileOf,
   type CallerVariables,
 } from './caller-profile';
 import {
   dynamicVariablesFor,
-  isPlaschemaOrg,
   renderWelcome,
   welcomeBackMessageFor,
   type AgentOrganization,
   type TeamPersona,
 } from './agent-tool-catalog';
 import { plaschemaTeamForComplaint } from './plaschema-routing';
-import { resolveCommunityToLocation } from './plaschema-locations';
+import { lgaOnlyPlace, resolveCommunityToLocation } from './plaschema-locations';
 import { prisma, normalizePhoneNumber, phoneNumberVariants, ensureContactForPhone, isPlaceholderContactName, loadServiceCatalogue, locationsInLga, resolveLocation, resolveLga, upsertEnrollee, findAvailableSlots, serviceHoursFrom, formatLagos, BUSY_BOOKING_STATUSES, callbackReference, bookingReference, newReference, bestFaqMatch, combineFaqAndKnowledge, stitchChunks, nextServiceTime, outboundContactHoursFrom, OPEN_CALLBACK_STATUSES, wantsAnonymity, withCitizenCallbackLock } from '@ace/database';
 import { TicketPriority } from '@ace/shared-types';
 import { SchedulingService } from '../scheduling/scheduling.service';
@@ -96,48 +94,22 @@ const NEW_CALLER_PROMPT =
   'given, NEVER assume the speech-to-text transcription is accurate (e.g. ASR often turns "Joy Sunday" into "Jos Andy") — ' +
   'repeat their name back and ask them to confirm or spell it ("Just to be sure I have your name right, is it [name]? ' +
   'Please correct me or spell it if I heard wrongly."), and once confirmed say "Thank you very much, [name]. It is a ' +
-  'pleasure speaking with you." (2) ask which Local Government Area ' +
-  'of Plateau State they are calling from; (3) ask their ward and community; (4) ask whether they are comfortable ' +
+  'pleasure speaking with you." (2) ask ONLY which community in Plateau State they are calling from — never their ' +
+  'LGA, ward or postal code: update-caller-profile maps the community to them, and you read back the community, ward ' +
+  'and LGA it returns (ask the LGA only if it says the community was not recognised); (3) ask whether they are comfortable ' +
   'with us using the number they are calling from for subsequent communication, and if not take another number and ' +
   'read it back digit by digit. ONE question at a time. Call update-caller-profile with what they confirmed — its reply ' +
   'names the next question — then ask the reason for their call (PHASE 3). Never ask for a home address, occupation ' +
   'or preferred language. Speak English only, whatever language they use. If they open with an active emergency, safety comes first.';
 
 /**
- * The office a case is marked for, by the category it was filed under.
- *
- * Keyed on `caseClassFor`'s categories rather than on a second set of word
- * lists: a second classifier would mark "the ward's water pipe" for the
- * Ministry of Health ("ward") while filing it as WATER, and the caller would
- * be told one office while the case said another.
+ * Every case is marked for one of PLASCHEMA's own teams (`plaschema-routing.ts`).
+ * An emergency still in progress goes to the Enrollee Support Desk, which calls
+ * the caller back; the caller is told on the call to ring 112 or the right
+ * emergency service themselves (`spoken-replies.ts`). No State ministry or
+ * agency is ever named as the office a case is marked for.
  */
-const WORKS = 'Plateau State Ministry of Works / Jos Metropolitan Development Board (JMDB)';
-const CIVIL_SERVICE = 'Office of the Head of Civil Service / Relevant Supervised MDA';
-const CENTRAL_DESK = 'Plateau State Ministry of Information and Communication (Central Citizen Desk)';
-const MDA_FOR_CATEGORY: Record<string, string> = {
-  infrastructure: WORKS, roads: WORKS, water: WORKS, electricity: WORKS, waste: WORKS, project: WORKS, environment: WORKS,
-  health: 'Plateau State Ministry of Health / PLASCHEMA',
-  education: 'Plateau State Ministry of Education / SUBEB',
-  public_administration: CIVIL_SERVICE,
-  misconduct: CIVIL_SERVICE,
-  service_delay: CIVIL_SERVICE,
-  security: 'Operation Enduring Peace / Operation Rainbow / Nigeria Police Force (Plateau Command)',
-  fire: 'Plateau State Fire Service',
-  disaster: 'Plateau State Emergency Management Agency (SEMA)',
-};
-const EMERGENCY_MDA: Record<string, string> = {
-  security: MDA_FOR_CATEGORY.security,
-  fire: MDA_FOR_CATEGORY.fire,
-  disaster: MDA_FOR_CATEGORY.disaster,
-  medical: 'Plateau State Ministry of Health / Emergency Medical Services',
-};
-const SECTOR_LABEL: Record<string, string> = {
-  infrastructure: 'Infrastructure', roads: 'Infrastructure', water: 'Infrastructure', electricity: 'Infrastructure',
-  waste: 'Infrastructure', project: 'Infrastructure', environment: 'Infrastructure',
-  health: 'Healthcare', education: 'Education', public_administration: 'Public Administration',
-  misconduct: 'Public Administration', service_delay: 'Public Administration',
-  security: 'Security', fire: 'Fire', disaster: 'Disaster',
-};
+const EMERGENCY_TEAM = 'Enrollee Support Desk';
 
 /**
  * A caller whose number does not show — withheld, or a forwarded call that
@@ -230,6 +202,9 @@ export function callbackPromisedText(minutes: number): string {
   if (minutes <= 36 * 60) return 'Tomorrow';
   return `In ${Math.round(minutes / 1440)} days`;
 }
+
+/** Failed identity checks for a replacement card, per agency and calling number (in this process). */
+const cardReplacementTries = new Map<string, { fails: number; until: number }>();
 
 @Injectable()
 export class AgentToolsService implements OnModuleInit, OnModuleDestroy {
@@ -506,8 +481,8 @@ export class AgentToolsService implements OnModuleInit, OnModuleDestroy {
           prompt: ours
             ? NEW_CALLER_PROMPT
             : profileOf(contact).status === 'partial'
-              ? `KNOWN BY NAME, PROFILE INCOMPLETE: greet ${contact.fullName} by name and ask ONLY for what is ` +
-                `missing (${missingPhrase(profileOf(contact))}), one question at a time with the location first, then call ` +
+              ? `KNOWN BY NAME, PROFILE INCOMPLETE: greet ${contact.fullName} by name and ask ONLY this location ` +
+                `question: "${locationQuestionFor(profileOf(contact))}" — never a ward or postal code — then call ` +
                 `update-caller-profile. Then confirm the follow-up number if not yet agreed, and go to the reason for the call.`
               : `KNOWN RETURNING CALLER — do not ask for their name or location again. Greet ${contact.fullName} by ` +
                 `name, confirm in ONE question that they are still calling from ${locationPhrase(profileOf(contact))} ` +
@@ -813,17 +788,22 @@ export class AgentToolsService implements OnModuleInit, OnModuleDestroy {
       const prevMeta = (contact.metadata as Record<string, any>) || {};
       const metaUpdates: Record<string, any> = {};
 
-      // Auto-resolve community → Plateau State postal code → ward + LGA so callers
-      // only state their community (never asked for postal code, ward, or LGA).
-      const communityMatch = body.community?.trim() ? resolveCommunityToLocation(body.community.trim()) : null;
-      const effectiveCommunity = body.community?.trim() || prevMeta.community || '';
-      const effectiveWard = body.ward?.trim() || communityMatch?.ward || prevMeta.ward || '';
-      const effectiveLga = body.lga?.trim()
-        ? resolveLga(body.lga) ?? body.lga.trim()
-        : communityMatch?.lga || contact.city || '';
-      if (communityMatch?.postalCode) {
-        metaUpdates.postalCode = communityMatch.postalCode;
-      }
+      // PHASE 2 asks only for the community; it is mapped here to its ward and
+      // LGA (plaschema-locations.ts). The caller hears that location read back,
+      // so what is saved is exactly what was read back.
+      const same = (a: unknown, b: unknown) => String(a ?? '').trim().toLowerCase() === String(b ?? '').trim().toLowerCase();
+      const givenCommunity = rawCommunity;
+      // "Jos South" passed as a community is the LGA the caller named, not a
+      // community: it is saved as the LGA and the community is still asked.
+      const lgaFromCommunity =
+        givenCommunity && !resolveCommunityToLocation(givenCommunity) ? lgaOnlyPlace(givenCommunity) : null;
+      const communityWords = lgaFromCommunity ? '' : givenCommunity;
+      const lgaWords = body.lga?.trim() || lgaFromCommunity || '';
+      const statedLga = lgaWords ? resolveLga(lgaWords) ?? lgaWords : '';
+      const mapped = communityWords ? resolveCommunityToLocation(communityWords) : null;
+      // A mapped ward belongs to the mapped LGA: when the caller named another
+      // LGA in this same save, the map is not used and nothing is guessed.
+      const communityMatch = mapped && (!statedLga || same(mapped.lga, statedLga)) ? mapped : null;
 
       // A location on file is what the next call greets the caller with
       // ("Are you still calling from …?"), so CHANGING one takes a read-back of
@@ -831,16 +811,17 @@ export class AgentToolsService implements OnModuleInit, OnModuleDestroy {
       // "Galby", was saved as "Galby, Kabong ward" — a ward the caller never
       // said — and the next call's garbled correction was saved the same way.
       // Filling a part that was empty, or restating what is there, needs none.
-      const same = (a: unknown, b: unknown) => String(a ?? '').trim().toLowerCase() === String(b ?? '').trim().toLowerCase();
+      // A ward or LGA that came from the map counts as a change like one the
+      // caller said: "Bukuru" for a caller on file in Jos North is read back.
       const next = {
-        community: effectiveCommunity,
-        ward: effectiveWard,
-        lga: effectiveLga,
+        community: communityWords || prevMeta.community || '',
+        ward: body.ward?.trim() || communityMatch?.ward || prevMeta.ward || '',
+        lga: statedLga || communityMatch?.lga || contact.city || '',
       };
       const changes =
-        (!!body.community?.trim() && !!prevMeta.community && !same(next.community, prevMeta.community)) ||
-        (!!body.ward?.trim() && !!prevMeta.ward && !same(next.ward, prevMeta.ward)) ||
-        (!!body.lga?.trim() && !!contact.city && !same(next.lga, contact.city));
+        (!!communityWords && !!prevMeta.community && !same(next.community, prevMeta.community)) ||
+        (!!(body.ward?.trim() || communityMatch) && !!prevMeta.ward && !same(next.ward, prevMeta.ward)) ||
+        (!!(statedLga || communityMatch) && !!contact.city && !same(next.lga, contact.city));
       if (changes && !yes(body.locationConfirmed)) {
         const locationToConfirm = [next.community, next.ward && `${next.ward} ward`, next.lga].filter(Boolean).join(', ');
         return {
@@ -862,20 +843,19 @@ export class AgentToolsService implements OnModuleInit, OnModuleDestroy {
       if (rawName && !isPlaceholderContactName(rawName)) {
         updateData.fullName = rawName;
       }
-      if (body.lga?.trim()) {
+      if (statedLga || communityMatch) {
         // The State's spelling when the words name an LGA, so the dashboard and
         // every report count the same place once; the caller's words otherwise.
-        updateData.city = resolveLga(body.lga) ?? body.lga.trim();
-      } else if (communityMatch?.lga && !contact.city) {
-        updateData.city = communityMatch.lga;
+        updateData.city = next.lga;
       }
-      if (body.ward?.trim()) {
-        metaUpdates.ward = body.ward.trim();
-      } else if (communityMatch?.ward && !prevMeta.ward) {
-        metaUpdates.ward = communityMatch.ward;
+      if (body.ward?.trim() || communityMatch) {
+        metaUpdates.ward = next.ward;
       }
-      if (body.community?.trim()) {
-        metaUpdates.community = body.community.trim();
+      if (communityWords) {
+        metaUpdates.community = communityWords;
+        // The postal code belongs to the community it was mapped from, so a new
+        // community the map does not know leaves none behind.
+        metaUpdates.postalCode = communityMatch?.postalCode ?? null;
       }
       if (!shown) {
         // The record IS the number they gave, so that is the one to use.
@@ -891,8 +871,8 @@ export class AgentToolsService implements OnModuleInit, OnModuleDestroy {
       }
       const composedAddress = [
         body.homeAddress?.trim(),
-        body.community?.trim() && !body.homeAddress?.toLowerCase().includes(body.community.trim().toLowerCase())
-          ? body.community.trim()
+        communityWords && !body.homeAddress?.toLowerCase().includes(communityWords.toLowerCase())
+          ? communityWords
           : null,
         body.ward?.trim() && !body.homeAddress?.toLowerCase().includes(body.ward.trim().toLowerCase())
           ? `Ward: ${body.ward.trim()}`
@@ -947,17 +927,19 @@ export class AgentToolsService implements OnModuleInit, OnModuleDestroy {
       // reply hands over the NEXT question rather than moving on.
       const profile = profileOf(updated);
       const stillNeeded = profile.missing.filter((f) => f !== 'fullName');
-      const location = missingPhrase(profile, LOCATION_FIELDS);
       const nextQuestion = !profile.values.community
-        ? 'Ask which community in Plateau State they are calling from (never ask for postal code, ward, or LGA — pass community to update-caller-profile so the system maps it automatically).'
+        ? profile.values.lga
+          ? `Ask which community in ${profile.values.lga} they are calling from (never ask for postal code or ward — pass community to update-caller-profile so the system maps it automatically).`
+          : 'Ask which community in Plateau State they are calling from (never ask for postal code, ward, or LGA — pass community to update-caller-profile so the system maps it automatically).'
         : !profile.values.lga
-          ? 'That community was not in the postal code map; ask which Local Government Area of Plateau State it is in.'
+          ? 'That community was not in the postal code map; ask which Local Government Area of Plateau State it is in. Never ask for a ward.'
           : !profile.followUp
             ? 'Ask whether they are comfortable with us using the number they are calling from for follow-up; if not, take another number and read it back.'
             : null;
       const updatedMeta = (updated.metadata as Record<string, any>) || {};
-      const repeatLocationNote = communityMatch
-        ? `Mapped ${profile.values.community} (postal code ${updatedMeta.postalCode}) to ${profile.values.ward} ward, ${updated.city}. Repeat the community, ward, and LGA warmly to the caller (never ask them for a postal code). `
+      // Only when the map supplied the location: a ward the caller said is theirs.
+      const repeatLocationNote = communityMatch && !body.ward?.trim()
+        ? `Mapped ${profile.values.community} to ${profile.values.ward} ward, ${updated.city}. Repeat the community, ward, and LGA warmly to the caller (never say or ask for a postal code). `
         : '';
 
       return {
@@ -1633,27 +1615,17 @@ export class AgentToolsService implements OnModuleInit, OnModuleDestroy {
         };
       }
 
-      // Which office/team the case is marked for (Phase 8).
-      // For PLASCHEMA, route to PLASCHEMA's own teams (Quality Assurance & Standards,
-      // Enrolment & ID Cards, Claims & Billing, Provider Network, Enrollee Support Desk)
-      // instead of Plateau State Government MDAs.
-      const orgRecord = await prisma.organization
-        .findUnique({ where: { id: organizationId }, select: { name: true, slug: true } })
-        .catch(() => null);
-      const isPlaschema = orgRecord ? isPlaschemaOrg(orgRecord) : false;
+      // Which PLASCHEMA team the case is marked for (Phase 8).
       const routedToMda =
         input.targetMda?.trim() ||
-        (kind ? EMERGENCY_MDA[kind] : undefined) ||
-        (isPlaschema
-          ? plaschemaTeamForComplaint(text, {
+        (kind
+          ? EMERGENCY_TEAM
+          : plaschemaTeamForComplaint(text, {
               category: input.category,
               impact: input.impact,
               institution: input.institution,
-            })
-          : MDA_FOR_CATEGORY[cls.category] || CENTRAL_DESK);
-      const sector = kind
-        ? `Emergency (${kind})`
-        : input.category?.trim() || (isPlaschema ? 'Healthcare' : SECTOR_LABEL[cls.category] || 'General Public Service');
+            }));
+      const sector = kind ? `Emergency (${kind})` : input.category?.trim() || 'Healthcare';
 
       // A report is filed against the person who made it. When the number this
       // call comes from does not show (withheld, or our own line on a
@@ -2563,6 +2535,104 @@ export class AgentToolsService implements OnModuleInit, OnModuleDestroy {
       };
     } catch (e) {
       return this.failed('check_enrolment_status', e);
+    }
+  }
+
+  /**
+   * A lost or damaged ID card, settled on the call (owner, 12 Dec 2026): the
+   * caller's name and date of birth are checked against the register PLASCHEMA
+   * lodged, found by their enrolment ID, NIN or calling number, and a matching
+   * caller's replacement request is registered with a reference. Two
+   * mismatches on one number stop further tries for 30 minutes, so the line
+   * cannot be used to guess another person's details; the caller is offered a
+   * desk-officer callback instead. Nothing the caller said is logged, and the
+   * request text holds no NIN or date of birth.
+   */
+  async requestCardReplacement(
+    organizationId: string,
+    input: { phoneNumber: string; fullName?: string; dateOfBirth?: string; enrolleeId?: string; nin?: string; conversationId?: string },
+  ): Promise<ToolResult> {
+    const CALLBACK = 'Would you like a PLASCHEMA desk officer to call you back to arrange your replacement card?';
+    try {
+      if (!input.fullName?.trim() || !input.dateOfBirth?.trim()) {
+        return {
+          ok: false,
+          speak: '',
+          data: {
+            verified: false,
+            instruction: 'Nothing was checked. Ask the caller, one question at a time, for what is missing: their full name and their date of birth. Then call this again.',
+          },
+        };
+      }
+      if (!this.enrolment) {
+        return { ok: false, speak: `I cannot check enrolment records on this line right now. ${CALLBACK}`, data: { verified: false, unavailable: true } };
+      }
+      const key = `${organizationId}:${String(input.phoneNumber ?? '').replace(/\D/g, '')}`;
+      const tries = cardReplacementTries.get(key);
+      if (tries && tries.until > Date.now() && tries.fails >= 2) {
+        return { ok: false, speak: `I'm sorry, I could not confirm those details on this call. ${CALLBACK}`, data: { verified: false, locked: true } };
+      }
+      const outcome = await this.enrolment.verifyEnrolleeIdentity(organizationId, input);
+      if (!outcome.registry) {
+        return { ok: false, speak: `I cannot check enrolment records on this line right now. ${CALLBACK}`, data: { verified: false, unavailable: true } };
+      }
+      if (!outcome.verified) {
+        const fails = (tries && tries.until > Date.now() ? tries.fails : 0) + 1;
+        cardReplacementTries.set(key, { fails, until: Date.now() + 30 * 60_000 });
+        return fails >= 2
+          ? { ok: false, speak: `I'm sorry, I could not confirm those details on this call. ${CALLBACK}`, data: { verified: false, locked: true } }
+          : {
+              ok: false,
+              speak: "I'm sorry, those details do not match our records. Could you tell me your date of birth again, and your PLASCHEMA enrolment number or your NIN?",
+              data: {
+                verified: false,
+                instruction: 'Never tell the caller which detail did not match, and never read any record detail to them. Ask again as said, then call this again with what they tell you.',
+              },
+            };
+      }
+      cardReplacementTries.delete(key);
+      const contact = await this.contactFor(organizationId, input.phoneNumber, input.fullName);
+      if (!contact) {
+        return { ok: false, speak: `I'm sorry, I could not register the request just now. ${CALLBACK}`, data: { verified: true } };
+      }
+      const ticket = await this.crm.createTicket(organizationId, {
+        contactId: contact.id,
+        subject: 'Replacement ID card',
+        description:
+          'Replacement PLASCHEMA ID card requested on a phone call. The caller confirmed their name and date of birth against ' +
+          `the enrollee register (record ${outcome.recordId}${outcome.enrolleeId ? `, enrolment ${outcome.enrolleeId}` : ''}).`,
+        priority: TicketPriority.MEDIUM,
+        caseFields: {
+          caseStage: 'CLASSIFIED',
+          category: 'id_card_replacement',
+          isSensitive: false,
+          isAnonymous: false,
+          lga: null,
+          ward: null,
+          community: null,
+          summary: null,
+          dueAt: new Date(Date.now() + 7 * 86_400_000),
+          channel: 'VOICE',
+          openedBy: 'system:voice-agent',
+          eventBody:
+            'Opened from a phone call after the caller was matched to the enrollee register.' +
+            (input.conversationId?.trim() ? callReferenceText(input.conversationId.trim()) : ''),
+        },
+      });
+      const ref = spokenReference(ticket.ticketNumber);
+      return {
+        ok: true,
+        speak:
+          `Thank you. I have confirmed your details and registered your request for a replacement PLASCHEMA ID card. ` +
+          `Your reference number is ${ref}. I repeat, ${ref}. A PLASCHEMA officer will contact you about your new card. Is there anything else I can help you with?`,
+        data: {
+          verified: true,
+          ticketNumber: ticket.ticketNumber,
+          instruction: 'Say this exactly, reading the reference slowly, and wait for their answer. Do not name a fee, a date or a place to collect the card: PLASCHEMA will tell them.',
+        },
+      };
+    } catch (e) {
+      return this.failed('request_card_replacement', e);
     }
   }
 }

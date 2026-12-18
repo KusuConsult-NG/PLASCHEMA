@@ -1,18 +1,22 @@
 import * as fs from 'fs';
 import * as path from 'path';
-import { changeTempo, downsample24kTo8k, mulawBufferToSlin, wavToSlin8k } from './pcm';
+import { changeTempo, downsample24kTo8k, mulawBufferToSlin, StreamingResampler24kTo8k, wavToSlin8k } from './pcm';
 import { TtsCache } from './tts-cache';
 import type { ClipCheck, ClipVerdict } from './speech-check';
 
 /**
- * Text → slin16/8000, the format AudioSocket plays. Two engines:
+ * Text → slin16/8000, the format AudioSocket plays.
  *
- *   - Azure Neural TTS, Nigerian English (`en-NG-AbeoNeural` by default) — the
- *     assistant's voice for every sentence of the conversation. Asked for
- *     `raw-8khz-16bit-mono-pcm`, which is AudioSocket's format exactly, so
- *     nothing is resampled on a live call.
+ *   - Spitch is the assistant's voice on the line (assistantTtsFromEnv prefers
+ *     it): English and Pidgin in one voice, Hausa in Amina's.
+ *     POST /v1/speech streams raw 24 kHz `pcm_s16le` chunks as audio arrives,
+ *     so we resample chunk-by-chunk to 8 kHz for AudioSocket while also
+ *     keeping the completed clip on disk in the cache (SPITCH_TTS_FORMAT=wav
+ *     returns to whole clips).
  *   - ElevenLabs, when it is configured as the assistant voice. Clips are kept
  *     on disk, and `npm run voice:prerender` fills the fixed ones in advance.
+ *   - The other engines here are kept for tests and fallbacks. Azure is a
+ *     banned provider (AGENTS.md): never select it.
  */
 export interface SpeechEngine {
   readonly name: string;
@@ -23,7 +27,41 @@ export interface SpeechEngine {
    * deliver 8 kHz themselves, whose cached clips stay valid.
    */
   readonly dsp?: string;
-  synthesize(text: string, signal?: AbortSignal): Promise<Buffer>;
+  synthesize(text: string, signal?: AbortSignal, opts?: SynthOptions): Promise<Buffer>;
+  /** Open (or keep open) the connection to the provider, without making speech. */
+  warm?(): Promise<SpitchWarmResult | null>;
+}
+
+/** Per-request options an engine may honour; others ignore them. */
+export interface SynthOptions {
+  /**
+   * The first sentence of a reply: the caller is waiting in silence for it.
+   * Spitch serves these before queued later sentences (withSpitchSlot).
+   */
+  urgent?: boolean;
+  /** Filled in by an engine that measures its request (Spitch). */
+  timing?: SpitchTiming;
+  /** Invoked incrementally with 8 kHz slin16 chunks as streamed audio arrives. */
+  onChunk?: (slin: Buffer) => void;
+}
+
+/**
+ * Where one Spitch request's time went, for the turn log: waiting for a free
+ * slot, then until Spitch's response headers arrived, then first audio chunk,
+ * then until the whole clip had arrived.
+ */
+export interface SpitchTiming {
+  queuedMs?: number;
+  headersMs?: number;
+  firstChunkMs?: number;
+  totalMs?: number;
+  requestId?: string;
+}
+
+export interface SpitchWarmResult {
+  ms: number;
+  status: number | null;
+  error?: string;
 }
 
 /** Bumped whenever resampling changes what a resampled engine's clip sounds like. */
@@ -274,7 +312,10 @@ export class YarnGptTts implements SpeechEngine {
 // Shared in-process concurrency gate for Spitch API requests so parallel
 // sentence pre-fetching (e.g. speakOpening) never trips Tier 1's 3-request cap.
 let spitchInFlight = 0;
-const spitchQueue: Array<() => void> = [];
+/** Waiters for a slot. Urgent ones (a reply's first sentence) are served before the rest, in order among themselves. */
+const spitchQueue: Array<{ wake: () => void; urgent: boolean }> = [];
+/** When this process last started or finished a Spitch request, for the warm-up (SpitchTts.warm). */
+let spitchLastActivity = 0;
 
 function spitchMaxConcurrency(): number {
   const n = Number(process.env.SPITCH_MAX_CONCURRENCY || 2);
@@ -342,7 +383,7 @@ export function resetSpitchUsage(): void {
   spitchPeakByMinute.clear();
 }
 
-async function withSpitchSlot<T>(fn: () => Promise<T>, signal?: AbortSignal): Promise<T> {
+async function withSpitchSlot<T>(fn: () => Promise<T>, signal?: AbortSignal, urgent = false): Promise<T> {
   if (spitchInFlight >= spitchMaxConcurrency()) {
     const queuedAt = Date.now();
     // Wait for a slot to be HANDED over: the releasing request passes its slot
@@ -350,7 +391,7 @@ async function withSpitchSlot<T>(fn: () => Promise<T>, signal?: AbortSignal): Pr
     // between cannot take it too and make it three in flight (Tier 1's cap).
     await new Promise<void>((resolve, reject) => {
       const onAbort = () => {
-        const idx = spitchQueue.indexOf(wake);
+        const idx = spitchQueue.indexOf(entry);
         if (idx >= 0) spitchQueue.splice(idx, 1);
         reject(signal?.reason ?? new Error('Spitch request aborted'));
       };
@@ -358,22 +399,41 @@ async function withSpitchSlot<T>(fn: () => Promise<T>, signal?: AbortSignal): Pr
         signal?.removeEventListener('abort', onAbort);
         resolve();
       };
+      const entry = { wake, urgent };
       if (signal?.aborted) return onAbort();
       signal?.addEventListener('abort', onAbort, { once: true });
-      spitchQueue.push(wake);
+      // An urgent waiter goes ahead of every non-urgent one: another caller's
+      // third sentence can wait, since it plays only after their first two.
+      const at = urgent ? spitchQueue.findIndex((q) => !q.urgent) : -1;
+      if (at >= 0) spitchQueue.splice(at, 0, entry);
+      else spitchQueue.push(entry);
     });
     spitchWaits.push({ at: Date.now(), ms: Date.now() - queuedAt });
   } else {
     spitchInFlight++;
   }
   noteSpitchInFlight();
+  spitchLastActivity = Date.now();
   try {
     return await fn();
   } finally {
+    spitchLastActivity = Date.now();
     const next = spitchQueue.shift();
-    if (next) next();
+    if (next) next.wake();
     else spitchInFlight--;
   }
+}
+
+let spitchWarming = false;
+/** A connection idle less than this is taken to be still open: no warm-up. */
+export function spitchWarmIdleMs(): number {
+  const n = Number(process.env.SPITCH_WARM_IDLE_MS?.trim() || 3_000);
+  return Number.isFinite(n) && n >= 0 && n <= 60_000 ? Math.round(n) : 3_000;
+}
+/** For tests: forget when Spitch was last used, so the next warm-up runs. */
+export function resetSpitchActivity(): void {
+  spitchLastActivity = 0;
+  spitchWarming = false;
 }
 
 /** For tests: how many Spitch requests hold a slot right now. */
@@ -469,6 +529,39 @@ export class SpitchTts implements SpeechEngine {
     });
   }
 
+  /**
+   * Open the connection to Spitch while the model is still thinking, so the
+   * reply's first sentence does not also pay for connecting (TCP and TLS from
+   * the server in Nigeria). Node keeps an idle connection only a few seconds,
+   * so a call's turns, often further apart than that, may each reconnect.
+   *
+   * A GET of the API's root: it makes no speech, costs nothing and holds no
+   * slot. Skipped when a request ran in the last SPITCH_WARM_IDLE_MS
+   * (the connection is still open), while another warm-up is running, and
+   * with SPITCH_PREWARM=off. Never throws: the result is only logged, and its
+   * `ms` is the price of connecting that the warm-up saved.
+   */
+  async warm(): Promise<SpitchWarmResult | null> {
+    if (process.env.SPITCH_PREWARM?.trim().toLowerCase() === 'off') return null;
+    if (spitchCircuitState().open || spitchWarming) return null;
+    if (Date.now() - spitchLastActivity < spitchWarmIdleMs()) return null;
+    spitchWarming = true;
+    const started = Date.now();
+    try {
+      // GET, and its (small) body read to the end: Node's fetch did not reuse a
+      // connection opened by a HEAD in a local test on 15 Dec 2026, nor one whose
+      // body was left unread, so the warm-up would have opened a second one.
+      const res = await fetch(`${this.baseUrl}/`, { redirect: 'manual', signal: AbortSignal.timeout(3_000) });
+      await res.arrayBuffer().catch(() => undefined);
+      return { ms: Date.now() - started, status: res.status };
+    } catch (err: any) {
+      return { ms: Date.now() - started, status: null, error: String(err?.name ?? err?.message ?? err).slice(0, 60) };
+    } finally {
+      spitchWarming = false;
+      spitchLastActivity = Date.now();
+    }
+  }
+
   /** The text as Spitch is given it (see synthesize). */
   spitchText(text: string): string {
     const noTags = text.replace(/<\/?[a-z][^>]*>/gi, ' ').replace(/\s+/g, ' ').trim();
@@ -481,7 +574,7 @@ export class SpitchTts implements SpeechEngine {
     return clean.replace(/\s+/g, ' ').trim();
   }
 
-  async synthesize(text: string, signal?: AbortSignal): Promise<Buffer> {
+  async synthesize(text: string, signal?: AbortSignal, synthOpts: SynthOptions = {}): Promise<Buffer> {
     // Strip XML tags and punctuation that Spitch occasionally reads aloud as
     // words ("full stop", "comma"), while preserving decimal numbers (e.g. 39.7)
     // and ? / ! intonation marks.
@@ -491,20 +584,28 @@ export class SpitchTts implements SpeechEngine {
     if (cb.open) {
       throw new Error(`Spitch TTS circuit open (${Math.ceil(cb.retryAfterMs / 1000)}s remaining)`);
     }
+    const queuedAt = Date.now();
+    let sentAt = 0;
     const attempt = async (): Promise<Buffer> => {
+      if (synthOpts.timing) synthOpts.timing.queuedMs = Date.now() - queuedAt;
       let lastErr = '';
+      const format = process.env.SPITCH_TTS_FORMAT?.trim().toLowerCase() === 'wav' ? 'wav' : 'pcm_s16le';
+      const retainData = process.env.SPITCH_DATA_RETENTION?.trim().toLowerCase() === 'true';
       for (let tries = 0; tries < 3; tries++) {
+        sentAt = Date.now();
+        const headers: Record<string, string> = {
+          Authorization: `Bearer ${this.opts.key}`,
+          'Content-Type': 'application/json',
+        };
+        if (!retainData) headers['X-Data-Retention'] = 'false';
         const res = await fetch(`${this.baseUrl}/v1/speech`, {
           method: 'POST',
-          headers: {
-            Authorization: `Bearer ${this.opts.key}`,
-            'Content-Type': 'application/json',
-          },
+          headers,
           body: JSON.stringify({
             text: clean,
             language: this.language,
             voice: this.voice,
-            format: 'wav',
+            format,
           }),
           // Longer text takes Spitch longer: the 155-character recording notice
           // overran a flat 15 s on a real call, and the call failed over.
@@ -520,14 +621,87 @@ export class SpitchTts implements SpeechEngine {
         if (!res.ok) {
           throw new Error(`Spitch TTS refused (HTTP ${res.status}) ${(await res.text().catch(() => '')).slice(0, 200)}`);
         }
-        const wav = Buffer.from(await res.arrayBuffer());
-        if (!wav.length) throw new Error('Spitch TTS returned no audio');
-        return changeTempo(wavToSlin8k(wav), this.speed);
+        const headersAt = Date.now();
+        const requestId = res.headers.get('x-request-id') ?? res.headers.get('request-id') ?? undefined;
+        if (synthOpts.timing) {
+          synthOpts.timing.headersMs = headersAt - sentAt;
+          if (requestId) synthOpts.timing.requestId = requestId;
+        }
+
+        const nativeSpeed = Math.abs(this.speed - 1) < 0.005;
+        const rawChunks: Buffer[] = [];
+        const slinChunks: Buffer[] = [];
+        let mode: 'unknown' | 'wav' | 'pcm' = format === 'wav' ? 'wav' : 'unknown';
+        let resampler = null as StreamingResampler24kTo8k | null;
+        let firstChunkMs: number | undefined;
+
+        const handleRawChunk = (buf: Buffer) => {
+          if (!buf.length) return;
+          if (firstChunkMs === undefined) {
+            firstChunkMs = Date.now() - sentAt;
+            if (synthOpts.timing) synthOpts.timing.firstChunkMs = firstChunkMs;
+          }
+          if (mode === 'unknown') {
+            mode = buf.length >= 4 && buf.toString('ascii', 0, 4) === 'RIFF' ? 'wav' : 'pcm';
+          }
+          if (mode === 'wav') {
+            rawChunks.push(buf);
+            return;
+          }
+          if (!resampler) resampler = new StreamingResampler24kTo8k();
+          const slin = resampler.push(buf);
+          if (slin.length) {
+            slinChunks.push(slin);
+            if (nativeSpeed) synthOpts.onChunk?.(slin);
+          }
+        };
+
+        if (res.body && typeof (res.body as any)[Symbol.asyncIterator] === 'function') {
+          for await (const piece of res.body as unknown as AsyncIterable<Uint8Array>) {
+            handleRawChunk(Buffer.from(piece));
+          }
+        } else if (res.body && typeof res.body.getReader === 'function') {
+          const reader = res.body.getReader();
+          try {
+            while (true) {
+              const { value, done } = await reader.read();
+              if (done) break;
+              if (value) handleRawChunk(Buffer.from(value));
+            }
+          } finally {
+            reader.releaseLock();
+          }
+        } else {
+          handleRawChunk(Buffer.from(await res.arrayBuffer()));
+        }
+
+        let audio: Buffer;
+        if (mode === 'wav' || (rawChunks.length && !resampler)) {
+          const wav = Buffer.concat(rawChunks);
+          if (!wav.length) throw new Error('Spitch TTS returned no audio');
+          audio = changeTempo(wavToSlin8k(wav), this.speed);
+          if (audio.length) synthOpts.onChunk?.(audio);
+        } else {
+          const tail = resampler ? resampler.flush() : Buffer.alloc(0);
+          if (tail.length) {
+            slinChunks.push(tail);
+            if (nativeSpeed) synthOpts.onChunk?.(tail);
+          }
+          const combined = Buffer.concat(slinChunks);
+          if (!combined.length) throw new Error('Spitch TTS returned no audio');
+          audio = nativeSpeed ? combined : changeTempo(combined, this.speed);
+          if (!nativeSpeed && audio.length) synthOpts.onChunk?.(audio);
+        }
+        if (synthOpts.timing) {
+          synthOpts.timing.firstChunkMs = firstChunkMs ?? synthOpts.timing.headersMs;
+          synthOpts.timing.totalMs = Date.now() - sentAt;
+        }
+        return audio;
       }
       throw new Error(`Spitch TTS refused (HTTP 429) ${lastErr}`);
     };
     try {
-      const audio = await withSpitchSlot(attempt, signal);
+      const audio = await withSpitchSlot(attempt, signal, synthOpts.urgent === true);
       recordSpitchSuccess();
       noteSpitchSpeech(audio);
       return audio;
@@ -737,14 +911,33 @@ export class CachedSpeech {
     return this.cache ? this.cache.get(this.key(text)) : null;
   }
 
-  async speak(text: string, opts: { personal?: string[]; signal?: AbortSignal; alwaysCache?: boolean } = {}): Promise<{ audio: Buffer; cached: boolean }> {
+  /** Warm the engine's connection, when it has one to warm (Spitch). */
+  warm(): Promise<SpitchWarmResult | null> {
+    return this.engine.warm ? this.engine.warm() : Promise.resolve(null);
+  }
+
+  async speak(
+    text: string,
+    opts: { personal?: string[]; signal?: AbortSignal; alwaysCache?: boolean; urgent?: boolean; onChunk?: (slin: Buffer) => void; timing?: SpitchTiming } = {},
+  ): Promise<{ audio: Buffer; cached: boolean; streamed?: boolean; timing?: SpitchTiming }> {
     const cacheable = !!this.cache && (opts.alwaysCache || isCacheable(text, opts.personal));
     const key = cacheable ? this.key(text) : '';
     if (cacheable) {
       const hit = this.cache!.get(key);
       if (hit) return { audio: hit, cached: true };
     }
-    const audio = await this.engine.synthesize(text, opts.signal);
+    const timing: SpitchTiming = opts.timing ?? {};
+    let streamed = false;
+    const audio = await this.engine.synthesize(text, opts.signal, {
+      urgent: opts.urgent,
+      timing,
+      onChunk: opts.onChunk
+        ? (chunk) => {
+            streamed = true;
+            opts.onChunk!(chunk);
+          }
+        : undefined,
+    });
     if (cacheable) {
       // Heard in the background: the caller is not kept waiting for the check.
       const job: Promise<void> = this.keep(key, text, audio)
@@ -753,6 +946,6 @@ export class CachedSpeech {
         .finally(() => this.checking.delete(job));
       this.checking.add(job);
     }
-    return { audio, cached: false };
+    return { audio, cached: false, ...(streamed ? { streamed: true } : {}), ...(timing.totalMs !== undefined ? { timing } : {}) };
   }
 }

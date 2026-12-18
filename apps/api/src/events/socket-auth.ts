@@ -122,7 +122,7 @@ export const REVOCATION_MESSAGES: Record<SocketRevocation, string> = {
   token_expired: 'Your session has expired. Sign in again to continue monitoring.',
   session_signed_out: 'This session was signed out. Sign in again to continue monitoring.',
   account_deactivated: 'Your account has been deactivated. Contact your agency administrator.',
-  agency_suspended: 'This agency has been suspended. Contact the Ministry of Information.',
+  agency_suspended: 'This agency has been suspended. Contact the platform operator.',
   account_removed: 'This account no longer exists.',
 };
 

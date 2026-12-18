@@ -108,10 +108,11 @@ describe('E1: one filler until the caller hears the answer', () => {
     expect(t.events('voice_local_continuation').length).toBeGreaterThanOrEqual(2);
     expect(t.events('voice_local_ack')).toHaveLength(1);
     expect(t.said).toContain('Which ward is that in?');
-    // After the answer, the next slow turn may have its own filler again.
+    // After the answer, a second thank-you filler is capped at 1 per call (PR #253),
+    // while a slow enquiry can still use the remaining lookup filler slot (max 2 total).
     t.stt().onFinal('Gyel B ward.', true);
     await wait(ACK_AFTER_MS + 500);
-    expect(t.events('voice_local_ack')).toHaveLength(2);
+    expect(t.events('voice_local_ack')).toHaveLength(1);
     await t.cleanup();
   });
 });

@@ -75,6 +75,8 @@ describe('Agent tool catalogue', () => {
         // able to promise a citizen a call back, or the same words produce a
         // dated commitment on WhatsApp and nothing on a voice call.
         'request-callback',
+        // Lost or damaged ID card: verified on the call against the register.
+        'request-card-replacement',
         'reschedule-booking',
         'search-knowledge',
         'update-caller-profile',

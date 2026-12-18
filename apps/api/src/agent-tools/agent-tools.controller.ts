@@ -229,6 +229,15 @@ export class AgentToolsController {
     return this.tools.registerEnrollee(this.org(req), body);
   }
 
+  @Post('request-card-replacement')
+  requestCardReplacement(
+    @Req() req: AgentRequest,
+    @Body()
+    body: { phoneNumber?: string; fullName?: string; dateOfBirth?: string; enrolleeId?: string; nin?: string; conversationId?: string }
+  ): Promise<ToolResult> {
+    return this.tools.requestCardReplacement(this.org(req), { ...(body ?? {}), phoneNumber: body?.phoneNumber ?? '' });
+  }
+
   @Post('check-enrolment-status')
   checkEnrolmentStatus(
     @Req() req: AgentRequest,

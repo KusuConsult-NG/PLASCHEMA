@@ -39,7 +39,7 @@ export const SET_CALL_LANGUAGE_TOOL: OpenAiTool = {
     description:
       'Switch the live phone call language once the caller chooses English ("en"), Hausa ("ha"), or Nigerian Pidgin ("pcm"). ' +
       'For Hausa ("ha") this switches speech recognition to Hausa and the voice to Amina; for Pidgin ("pcm") and English ("en") it keeps Lucy. ' +
-      'Call ONLY when the caller clearly chooses or requests that language — never switch unprompted during an English conversation.',
+      'Call ONLY when the caller clearly chooses or requests that language, at the start or mid-call ("Can we speak in Hausa?") — never switch unprompted during an English conversation.',
     parameters: {
       type: 'object',
       properties: {
@@ -62,6 +62,17 @@ export const SET_CALL_LANGUAGE_TOOL: OpenAiTool = {
 export function localDescription(text: string): string {
   return text.replace(/\s*Recorded for officers only: this call stays in English regardless\./g, ' Recorded for officers.');
 }
+
+/**
+ * On the phone line the caller is looked up before the call is answered, and
+ * the result is at the top of the instructions. The catalog's "at the start of
+ * EVERY conversation" made gpt-6.2-sol look the caller up again (14 Dec 2026,
+ * "new caller says hello"): a wasted model round trip before its first words.
+ * The other channels keep the catalog's wording.
+ */
+export const LOCAL_LOOKUP_DESCRIPTION =
+  'The line already looked the caller up before this call was answered: the result (their name, status and what is outstanding) is at the top of your instructions. ' +
+  'Do NOT call this at the start of the call. Call it only if that lookup failed or timed out, or the caller gives a different phone number to look up.';
 
 export function localToolDefinitions(): OpenAiTool[] {
   const catalog = agentToolCatalog({ baseUrl: 'http://local.invalid', authorization: 'local' });
@@ -86,7 +97,7 @@ export function localToolDefinitions(): OpenAiTool[] {
       type: 'function' as const,
       function: {
         name,
-        description: cfg.description,
+        description: name === 'lookup-customer' ? LOCAL_LOOKUP_DESCRIPTION : cfg.description,
         parameters: {
           type: 'object',
           properties,
@@ -162,6 +173,8 @@ export async function runLocalTool(
         return await tools.searchKnowledge(org, args.query ?? '');
       case 'register-enrollee':
         return await tools.registerEnrollee(org, args as any);
+      case 'request-card-replacement':
+        return await tools.requestCardReplacement(org, args as any);
       case 'check-enrolment-status':
         return await tools.checkEnrolmentStatus(org, args as any);
       default:

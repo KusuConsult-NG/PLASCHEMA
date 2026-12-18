@@ -88,6 +88,7 @@ export default function SettingsPage() {
     } catch {}
   }, []);
 
+  const isOwner = role === 'OWNER';
   const isAdmin = role === 'OWNER' || role === 'ADMIN';
 
   const showToast = (msg: string, type: 'success' | 'error' = 'success') => {
@@ -112,16 +113,16 @@ export default function SettingsPage() {
   useEffect(() => { fetchOrg(); }, [fetchOrg]);
 
   const allTabs = [
-    { id: 'profile' as Tab, label: 'Profile & Security', icon: <User className="w-4 h-4" />, adminOnly: false },
-    { id: 'general' as Tab, label: 'General', icon: <Building2 className="w-4 h-4" />, adminOnly: true },
-    { id: 'whatsapp' as Tab, label: 'WhatsApp', icon: <MessageSquare className="w-4 h-4" />, adminOnly: true },
-    { id: 'voice' as Tab, label: 'Voice / Telephony', icon: <Phone className="w-4 h-4" />, adminOnly: true },
-    { id: 'agent' as Tab, label: 'Hosted Agent', icon: <SlidersHorizontal className="w-4 h-4" />, adminOnly: true },
-    { id: 'team' as Tab, label: 'Team Members', icon: <Users className="w-4 h-4" />, adminOnly: true },
-    { id: 'apikeys' as Tab, label: 'API Key', icon: <KeyRound className="w-4 h-4" />, adminOnly: true },
-    { id: 'activity' as Tab, label: 'Activity Log', icon: <ScrollText className="w-4 h-4" />, adminOnly: true },
+    { id: 'profile' as Tab, label: 'Profile & Security', icon: <User className="w-4 h-4" />, adminOnly: false, ownerOnly: false },
+    { id: 'general' as Tab, label: 'General', icon: <Building2 className="w-4 h-4" />, adminOnly: true, ownerOnly: false },
+    { id: 'whatsapp' as Tab, label: 'WhatsApp', icon: <MessageSquare className="w-4 h-4" />, adminOnly: true, ownerOnly: true },
+    { id: 'voice' as Tab, label: 'Voice / Telephony', icon: <Phone className="w-4 h-4" />, adminOnly: true, ownerOnly: true },
+    { id: 'agent' as Tab, label: 'Hosted Agent', icon: <SlidersHorizontal className="w-4 h-4" />, adminOnly: true, ownerOnly: true },
+    { id: 'team' as Tab, label: 'Team Members', icon: <Users className="w-4 h-4" />, adminOnly: true, ownerOnly: false },
+    { id: 'apikeys' as Tab, label: 'API Key', icon: <KeyRound className="w-4 h-4" />, adminOnly: true, ownerOnly: true },
+    { id: 'activity' as Tab, label: 'Activity Log', icon: <ScrollText className="w-4 h-4" />, adminOnly: true, ownerOnly: false },
   ];
-  const tabs = isAdmin ? allTabs : allTabs.filter(t => !t.adminOnly);
+  const tabs = allTabs.filter(t => (!t.adminOnly || isAdmin) && (!t.ownerOnly || isOwner));
 
   return (
     <div className="max-w-4xl space-y-6">
@@ -134,9 +135,11 @@ export default function SettingsPage() {
           <Settings className="w-6 h-6 text-brand-700 dark:text-brand-300" /> {isAdmin ? 'Agency Settings' : 'Account & Security Settings'}
         </h1>
         <p className="text-sm text-slate-600 dark:text-slate-400 mt-1">
-          {isAdmin
+          {isOwner
             ? 'Configure this agency’s identity, serving hours, telephony credentials and voice assistant.'
-            : 'Manage your personal profile, password, and two-step sign-in security.'}
+            : isAdmin
+              ? 'Manage agency profile, helpline greeting, team members, and activity history.'
+              : 'Manage your personal profile, password, and two-step sign-in security.'}
         </p>
       </div>
 
@@ -161,12 +164,12 @@ export default function SettingsPage() {
         <>
           {tab === 'profile' && <ProfileTab authHeaders={authHeaders} showToast={showToast} />}
           {tab === 'profile' && <TwoStepPanel org={org} authHeaders={authHeaders} showToast={showToast} onSaved={fetchOrg} />}
-          {isAdmin && tab === 'general' && <GeneralTab org={org} authHeaders={authHeaders} showToast={showToast} onSaved={fetchOrg} />}
-          {isAdmin && tab === 'whatsapp' && <WhatsAppTab org={org} authHeaders={authHeaders} showToast={showToast} />}
-          {isAdmin && tab === 'voice' && <VoiceTab org={org} authHeaders={authHeaders} showToast={showToast} onSaved={fetchOrg} />}
-          {isAdmin && tab === 'agent' && <HostedAgentTab showToast={showToast} />}
+          {isAdmin && tab === 'general' && <GeneralTab org={org} isOwner={isOwner} authHeaders={authHeaders} showToast={showToast} onSaved={fetchOrg} />}
+          {isOwner && tab === 'whatsapp' && <WhatsAppTab org={org} authHeaders={authHeaders} showToast={showToast} />}
+          {isOwner && tab === 'voice' && <VoiceTab org={org} authHeaders={authHeaders} showToast={showToast} onSaved={fetchOrg} />}
+          {isOwner && tab === 'agent' && <HostedAgentTab showToast={showToast} />}
           {isAdmin && tab === 'team' && <TeamTab org={org} authHeaders={authHeaders} showToast={showToast} onSaved={fetchOrg} />}
-          {isAdmin && tab === 'apikeys' && <ApiKeyTab authHeaders={authHeaders} showToast={showToast} />}
+          {isOwner && tab === 'apikeys' && <ApiKeyTab authHeaders={authHeaders} showToast={showToast} />}
           {isAdmin && tab === 'activity' && <ActivityLogTab showToast={showToast} />}
         </>
       )}
@@ -188,6 +191,7 @@ function TwoStepPanel({ org, authHeaders, showToast, onSaved }: any) {
   const [busy, setBusy] = useState(false);
   let role = '';
   try { role = JSON.parse(localStorage.getItem('ace_user') || '{}').role ?? ''; } catch { /* the API decides */ }
+  const isOwner = role === 'OWNER';
   const isAdmin = role === 'OWNER' || role === 'ADMIN';
 
   const load = useCallback(() => {
@@ -349,7 +353,7 @@ function ProfileTab({ authHeaders, showToast }: any) {
 }
 
 // ─────────────────────── General Tab ───────────────────────
-function GeneralTab({ org, authHeaders, showToast, onSaved }: any) {
+function GeneralTab({ org, isOwner, authHeaders, showToast, onSaved }: any) {
   const [name, setName] = useState(org?.name || '');
   const [aiPersonaPrompt, setAiPersonaPrompt] = useState(org?.aiPersonaPrompt || '');
   const [welcomeMessage, setWelcomeMessage] = useState(org?.welcomeMessage || '');
@@ -447,17 +451,19 @@ function GeneralTab({ org, authHeaders, showToast, onSaved }: any) {
       </Section>
 
       <Section title="Helpline Tone & Greeting" description="Control how the PLASCHEMA helpline greets and responds to enrollees">
-        <div>
-          <label className={labelCls}>Helpline Script &amp; Tone</label>
-          <textarea
-            rows={5}
-            value={aiPersonaPrompt}
-            onChange={e => setAiPersonaPrompt(e.target.value)}
-            className={inputCls}
-            placeholder="You are the information officer for [Agency Name]. People reach you on WhatsApp or by phone, and most just want to know what to do next. Talk like a helpful person, not a form — short sentences, plain Nigerian English, no jargon. Lead with the part they need. Never invent a service, a fee, an office or an opening time: say you do not know and ask one question that would narrow it down..."
-          />
-          <p className="text-xs text-slate-500 dark:text-slate-400 mt-1.5">This is the script and tone guidance the helpline follows in every conversation. Be specific about tone, scope, and handover rules.</p>
-        </div>
+        {isOwner && (
+          <div>
+            <label className={labelCls}>Helpline Script &amp; Tone</label>
+            <textarea
+              rows={5}
+              value={aiPersonaPrompt}
+              onChange={e => setAiPersonaPrompt(e.target.value)}
+              className={inputCls}
+              placeholder="You are the information officer for [Agency Name]. People reach you on WhatsApp or by phone, and most just want to know what to do next. Talk like a helpful person, not a form — short sentences, plain Nigerian English, no jargon. Lead with the part they need. Never invent a service, a fee, an office or an opening time: say you do not know and ask one question that would narrow it down..."
+            />
+            <p className="text-xs text-slate-500 dark:text-slate-400 mt-1.5">This is the script and tone guidance the helpline follows in every conversation. Be specific about tone, scope, and handover rules.</p>
+          </div>
+        )}
         <div>
           <label className={labelCls}>Welcome Message</label>
           <textarea
@@ -488,8 +494,9 @@ function GeneralTab({ org, authHeaders, showToast, onSaved }: any) {
           <label className={labelCls} htmlFor="retention-days">Keep message text and call transcripts for (days)</label>
           <input id="retention-days" inputMode="numeric" className={inputCls} value={retentionDays} onChange={e => setRetentionDays(e.target.value)} placeholder="Empty keeps everything" />
           <p className="text-xs text-slate-500 dark:text-slate-400 mt-1.5">
-            Older text, transcripts and recordings are removed when an operator runs <code>npm run retention:apply</code>.
-            The fact that a conversation or call happened is kept. Agree the period with your data-protection officer. Minimum 30 days.
+            {isOwner
+              ? <>Older text, transcripts and recordings are removed when an operator runs <code>npm run retention:apply</code>. The fact that a conversation or call happened is kept. Agree the period with your data-protection officer. Minimum 30 days.</>
+              : 'Older message text, call transcripts and recordings are purged automatically once past this retention period. Agree the period with your data-protection officer. Minimum 30 days.'}
           </p>
         </div>
         <label className="flex items-start gap-3 text-sm text-slate-700 dark:text-slate-300">
@@ -2534,7 +2541,7 @@ function ActivityLogTab({ showToast }: any) {
           {([
             ['all', `Everything (${entries.length})`],
             ['agency', `By this agency (${entries.length - platformCount})`],
-            ['platform', `By the ministry (${platformCount})`],
+            ['platform', `By the platform operator (${platformCount})`],
           ] as const).map(([id, label]) => (
             <button
               key={id}
@@ -2563,9 +2570,9 @@ function ActivityLogTab({ showToast }: any) {
             <Landmark className="w-4 h-4 text-blue-700 dark:text-blue-400 flex-shrink-0 mt-0.5" />
             <p className="text-xs text-blue-700 dark:text-blue-300 leading-relaxed">
               {platformCount === 1 ? 'One entry was' : `${platformCount} entries were`} recorded by the
-              operating ministry rather than by this agency. Their officials are staff of another
+              platform operator rather than by this agency. Its staff belong to another
               organisation, so the log names the role and not the person — which official it was is a
-              question for the ministry.
+              question for the platform operator.
             </p>
           </div>
         )}
@@ -2591,7 +2598,7 @@ function ActivityLogTab({ showToast }: any) {
                         ? 'bg-blue-50 dark:bg-blue-500/10 text-blue-700 dark:text-blue-400 border-blue-200 dark:border-blue-500/20'
                         : 'bg-slate-100 dark:bg-slate-800 text-slate-600 dark:text-slate-300 border-slate-200 dark:border-slate-700'
                     }`}>
-                      {e.origin === 'platform' ? 'MINISTRY' : 'THIS AGENCY'}
+                      {e.origin === 'platform' ? 'PLATFORM OPERATOR' : 'THIS AGENCY'}
                     </span>
                     <code className="text-xs font-mono font-semibold text-slate-900 dark:text-white truncate">
                       {e.action}

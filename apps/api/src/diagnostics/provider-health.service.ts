@@ -1,4 +1,5 @@
 import { Injectable } from '@nestjs/common';
+import { usesResponsesApi, voiceReasoningEffort } from '../voice-local/llm';
 import { prisma, withWhatsAppCredentials } from '@ace/database';
 import { resolveEmailProvider, emailProviderProblem, verifyEmailProvider } from '../common/mailer';
 import { storageDriver, storageRoot } from '../common/object-storage';
@@ -237,13 +238,22 @@ export class ProviderHealthService {
     // model the phone line uses, which does not.
     const model = process.env.LOCAL_VOICE_LLM_MODEL?.trim() || 'gpt-4.1';
     return cached(`openai:${root}:${model}`, async () => {
-      const c = await probe(`${root}/chat/completions`, {
-        method: 'POST',
-        headers: { Authorization: `Bearer ${key}`, 'Content-Type': 'application/json' },
-        // The same request shape a call sends: without reasoning_effort "none"
-        // a Gemini model may think first and outrun the check's time limit.
-        body: JSON.stringify({ model, messages: [{ role: 'user', content: 'ok' }], max_tokens: 1, ...(model.toLowerCase().startsWith('gemini-') ? { reasoning_effort: 'none' } : {}) }),
-      });
+      // The same API a call uses: gpt-5 and later go through the Responses API
+      // (gpt-6.2-sol on Chat Completions with max_tokens is refused, and would
+      // read here as a dead model); 16 is the least output it accepts.
+      const c = usesResponsesApi(model)
+        ? await probe(`${root}/responses`, {
+            method: 'POST',
+            headers: { Authorization: `Bearer ${key}`, 'Content-Type': 'application/json' },
+            body: JSON.stringify({ model, input: 'ok', max_output_tokens: 16, reasoning: { effort: voiceReasoningEffort() }, store: false }),
+          })
+        : await probe(`${root}/chat/completions`, {
+            method: 'POST',
+            headers: { Authorization: `Bearer ${key}`, 'Content-Type': 'application/json' },
+            // The same request shape a call sends: without reasoning_effort "none"
+            // a Gemini model may think first and outrun the check's time limit.
+            body: JSON.stringify({ model, messages: [{ role: 'user', content: 'ok' }], max_tokens: 1, ...(model.toLowerCase().startsWith('gemini-') ? { reasoning_effort: 'none' } : {}) }),
+          });
       return {
         ...base,
         consequence: base.consequence + ' On the phone line, every call fails over to the backup line.',

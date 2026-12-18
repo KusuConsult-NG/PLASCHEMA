@@ -14,7 +14,7 @@ A: Any resident of Plateau State can enroll. There are plans for formal sector e
 A: No. Any resident living and working in Plateau State can enroll, regardless of their state of origin.
 
 **Q: How do I know if my enrollment is active?**
-A: Call the toll-free line **0700-700-1111**, visit the PLASCHEMA website at https://plaschema.pl.gov.ng, or check the PLASCHEMABeneficiary+ portal online. You can also visit any PLASCHEMA office.
+A: Call the helpline **0700-700-1111**, visit the PLASCHEMA website at https://plaschema.pl.gov.ng, or check the PLASCHEMABeneficiary+ portal online. You can also visit any PLASCHEMA office.
 
 ---
 
@@ -115,7 +115,7 @@ A: This is a violation of your rights as an enrollee. Call **0700-700-1111 immed
 A: Ask the doctor to issue a prescription. Take that prescription and a photocopy of your PLASCHEMA ID card to any PLASCHEMA-accredited pharmacy near you to obtain your medications. Also report the stockout to PLASCHEMA at 0700-700-1111 so they can follow up with the facility.
 
 **Q: I lost my PLASCHEMA ID card. What do I do?**
-A: Call 0700-700-1111 or visit any PLASCHEMA office with your identification documents to request a replacement card.
+A: Call the PLASCHEMA helpline, 0700-700-1111, to request a replacement card on the call. You are asked your full name, your date of birth and your PLASCHEMA enrolment number or NIN, which are checked against your enrolment records; you do not need to visit an office. A PLASCHEMA officer then contacts you about your new card.
 
 **Q: Can I change my Primary Healthcare Facility?**
 A: Yes, but changes are typically allowed at enrollment renewal or under special circumstances. Contact PLASCHEMA at 0700-700-1111 to initiate a change of PHCP.
@@ -152,6 +152,6 @@ A: Contact your HR department first to confirm your enrollment form was submitte
 ## For More Information
 
 - **Website:** https://plaschema.pl.gov.ng
-- **Phone:** 0700-700-1111 (Toll-free, 24/7)
+- **Phone:** 0700-700-1111 (24/7; calls are not free)
 - **Email:** info@plaschema.pl.gov.ng
 - **Enrollment Portal:** https://enrollments.plaschema.app

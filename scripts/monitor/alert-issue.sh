@@ -28,7 +28,7 @@ if [ "$status" = ok ]; then
   exit 0
 fi
 
-body="$(printf '**%s** (checked %s)\n\n%s\n\nChecks: `%s`\n\nThis issue is opened by the production monitor (.github/workflows/production-monitor.yml) and closed by it when everything passes again. %s' \
+body="$(printf '**%s** (checked %s)\n\n%s\n\nChecks: `%s`\n\nThis issue is opened by the production monitor (.github/workflows/keep-warm.yml) and closed by it when everything passes again. %s' \
   "$summary" "$now" "Look at the System Health page in the dashboard, then the server: \`docker compose --env-file server.env ps\` and \`logs api\`." \
   "$(sed -n 's/.*"checks":\({[^}]*}\).*/\1/p' "$file")" "${run:+[Run]($run)}")"
 if [ -z "$open" ]; then
