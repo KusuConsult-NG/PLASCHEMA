@@ -329,6 +329,14 @@ export function lookupLinesEnabled(): boolean {
   const raw = process.env.LOCAL_VOICE_LOOKUP_LINES?.trim().toLowerCase();
   return !(raw === 'off' || raw === '0' || raw === 'false');
 }
+/** Strict per-call cap on fillers (thank-you + lookup combined); LOCAL_VOICE_MAX_FILLERS overrides. */
+export const MAX_FILLERS_PER_CALL = 2;
+export function maxFillersPerCall(): number {
+  const raw = process.env.LOCAL_VOICE_MAX_FILLERS?.trim().toLowerCase();
+  if (raw === '0' || raw === 'off' || raw === 'false') return 0;
+  const n = Number(raw);
+  return Number.isFinite(n) && n >= 0 ? Math.floor(n) : MAX_FILLERS_PER_CALL;
+}
 // The lines themselves, and how each is chosen: fillers.ts.
 export { ALL_FILLERS, ALL_HAUSA_FILLERS, ALL_PIDGIN_FILLERS } from './fillers';
 /** After the caller carries on speaking: how long to wait for the rest of their words before answering what was said. */
@@ -550,6 +558,8 @@ export class VoiceSession {
   private fillerAwaitingAnswer = false;
   /** Every filler said in this call, in order: none is repeated (fillers.ts). */
   private fillersSaid: string[] = [];
+  /** Number of thank-you fillers played in this call (capped at 1 per call). */
+  private thanksPlayedInCall = 0;
   /** False once the caller has mentioned distress: from then on, plain acknowledgements only. */
   private calm = true;
   /** Where the caller's words for the turn being answered sit (message and transcript), or -1 for a silence check. */
@@ -851,6 +861,7 @@ export class VoiceSession {
     if (text) {
       this.interims++;
       this.lastWordsAt = this.now();
+      this.warmVoice('speech');
     }
     this.lastCallerSpeech = this.now();
     this.lastActivity = this.now();
@@ -1226,12 +1237,15 @@ export class VoiceSession {
       return;
     }
     try {
+      this.warmVoice('turn');
       const parts = back && !back.general ? clipSentences(back.text) : welcomeClipsFor(lang, this.setup.welcome);
-      for (let i = 0; i < parts.length; i++) {
-        const r = await this.activeVoice().speak(pronounced(parts[i], undefined, lang), { personal: this.setup.personal });
+      const rendered = await Promise.all(
+        parts.map((part) => this.activeVoice().speak(pronounced(part, undefined, lang), { personal: this.setup.personal })),
+      );
+      for (let i = 0; i < rendered.length; i++) {
         if (this.outcome) break;
         if (i > 0) this.enqueue(silence(this.sentenceGapMs()));
-        this.enqueue(forPlayback(r.audio));
+        this.enqueue(forPlayback(rendered[i].audio));
       }
     } catch (err: any) {
       this.fail(`speech: ${err?.message ?? err}`);
@@ -1303,12 +1317,13 @@ export class VoiceSession {
     if (this.ackTimer) clearTimeout(this.ackTimer);
     const delay = ackAfterMs();
     if (delay <= 0) return;
+    if (this.fillersSaid.length >= maxFillersPerCall()) return;
     const callerWords = lastCallerWords(this.messages);
     // Never on words of distress (owner, 2 Dec 2026).
     if (isDistress(callerWords)) return;
     // A caller asking for information hears a lookup line if the answer is not ready (owner, 15 Dec 2026); a caller
     // answering the agent's question hears a thank-you (2 Dec 2026). An enquiry is never thanked.
-    if (isCallerEnquiry(callerWords)) {
+    if (isCallerEnquiry(callerWords) || asksForInformation(callerWords)) {
       if (!lookupLinesEnabled()) return;
       this.ackTimer = setTimeout(() => {
         this.ackTimer = null;
@@ -1317,16 +1332,19 @@ export class VoiceSession {
       this.ackTimer.unref?.();
       return;
     }
+    if (this.thanksPlayedInCall >= 1) return;
     if (!agentAskedSomething(agentWordsBeforeCaller(this.messages))) return;
     this.ackTimer = setTimeout(() => {
       this.ackTimer = null;
       if (this.turnFirstAudio || this.outcome || this.playQueue.length || this.ackPlayedThisTurn || this.fillerAwaitingAnswer) return;
+      if (this.thanksPlayedInCall >= 1 || this.fillersSaid.length >= maxFillersPerCall()) return;
       if (this.inGreeting()) return;
       // Still making sound: they have not finished, and a filler now talks over them.
       if (this.lastLoudAt && this.now() - this.lastLoudAt < ACK_QUIET_MS) return;
       const text = this.playFiller(thanksPool(this.activeLanguage));
       if (!text) return;
       this.ackPlayedThisTurn = true;
+      this.thanksPlayedInCall++;
       this.turnFillerAt = this.now();
       this.turnFillerKind = 'thanks';
       this.deps.log('voice_local_ack', { text, ms: this.now() - this.turnStartedAt });
@@ -1343,6 +1361,7 @@ export class VoiceSession {
    */
   private playLookupLine(trigger: 'enquiry' | 'tool'): void {
     if (!lookupLinesEnabled() || ackAfterMs() <= 0) return;
+    if (this.fillersSaid.length >= maxFillersPerCall()) return;
     if (!this.turnStartedAt || this.turnFirstAudio || this.outcome || this.playQueue.length) return;
     if (this.ackPlayedThisTurn || this.lookupLinePlayedThisTurn || this.fillerAwaitingAnswer) return;
     if (this.inGreeting()) return;
@@ -1361,7 +1380,7 @@ export class VoiceSession {
   }
 
   /** Warm the active voice's connection; the result is logged, never awaited. */
-  private warmVoice(when: 'turn' | 'tools'): void {
+  private warmVoice(when: 'speech' | 'turn' | 'tools'): void {
     const voice = this.activeVoice() as Partial<CachedSpeech>;
     if (typeof voice.warm !== 'function') return;
     void voice
@@ -1395,6 +1414,11 @@ export class VoiceSession {
     const playing = this.playQueue.length > 0;
     this.clearPrebuffer();
     this.playQueue = [];
+    this.fillerAwaitingAnswer = false;
+    if (this.ackTimer) {
+      clearTimeout(this.ackTimer);
+      this.ackTimer = null;
+    }
     this.turnAbort?.abort();
     this.speechChain = Promise.resolve();
     // after_voice_ms: from the caller starting to talk to the agent going quiet.
@@ -1606,7 +1630,10 @@ export class VoiceSession {
         ].join(' ');
         const emit = (raw: string) => {
           // After a filler, the reply does not open with the same "Thank you." again.
-          const sentence = this.fillersSaid.length && !this.spokenThisTurn && !spokenParts.length && (this.ackPlayedThisTurn || this.lookupLinePlayedThisTurn) ? withoutEchoedAck(raw) : raw;
+          const sentence =
+            this.fillersSaid.length && !this.spokenThisTurn && !spokenParts.length && (this.ackPlayedThisTurn || this.lookupLinePlayedThisTurn)
+              ? withoutEchoedAck(raw, { stripNameThanks: this.ackPlayedThisTurn })
+              : raw;
           if (holdRest) {
             heldAfter.push(sentence);
             return;
@@ -1818,6 +1845,13 @@ export class VoiceSession {
     } finally {
       this.responding = false;
       if (this.turnAbort === abort) this.turnAbort = null;
+      if (!this.continuing) {
+        this.fillerAwaitingAnswer = false;
+        if (this.ackTimer) {
+          clearTimeout(this.ackTimer);
+          this.ackTimer = null;
+        }
+      }
       this.lastActivity = this.now();
       if (this.hangupRequested && !this.outcome) {
         if (!this.spokenThisTurn.trim()) {
@@ -2960,7 +2994,8 @@ export function hausaYesNote(heard: string): string {
  * for it before the model answers): a question mark from recognition, or a
  * question word, in English, Hausa or Pidgin.
  */
-const INFO_WORDS = /\b(who|what|when|where|which|how|why|tell me|i want to know|do you know|is there|are there|wane|wace|wanne|menene|mene ne|yaushe|nawa|yaya|shin|wetin|who be|where e dey|wey side)\b/i;
+const INFO_WORDS =
+  /\b(who|what|when|where|which|how|why|tell me|i want to know|do you know|is there|are there|find(?:ing)? out|looking for|ask(?:ing)? about|details? (?:on|about)|information (?:on|about)|updates? (?:on|about)|status of|wane|wace|wanne|menene|mene ne|yaushe|nawa|yaya|shin|wetin|who be|where e dey|wey side)\b/i;
 export function asksForInformation(said: string): boolean {
   const t = said.trim();
   if (!t) return false;
@@ -3227,7 +3262,7 @@ export function nameReadBack(name: string, agentSaid: string): boolean {
  * conversation check of 1 Dec 2026 showed gpt-4.1 searching for both.
  */
 const ABOUT_ASSISTANT =
-  /\b(are you|am i (talking|speaking) (to|with)|is this|is that)\s+(a |an )?(real |live )?(human( being)?|person|robot|machine|computer|bot|ai|artificial intelligence)\b|\bor (a |an )?(robot|machine|bot|ai)\s*\??\s*$/i;
+  /\b(are you|am i (talking|speaking) (to|with)|is this|is that)\s+(a |an )?(real |live )?(human( being)?|person|robot|machine|computer|bot|ai|artificial intelligence)\b|\bor (a |an )?(robot|machine|bot|ai)\s*\??\s*$|\bwhy\s+(?:did|do|are|would)\s+you\s+(?:say|saying|ask|asking|thank|thanking|want\s+to\s+end|end|hang\s+up)\b|\bwhat\s+did\s+you\s+mean\b|\bdid\s+you\s+(?:just\s+)?say\b/i;
 /** Words that carry no topic: a query made only of these ("What's she?", "Who is it?") is a garbled fragment. */
 const FRAGMENT_WORDS = new Set(
   "what what's whats who who's whos where where's is it it's this that she he her him they them i i'm im am are you er uh um eh hmm the a".split(' '),

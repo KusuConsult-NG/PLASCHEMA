@@ -148,7 +148,9 @@ jobs:
 
       - name: Install Playwright Chromium
         working-directory: apps/web
-        run: npx playwright install --with-deps chromium
+        run: |
+          sudo rm -f /etc/apt/sources.list.d/*microsoft* /etc/apt/sources.list.d/packages.microsoft.com* || true
+          npx playwright install --with-deps chromium
 
       # The e2e suites sign in as the seeded demo admin (admin@acedemo.com)
       # instead of registering their own organizations — registering is
@@ -195,7 +197,9 @@ jobs:
     steps:
       - uses: actions/checkout@v4
       - name: Install rclone (the off-site copy tool backup.sh uses)
-        run: sudo apt-get update -q && sudo apt-get install -y -q rclone
+        run: |
+          sudo rm -f /etc/apt/sources.list.d/*microsoft* /etc/apt/sources.list.d/packages.microsoft.com* || true
+          sudo apt-get update -q && sudo apt-get install -y -q rclone
       - name: backup.sh keeps a backup when a recording is written mid-call, and fails on anything else
         run: bash deploy/single-server/tests/backup-tar-test.sh
       - name: Back up, lose the server, restore from the off-site copy

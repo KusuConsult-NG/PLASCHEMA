@@ -709,9 +709,40 @@ describe('voice-local TTS providers & PCM downsampling', () => {
       expect(firstAudioSentAt).toBeLessThan(chunkBReleasedAt); // played chunk 1 BEFORE chunk 2 even arrived!
       const turnLog = logs.find((l) => l.event === 'voice_local_turn')?.detail;
       expect(turnLog?.spitch_request_id).toBe('req-live-456');
+      expect(turnLog?.spitch_first_chunk_ms).toEqual(expect.any(Number));
       expect(cachedVoice.peek('Jos South water project is ongoing.')).not.toBeNull();
     } finally {
       (global as any).fetch = realFetch;
+    }
+  });
+
+  it('sends X-Data-Retention: false to Spitch by default and omits it when SPITCH_DATA_RETENTION=true', async () => {
+    const realFetch = global.fetch;
+    const savedRetention = process.env.SPITCH_DATA_RETENTION;
+    const seenHeaders: Array<Record<string, string>> = [];
+    const pcm24k = Buffer.alloc(2400 * 2);
+    try {
+      (global as any).fetch = async (_url: string, init: any) => {
+        seenHeaders.push(init.headers);
+        return {
+          ok: true,
+          status: 200,
+          headers: new Headers(),
+          arrayBuffer: async () => pcm24k.buffer.slice(pcm24k.byteOffset, pcm24k.byteOffset + pcm24k.byteLength),
+        };
+      };
+      delete process.env.SPITCH_DATA_RETENTION;
+      const spitch = new SpitchTts({ key: 'k', voice: 'lucy' });
+      await spitch.synthesize('Hello there.');
+      expect(seenHeaders[0]['X-Data-Retention']).toBe('false');
+
+      process.env.SPITCH_DATA_RETENTION = 'true';
+      await spitch.synthesize('Hello again.');
+      expect(seenHeaders[1]['X-Data-Retention']).toBeUndefined();
+    } finally {
+      (global as any).fetch = realFetch;
+      if (savedRetention === undefined) delete process.env.SPITCH_DATA_RETENTION;
+      else process.env.SPITCH_DATA_RETENTION = savedRetention;
     }
   });
 });
