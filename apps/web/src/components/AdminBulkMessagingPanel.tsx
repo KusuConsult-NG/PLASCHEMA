@@ -272,12 +272,12 @@ export function AdminBulkMessagingPanel() {
       <div className="grid grid-cols-1 md:grid-cols-3 gap-3">
         <div className="rounded-xl border border-paper-300 dark:border-surface-border bg-white dark:bg-surface-card p-4">
           <div className="flex items-center justify-between">
-            <span className="text-xs font-semibold uppercase tracking-wide text-[#5a7375]">
+            <span className="text-xs font-semibold uppercase tracking-wide text-[#5a7375] dark:text-[#a8c6c2]">
               Termii Wallet
             </span>
             <button
               onClick={loadStatus}
-              className="text-xs text-brand-700 hover:underline flex items-center gap-1"
+              className="text-xs text-brand-700 dark:text-brand-300 hover:underline flex items-center gap-1"
               disabled={loadingStatus}
             >
               <RefreshCw className={`w-3.5 h-3.5 ${loadingStatus ? 'animate-spin' : ''}`} /> Refresh
@@ -290,40 +290,40 @@ export function AdminBulkMessagingPanel() {
                 : 'Connected'
               : 'Not Configured'}
           </p>
-          <p className="text-xs text-[#5a7375] mt-1">
+          <p className="text-xs text-[#5a7375] dark:text-[#a8c6c2] mt-1">
             Sender ID: <span className="font-semibold">{status?.defaultSenderId || 'PLASCHEMA'}</span>{' '}
             {status?.configured &&
               (status.senderIdApproved ? (
-                <span className="text-emerald-700 font-semibold">(Approved)</span>
+                <span className="text-emerald-700 dark:text-emerald-300 font-semibold">(Approved)</span>
               ) : (
-                <span className="text-amber-700 font-semibold">(Pending approval on Termii)</span>
+                <span className="text-amber-700 dark:text-amber-300 font-semibold">(Pending approval on Termii)</span>
               ))}
           </p>
         </div>
 
         <div className="rounded-xl border border-paper-300 dark:border-surface-border bg-white dark:bg-surface-card p-4">
-          <span className="text-xs font-semibold uppercase tracking-wide text-[#5a7375]">
+          <span className="text-xs font-semibold uppercase tracking-wide text-[#5a7375] dark:text-[#a8c6c2]">
             Termii WhatsApp
           </span>
           <p className="mt-1 text-base font-bold text-[#0e2a2d] dark:text-white">
             {status?.whatsappDeviceConfigured ? 'Device ID Connected' : 'Direct / Needs Device ID'}
           </p>
-          <p className="text-xs text-[#5a7375] mt-1">
-            Approved templates use <code>/api/send/template</code>; set <code>TERMII_WHATSAPP_DEVICE_ID</code> for template blasts.
+          <p className="text-xs text-[#5a7375] dark:text-[#a8c6c2] mt-1">
+            Approved WhatsApp templates activate once your WhatsApp Business account is linked.
           </p>
         </div>
 
         <div className="rounded-xl border border-paper-300 dark:border-surface-border bg-white dark:bg-surface-card p-4">
-          <span className="text-xs font-semibold uppercase tracking-wide text-[#5a7375]">
+          <span className="text-xs font-semibold uppercase tracking-wide text-[#5a7375] dark:text-[#a8c6c2]">
             Email Gateway
           </span>
           <p className="mt-1 text-base font-bold text-[#0e2a2d] dark:text-white">
             {status?.emailConfigured ? `Active (${status.emailProvider})` : 'Not Configured'}
           </p>
-          <p className="text-xs text-[#5a7375] mt-1">
+          <p className="text-xs text-[#5a7375] dark:text-[#a8c6c2] mt-1">
             {status?.emailConfigured
               ? 'HTTPS transactional email ready for bulk notices.'
-              : 'Add RESEND_API_KEY, BREVO_API_KEY, or SENDGRID_API_KEY to enable bulk email.'}
+              : 'Bulk email activates once an agency email sender is configured.'}
           </p>
         </div>
       </div>
@@ -342,7 +342,7 @@ export function AdminBulkMessagingPanel() {
             className={`px-4 py-2 rounded-xl text-xs font-semibold flex items-center gap-2 border transition-colors ${
               channel === 'sms'
                 ? 'bg-brand-600 text-white border-brand-600'
-                : 'bg-paper-50 text-[#0e2a2d] border-paper-300 hover:border-brand-400'
+                : 'bg-paper-50 dark:bg-surface-raised text-[#0e2a2d] dark:text-white border-paper-300 dark:border-surface-border hover:border-brand-400'
             }`}
           >
             <Smartphone className="w-4 h-4" /> Bulk SMS (Termii)
@@ -357,7 +357,7 @@ export function AdminBulkMessagingPanel() {
             className={`px-4 py-2 rounded-xl text-xs font-semibold flex items-center gap-2 border transition-colors ${
               channel === 'whatsapp'
                 ? 'bg-brand-600 text-white border-brand-600'
-                : 'bg-paper-50 text-[#0e2a2d] border-paper-300 hover:border-brand-400'
+                : 'bg-paper-50 dark:bg-surface-raised text-[#0e2a2d] dark:text-white border-paper-300 dark:border-surface-border hover:border-brand-400'
             }`}
           >
             <MessageSquare className="w-4 h-4" /> WhatsApp (Termii)
@@ -372,7 +372,7 @@ export function AdminBulkMessagingPanel() {
             className={`px-4 py-2 rounded-xl text-xs font-semibold flex items-center gap-2 border transition-colors ${
               channel === 'email'
                 ? 'bg-brand-600 text-white border-brand-600'
-                : 'bg-paper-50 text-[#0e2a2d] border-paper-300 hover:border-brand-400'
+                : 'bg-paper-50 dark:bg-surface-raised text-[#0e2a2d] dark:text-white border-paper-300 dark:border-surface-border hover:border-brand-400'
             }`}
           >
             <Mail className="w-4 h-4" /> Bulk Email
@@ -381,12 +381,12 @@ export function AdminBulkMessagingPanel() {
 
         {/* Audience Section */}
         <div className="space-y-3 border-t border-paper-200 pt-4">
-          <label className="block text-xs font-semibold uppercase tracking-wide text-[#3e5759]">
+          <label className="block text-xs font-semibold uppercase tracking-wide text-[#3e5759] dark:text-[#c7dedb]">
             Recipients
           </label>
           {channel === 'email' ? (
             <div className="space-y-3">
-              <label className="flex items-center gap-2 text-sm text-[#0e2a2d]">
+              <label className="flex items-center gap-2 text-sm text-[#0e2a2d] dark:text-white">
                 <input
                   type="checkbox"
                   checked={useAllEmailContacts}
@@ -400,7 +400,7 @@ export function AdminBulkMessagingPanel() {
                   value={manualRecipients}
                   onChange={(e) => setManualRecipients(e.target.value)}
                   placeholder="Enter email addresses separated by commas or new lines..."
-                  className="w-full rounded-xl border border-paper-300 px-3.5 py-2.5 text-sm text-[#0e2a2d]"
+                  className="w-full rounded-xl border border-paper-300 dark:border-surface-border bg-white dark:bg-surface-raised px-3.5 py-2.5 text-sm text-[#0e2a2d] dark:text-white"
                 />
               )}
             </div>
@@ -431,16 +431,16 @@ export function AdminBulkMessagingPanel() {
                   value={manualRecipients}
                   onChange={(e) => setManualRecipients(e.target.value)}
                   placeholder="08031234567, +2348061234567 (comma or newline separated — auto-formatted to 234... for Termii)"
-                  className="w-full rounded-xl border border-paper-300 px-3.5 py-2.5 text-sm text-[#0e2a2d]"
+                  className="w-full rounded-xl border border-paper-300 dark:border-surface-border bg-white dark:bg-surface-raised px-3.5 py-2.5 text-sm text-[#0e2a2d] dark:text-white"
                 />
               ) : (
                 <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-3">
                   <div>
-                    <label className="block text-xs text-[#5a7375] mb-1">Type of Enrolment (Scheme)</label>
+                    <label className="block text-xs text-[#5a7375] dark:text-[#a8c6c2] mb-1">Type of Enrolment (Scheme)</label>
                     <select
                       value={scheme}
                       onChange={(e) => setScheme(e.target.value)}
-                      className="w-full rounded-xl border border-paper-300 px-3 py-2 text-sm text-[#0e2a2d]"
+                      className="w-full rounded-xl border border-paper-300 dark:border-surface-border bg-white dark:bg-surface-raised px-3 py-2 text-sm text-[#0e2a2d] dark:text-white"
                     >
                       <option value="">All Schemes</option>
                       <option value="BHCPF">BHCPF</option>
@@ -450,20 +450,20 @@ export function AdminBulkMessagingPanel() {
                     </select>
                   </div>
                   <div>
-                    <label className="block text-xs text-[#5a7375] mb-1">Healthcare Facility</label>
+                    <label className="block text-xs text-[#5a7375] dark:text-[#a8c6c2] mb-1">Healthcare Facility</label>
                     <input
                       value={facility}
                       onChange={(e) => setFacility(e.target.value)}
                       placeholder="e.g. General Hospital Bukuru"
-                      className="w-full rounded-xl border border-paper-300 px-3 py-2 text-sm text-[#0e2a2d]"
+                      className="w-full rounded-xl border border-paper-300 dark:border-surface-border bg-white dark:bg-surface-raised px-3 py-2 text-sm text-[#0e2a2d] dark:text-white"
                     />
                   </div>
                   <div>
-                    <label className="block text-xs text-[#5a7375] mb-1">LGA</label>
+                    <label className="block text-xs text-[#5a7375] dark:text-[#a8c6c2] mb-1">LGA</label>
                     <select
                       value={lga}
                       onChange={(e) => setLga(e.target.value)}
-                      className="w-full rounded-xl border border-paper-300 px-3 py-2 text-sm text-[#0e2a2d]"
+                      className="w-full rounded-xl border border-paper-300 dark:border-surface-border bg-white dark:bg-surface-raised px-3 py-2 text-sm text-[#0e2a2d] dark:text-white"
                     >
                       <option value="">All 17 LGAs</option>
                       {PLATEAU_LGAS.filter(Boolean).map((item) => (
@@ -474,20 +474,20 @@ export function AdminBulkMessagingPanel() {
                     </select>
                   </div>
                   <div>
-                    <label className="block text-xs text-[#5a7375] mb-1">Ward</label>
+                    <label className="block text-xs text-[#5a7375] dark:text-[#a8c6c2] mb-1">Ward</label>
                     <input
                       value={ward}
                       onChange={(e) => setWard(e.target.value)}
                       placeholder="e.g. Gyel B, Naraguta"
-                      className="w-full rounded-xl border border-paper-300 px-3 py-2 text-sm text-[#0e2a2d]"
+                      className="w-full rounded-xl border border-paper-300 dark:border-surface-border bg-white dark:bg-surface-raised px-3 py-2 text-sm text-[#0e2a2d] dark:text-white"
                     />
                   </div>
                   <div>
-                    <label className="block text-xs text-[#5a7375] mb-1">Enrolment Status</label>
+                    <label className="block text-xs text-[#5a7375] dark:text-[#a8c6c2] mb-1">Enrolment Status</label>
                     <select
                       value={enrolleeStatus}
                       onChange={(e) => setEnrolleeStatus(e.target.value)}
-                      className="w-full rounded-xl border border-paper-300 px-3 py-2 text-sm text-[#0e2a2d]"
+                      className="w-full rounded-xl border border-paper-300 dark:border-surface-border bg-white dark:bg-surface-raised px-3 py-2 text-sm text-[#0e2a2d] dark:text-white"
                     >
                       <option value="">Any Status</option>
                       <option value="ACTIVE">Active</option>
@@ -498,11 +498,11 @@ export function AdminBulkMessagingPanel() {
                     </select>
                   </div>
                   <div>
-                    <label className="block text-xs text-[#5a7375] mb-1">Member Type</label>
+                    <label className="block text-xs text-[#5a7375] dark:text-[#a8c6c2] mb-1">Member Type</label>
                     <select
                       value={entityType}
                       onChange={(e) => setEntityType(e.target.value)}
-                      className="w-full rounded-xl border border-paper-300 px-3 py-2 text-sm text-[#0e2a2d]"
+                      className="w-full rounded-xl border border-paper-300 dark:border-surface-border bg-white dark:bg-surface-raised px-3 py-2 text-sm text-[#0e2a2d] dark:text-white"
                     >
                       <option value="">All (Principals & Dependents)</option>
                       <option value="Principal">Principal</option>
@@ -511,18 +511,18 @@ export function AdminBulkMessagingPanel() {
                     </select>
                   </div>
                   <div>
-                    <label className="block text-xs text-[#5a7375] mb-1">Category / Gender</label>
+                    <label className="block text-xs text-[#5a7375] dark:text-[#a8c6c2] mb-1">Category / Gender</label>
                     <div className="flex gap-2">
                       <input
                         value={category}
                         onChange={(e) => setCategory(e.target.value)}
                         placeholder="e.g. Pregnant, Elderly"
-                        className="w-full rounded-xl border border-paper-300 px-2.5 py-2 text-sm text-[#0e2a2d]"
+                        className="w-full rounded-xl border border-paper-300 dark:border-surface-border bg-white dark:bg-surface-raised px-2.5 py-2 text-sm text-[#0e2a2d] dark:text-white"
                       />
                       <select
                         value={gender}
                         onChange={(e) => setGender(e.target.value)}
-                        className="rounded-xl border border-paper-300 px-2 py-2 text-sm text-[#0e2a2d]"
+                        className="rounded-xl border border-paper-300 dark:border-surface-border bg-white dark:bg-surface-raised px-2 py-2 text-sm text-[#0e2a2d] dark:text-white"
                       >
                         <option value="">Sex</option>
                         <option value="Female">F</option>
@@ -531,14 +531,14 @@ export function AdminBulkMessagingPanel() {
                     </div>
                   </div>
                   <div>
-                    <label className="block text-xs text-[#5a7375] mb-1">Max Recipients</label>
+                    <label className="block text-xs text-[#5a7375] dark:text-[#a8c6c2] mb-1">Max Recipients</label>
                     <input
                       type="number"
                       min={1}
                       max={10000}
                       value={limit}
                       onChange={(e) => setLimit(Number(e.target.value) || 500)}
-                      className="w-full rounded-xl border border-paper-300 px-3 py-2 text-sm text-[#0e2a2d]"
+                      className="w-full rounded-xl border border-paper-300 dark:border-surface-border bg-white dark:bg-surface-raised px-3 py-2 text-sm text-[#0e2a2d] dark:text-white"
                     />
                   </div>
                 </div>
@@ -552,30 +552,30 @@ export function AdminBulkMessagingPanel() {
           <div className="space-y-4 border-t border-paper-200 pt-4">
             <div className="grid grid-cols-1 sm:grid-cols-3 gap-3">
               <div>
-                <label className="block text-xs font-semibold text-[#3e5759] mb-1">
+                <label className="block text-xs font-semibold text-[#3e5759] dark:text-[#c7dedb] mb-1">
                   Sender ID (3–11 alphanumeric)
                 </label>
                 <input
                   value={senderId}
                   onChange={(e) => setSenderId(e.target.value.replace(/[^A-Za-z0-9]/g, '').slice(0, 11))}
-                  className="w-full rounded-xl border border-paper-300 px-3 py-2 text-sm text-[#0e2a2d]"
+                  className="w-full rounded-xl border border-paper-300 dark:border-surface-border bg-white dark:bg-surface-raised px-3 py-2 text-sm text-[#0e2a2d] dark:text-white"
                 />
               </div>
               <div>
-                <label className="block text-xs font-semibold text-[#3e5759] mb-1">
+                <label className="block text-xs font-semibold text-[#3e5759] dark:text-[#c7dedb] mb-1">
                   Termii Route Channel
                 </label>
                 <select
                   value={smsRoute}
                   onChange={(e) => setSmsRoute(e.target.value as 'dnd' | 'generic')}
-                  className="w-full rounded-xl border border-paper-300 px-3 py-2 text-sm text-[#0e2a2d]"
+                  className="w-full rounded-xl border border-paper-300 dark:border-surface-border bg-white dark:bg-surface-raised px-3 py-2 text-sm text-[#0e2a2d] dark:text-white"
                 >
                   <option value="dnd">DND (Transactional — delivers 24/7 incl. DND lines)</option>
                   <option value="generic">Generic (Promotional — non-DND, 8am–8pm MTN)</option>
                 </select>
               </div>
               <div className="flex items-end pb-2">
-                <label className="flex items-center gap-2 text-xs text-[#3e5759] cursor-pointer">
+                <label className="flex items-center gap-2 text-xs text-[#3e5759] dark:text-[#c7dedb] cursor-pointer">
                   <input
                     type="checkbox"
                     checked={preserveUnicode}
@@ -587,7 +587,7 @@ export function AdminBulkMessagingPanel() {
             </div>
 
             <div>
-              <label className="block text-xs font-semibold text-[#3e5759] mb-1">
+              <label className="block text-xs font-semibold text-[#3e5759] dark:text-[#c7dedb] mb-1">
                 SMS Message
               </label>
               <textarea
@@ -595,16 +595,16 @@ export function AdminBulkMessagingPanel() {
                 value={message}
                 onChange={(e) => setMessage(e.target.value)}
                 placeholder="Type your PLASCHEMA SMS notice here..."
-                className="w-full rounded-xl border border-paper-300 px-3.5 py-2.5 text-sm text-[#0e2a2d]"
+                className="w-full rounded-xl border border-paper-300 dark:border-surface-border bg-white dark:bg-surface-raised px-3.5 py-2.5 text-sm text-[#0e2a2d] dark:text-white"
               />
-              <div className="mt-2 flex flex-wrap items-center justify-between gap-2 text-xs text-[#5a7375]">
+              <div className="mt-2 flex flex-wrap items-center justify-between gap-2 text-xs text-[#5a7375] dark:text-[#a8c6c2]">
                 <span>
                   Encoding: <strong>{smsInspection.encoding.toUpperCase()}</strong> ·{' '}
                   {smsInspection.text.length} chars ·{' '}
                   <strong>{smsInspection.segments} SMS page(s)</strong> per recipient
                 </span>
                 {smsInspection.warnings.length > 0 && (
-                  <span className="inline-flex items-center gap-1 text-amber-700 font-medium">
+                  <span className="inline-flex items-center gap-1 text-amber-700 dark:text-amber-300 font-medium">
                     <AlertTriangle className="w-3.5 h-3.5" /> Auto-normalized for Termii GSM-7:{' '}
                     {smsInspection.warnings.join(', ')}
                   </span>
@@ -638,41 +638,41 @@ export function AdminBulkMessagingPanel() {
             {waMode === 'template' ? (
               <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
                 <div>
-                  <label className="block text-xs font-semibold text-[#3e5759] mb-1">
+                  <label className="block text-xs font-semibold text-[#3e5759] dark:text-[#c7dedb] mb-1">
                     Termii Template ID
                   </label>
                   <input
                     value={waTemplateId}
                     onChange={(e) => setWaTemplateId(e.target.value)}
                     placeholder="e.g. 1493-csdn3-ns34w-sd3434"
-                    className="w-full rounded-xl border border-paper-300 px-3 py-2 text-sm text-[#0e2a2d]"
+                    className="w-full rounded-xl border border-paper-300 dark:border-surface-border bg-white dark:bg-surface-raised px-3 py-2 text-sm text-[#0e2a2d] dark:text-white"
                   />
                 </div>
                 <div>
-                  <label className="block text-xs font-semibold text-[#3e5759] mb-1">
+                  <label className="block text-xs font-semibold text-[#3e5759] dark:text-[#c7dedb] mb-1">
                     WhatsApp Device ID (optional if set in env)
                   </label>
                   <input
                     value={waDeviceId}
                     onChange={(e) => setWaDeviceId(e.target.value)}
                     placeholder="Uses TERMII_WHATSAPP_DEVICE_ID if blank"
-                    className="w-full rounded-xl border border-paper-300 px-3 py-2 text-sm text-[#0e2a2d]"
+                    className="w-full rounded-xl border border-paper-300 dark:border-surface-border bg-white dark:bg-surface-raised px-3 py-2 text-sm text-[#0e2a2d] dark:text-white"
                   />
                 </div>
                 <div className="sm:col-span-2">
-                  <label className="block text-xs font-semibold text-[#3e5759] mb-1">
+                  <label className="block text-xs font-semibold text-[#3e5759] dark:text-[#c7dedb] mb-1">
                     Template Variables (JSON)
                   </label>
                   <input
                     value={waTemplateData}
                     onChange={(e) => setWaTemplateData(e.target.value)}
-                    className="w-full rounded-xl border border-paper-300 px-3 py-2 text-sm font-mono text-[#0e2a2d]"
+                    className="w-full rounded-xl border border-paper-300 dark:border-surface-border bg-white dark:bg-surface-raised px-3 py-2 text-sm font-mono text-[#0e2a2d] dark:text-white"
                   />
                 </div>
               </div>
             ) : (
               <div>
-                <label className="block text-xs font-semibold text-[#3e5759] mb-1">
+                <label className="block text-xs font-semibold text-[#3e5759] dark:text-[#c7dedb] mb-1">
                   WhatsApp Message
                 </label>
                 <textarea
@@ -680,20 +680,20 @@ export function AdminBulkMessagingPanel() {
                   value={message}
                   onChange={(e) => setMessage(e.target.value)}
                   placeholder="Type your PLASCHEMA WhatsApp notice..."
-                  className="w-full rounded-xl border border-paper-300 px-3.5 py-2.5 text-sm text-[#0e2a2d]"
+                  className="w-full rounded-xl border border-paper-300 dark:border-surface-border bg-white dark:bg-surface-raised px-3.5 py-2.5 text-sm text-[#0e2a2d] dark:text-white"
                 />
               </div>
             )}
 
             <div>
-              <label className="block text-xs font-semibold text-[#3e5759] mb-1">
+              <label className="block text-xs font-semibold text-[#3e5759] dark:text-[#c7dedb] mb-1">
                 Optional Media URL (PDF / Image)
               </label>
               <input
                 value={waMediaUrl}
                 onChange={(e) => setWaMediaUrl(e.target.value)}
                 placeholder="https://..."
-                className="w-full rounded-xl border border-paper-300 px-3 py-2 text-sm text-[#0e2a2d]"
+                className="w-full rounded-xl border border-paper-300 dark:border-surface-border bg-white dark:bg-surface-raised px-3 py-2 text-sm text-[#0e2a2d] dark:text-white"
               />
             </div>
           </div>
@@ -702,17 +702,17 @@ export function AdminBulkMessagingPanel() {
         {channel === 'email' && (
           <div className="space-y-4 border-t border-paper-200 pt-4">
             <div>
-              <label className="block text-xs font-semibold text-[#3e5759] mb-1">
+              <label className="block text-xs font-semibold text-[#3e5759] dark:text-[#c7dedb] mb-1">
                 Email Subject
               </label>
               <input
                 value={emailSubject}
                 onChange={(e) => setEmailSubject(e.target.value)}
-                className="w-full rounded-xl border border-paper-300 px-3 py-2 text-sm text-[#0e2a2d]"
+                className="w-full rounded-xl border border-paper-300 dark:border-surface-border bg-white dark:bg-surface-raised px-3 py-2 text-sm text-[#0e2a2d] dark:text-white"
               />
             </div>
             <div>
-              <label className="block text-xs font-semibold text-[#3e5759] mb-1">
+              <label className="block text-xs font-semibold text-[#3e5759] dark:text-[#c7dedb] mb-1">
                 Email Body
               </label>
               <textarea
@@ -720,7 +720,7 @@ export function AdminBulkMessagingPanel() {
                 value={message}
                 onChange={(e) => setMessage(e.target.value)}
                 placeholder="Write the PLASCHEMA notice to email..."
-                className="w-full rounded-xl border border-paper-300 px-3.5 py-2.5 text-sm text-[#0e2a2d]"
+                className="w-full rounded-xl border border-paper-300 dark:border-surface-border bg-white dark:bg-surface-raised px-3.5 py-2.5 text-sm text-[#0e2a2d] dark:text-white"
               />
             </div>
           </div>
@@ -732,7 +732,7 @@ export function AdminBulkMessagingPanel() {
             type="button"
             disabled={busy}
             onClick={() => dispatch(true)}
-            className="inline-flex items-center gap-2 px-4 py-2.5 rounded-xl border border-paper-300 bg-white hover:bg-paper-50 text-[#0e2a2d] text-xs font-semibold transition-colors disabled:opacity-50"
+            className="inline-flex items-center gap-2 px-4 py-2.5 rounded-xl border border-paper-300 dark:border-surface-border bg-white dark:bg-surface-raised hover:bg-paper-50 dark:hover:bg-surface-card text-[#0e2a2d] dark:text-white text-xs font-semibold transition-colors disabled:opacity-50"
           >
             <Eye className="w-4 h-4" /> Preview (Dry Run)
           </button>
@@ -755,9 +755,9 @@ export function AdminBulkMessagingPanel() {
 
         {/* Dry-Run Preview Output */}
         {previewResult && (
-          <div className="rounded-xl bg-paper-50 border border-paper-300 p-4 text-xs text-[#0e2a2d] space-y-1">
+          <div className="rounded-xl bg-paper-50 dark:bg-surface-raised border border-paper-300 dark:border-surface-border p-4 text-xs text-[#0e2a2d] dark:text-white space-y-1">
             <p className="font-semibold text-sm flex items-center gap-1.5">
-              <Eye className="w-4 h-4 text-brand-700" /> Dry-Run Preview (Nothing Sent Yet)
+              <Eye className="w-4 h-4 text-brand-700 dark:text-brand-300" /> Dry-Run Preview (Nothing Sent Yet)
             </p>
             <p>
               Valid unique recipients: <strong>{previewResult.validUniqueRecipients}</strong> ·
@@ -771,7 +771,7 @@ export function AdminBulkMessagingPanel() {
               </p>
             )}
             {previewResult.preparedText && (
-              <p className="pt-1 font-mono bg-white border border-paper-200 rounded-lg p-2 whitespace-pre-wrap">
+              <p className="pt-1 font-mono bg-white dark:bg-surface-card border border-paper-200 dark:border-surface-border rounded-lg p-2 whitespace-pre-wrap">
                 {previewResult.preparedText}
               </p>
             )}
@@ -796,7 +796,7 @@ export function AdminBulkMessagingPanel() {
               <strong>{sendResult.skippedInvalid ?? 0}</strong>
             </p>
             {Array.isArray(sendResult.errors) && sendResult.errors.length > 0 && (
-              <ul className="list-disc pl-4 pt-1 space-y-0.5 text-red-700">
+              <ul className="list-disc pl-4 pt-1 space-y-0.5 text-red-700 dark:text-red-300">
                 {sendResult.errors.map((e: string, idx: number) => (
                   <li key={idx}>{e}</li>
                 ))}
