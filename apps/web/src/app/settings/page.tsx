@@ -439,10 +439,10 @@ function GeneralTab({ org, isOwner, authHeaders, showToast, onSaved }: any) {
 
   return (
     <form onSubmit={save} className="space-y-5">
-      <Section title="Organization Profile" description="Basic info about your business">
+      <Section title="Organization Profile" description="Basic information about your agency">
         <div>
           <label className={labelCls} htmlFor="org-name">Organization Name</label>
-          <input id="org-name" aria-label="Organization Name" type="text" value={name} onChange={e => setName(e.target.value)} className={inputCls} placeholder="e.g. Apex Care Services" />
+          <input id="org-name" aria-label="Organization Name" type="text" value={name} onChange={e => setName(e.target.value)} className={inputCls} placeholder="e.g. PLASCHEMA" />
         </div>
         <div>
           <label className={labelCls}>Industry</label>
@@ -645,7 +645,7 @@ function GeneralTab({ org, isOwner, authHeaders, showToast, onSaved }: any) {
           </div>
           <div>
             <label className={labelCls}>Account Name</label>
-            <input type="text" value={payoutAccountName} onChange={e => setPayoutAccountName(e.target.value)} className={inputCls} placeholder="e.g. Apex Care Services Ltd" />
+            <input type="text" value={payoutAccountName} onChange={e => setPayoutAccountName(e.target.value)} className={inputCls} placeholder="e.g. Plateau State Contributory Healthcare Management Agency" />
           </div>
           <div>
             <label className={labelCls}>Account Number</label>

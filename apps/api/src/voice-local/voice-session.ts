@@ -3300,7 +3300,7 @@ export const NOT_FOR_RECORDS_RESULT = {
   ok: true,
   notSearched: true,
   message:
-    'Not searched: this is a greeting, a check on the line, or a question about you, not a question for the State\'s records. ' +
+    'Not searched: this is a greeting, a check on the line, or a question about you, not a question for PLASCHEMA\'s records. ' +
     'Answer it yourself in one or two sentences (if asked, say honestly that you are the AI assistant), then carry the call on. Do not offer a callback for it.',
 };
 
