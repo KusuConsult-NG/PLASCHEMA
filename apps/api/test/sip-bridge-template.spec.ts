@@ -100,5 +100,11 @@ describe('the bridge dialplan', () => {
         expect(code).toMatch(new RegExp(`Playback\\(\\$\\{QUEUE_SOUNDS\\}/${s}\\)\\n same => n,ExecIf\\(\\$\\["\\$\\{PLAYBACKSTATUS\\}" != "SUCCESS"\\]\\?Playback\\(`));
       }
     });
+
+    it('uses a 5 s connect timeout and retries once when register returns empty', () => {
+      expect(code).toContain('same => n,Set(CURLOPT(conntimeout)=5)');
+      expect(code).toContain('same => n,Set(CURLOPT(httptimeout)=8)');
+      expect(code).toContain('same => n,ExecIf($["${LV}" = ""]?Wait(1))');
+    });
   });
 });

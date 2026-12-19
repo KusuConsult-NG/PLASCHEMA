@@ -11,7 +11,9 @@ primary_region = "lhr"
   API_PORT = "4000"
   AUDIOSOCKET_HOST = "plaschema-api.internal"
   AUDIOSOCKET_PORT = "9092"
-  MAX_CONCURRENT_CALLS = "20"
+  MAX_CONCURRENT_CALLS = "5"
+  QUEUE_MAX_CALLS = "60"
+  QUEUE_MAX_WAIT = "600"
   RECORD_CALLS = "1"
 
 [[services]]
