@@ -18,7 +18,7 @@ exten => s,1,NoOp(Inbound from PBX: caller=${CALLERID(num)} dialled=${EXTEN})
  same => n,Set(CN=${CALLERID(num)})
  same => n,ExecIf($[${REGEX("^0[789][01][0-9]{8}$" ${CN})}]?Set(CALLERID(num)=+234${CN:1}))
  same => n,ExecIf($[${REGEX("^234[0-9]{10}$" ${CN})}]?Set(CALLERID(num)=+${CN}))
- ; Hard ceiling on total simultaneous calls (production: 20; code default 30).
+ ; Hard ceiling on total simultaneous calls (PLASCHEMA Fly.io: 5; code default 30).
  ; A caller beyond it, or arriving while others already wait, goes to the
  ; waiting room ([queue]) instead of a busy tone: first come, first served.
  same => n,Set(GROUP()=inbound)
@@ -28,9 +28,11 @@ exten => s,1,NoOp(Inbound from PBX: caller=${CALLERID(num)} dialled=${EXTEN})
  ; ── PLASCHEMA local voice line (Deepgram STT + OpenAI + Spitch TTS) ──────
  ; Ask the API whether it can take this call. Anything other than "ok <uuid>"
  ; plays the unavailable prompt cleanly instead of dropping the caller silently.
- same => n,Set(CURLOPT(conntimeout)=2)
- same => n,Set(CURLOPT(httptimeout)=4)
+ same => n,Set(CURLOPT(conntimeout)=5)
+ same => n,Set(CURLOPT(httptimeout)=8)
  same => n,Set(LV=${CURL(http://${API_HOST}:${API_PORT}/api/voice-local/register,secret=${LOCAL_VOICE_SECRET}&from=${URIENCODE(${CALLERID(num)})}&to=${URIENCODE(${TOLLFREE_E164})})})
+ same => n,ExecIf($["${LV}" = ""]?Wait(1))
+ same => n,ExecIf($["${LV}" = ""]?Set(LV=${CURL(http://${API_HOST}:${API_PORT}/api/voice-local/register,secret=${LOCAL_VOICE_SECRET}&from=${URIENCODE(${CALLERID(num)})}&to=${URIENCODE(${TOLLFREE_E164})})}))
  same => n,NoOp(voice-local register: ${LV})
  same => n,GotoIf($["${LV:0:3}" != "ok "]?unavailable)
  same => n,Set(REC_UUID=${LV:3})
@@ -105,8 +107,8 @@ exten => s,1,NoOp(Uploading full call recording: uuid=${REC_UUID})
 exten => s,1,NoOp(Every line busy: ${GROUP_COUNT(inbound)} active, ${GROUP_COUNT(waiting)} waiting)
  same => n,GotoIf($[${QUEUE_MAX_CALLS} <= 0]?bridge,s,ceiling)
  same => n,Set(GROUP()=waiting)
- same => n,Set(CURLOPT(conntimeout)=2)
- same => n,Set(CURLOPT(httptimeout)=4)
+ same => n,Set(CURLOPT(conntimeout)=5)
+ same => n,Set(CURLOPT(httptimeout)=8)
  same => n,GotoIf($[${GROUP_COUNT(waiting)} > ${QUEUE_MAX_CALLS}]?full)
  same => n,Answer()
  ; The tickets: QNEXT is the last one handed out, QSERVE the last one let
