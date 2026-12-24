@@ -43,6 +43,15 @@ async function open(page: Page, path: string, answers: Record<string, Answer> = 
   await page.goto(path);
 }
 
+// A page that crashed can still pass a test that looked a moment before it did.
+let crashes: string[] = [];
+test.beforeEach(({ page }) => {
+  crashes = [];
+  // The sandboxed card refusing this file's own set-up script is the sandbox working.
+  page.on('pageerror', (e) => { if (!/sandboxed/.test(e.message)) crashes.push(e.message); });
+});
+test.afterEach(() => expect(crashes, 'the page crashed').toEqual([]));
+
 const stored = (page: Page, key: string) => page.evaluate((k) => localStorage.getItem(k), key);
 const bearer = (route: Route) => route.request().headers()['authorization'];
 const envelope = (data: any[], total = data.length, limit = 50, page = 1) => ({ data, total, page, limit, totalPages: Math.max(1, Math.ceil(total / limit)) });
@@ -145,7 +154,10 @@ test.describe('Session', () => {
   });
 
   test('a viewer, who may not answer calls, is not shown a phone error', async ({ page }) => {
-    await open(page, '/cases', { 'POST /api/telephony/browser/token': { status: 403, body: { message: 'Forbidden resource' } } }, { user: { ...USER, role: 'VIEWER' } });
+    await open(page, '/cases', {
+      'GET /api/cases/summary': { body: { byStage: {}, overdue: 0, referralsAwaitingResponse: 0 } },
+      'POST /api/telephony/browser/token': { status: 403, body: { message: 'Forbidden resource' } },
+    }, { user: { ...USER, role: 'VIEWER' } });
     await expect(page.getByRole('heading', { name: /cases/i }).first()).toBeVisible();
     await page.waitForTimeout(500);
     await expect(page.getByText('Forbidden resource')).toHaveCount(0);
