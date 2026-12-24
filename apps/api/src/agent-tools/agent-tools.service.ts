@@ -180,6 +180,8 @@ export const SEARCH_KNOWLEDGE_PASSAGE_CHARS = 8_000;
 
 /** A matched document this short (in chunks) is read whole; the WhatsApp engine uses the same limit. */
 const WHOLE_DOCUMENT_MAX_CHUNKS = 12;
+/** Below this the closest section of the documents is about something else (measured on 21 questions, 24 Dec 2026). */
+const CLOSE_ENOUGH = 0.35;
 
 /** The furthest ahead a callback may be promised: 14 days. */
 export const MAX_CALLBACK_MINUTES = 14 * 24 * 60;
@@ -2048,6 +2050,30 @@ export class AgentToolsService implements OnModuleInit, OnModuleDestroy {
             instruction:
               'Say every name exactly as written here, with all its titles before and honours after. Do not shorten or drop any. ' +
               'Give the caller EVERY item and detail here that answers their question — dates, venues, organisers, offices, numbers. ' +
+              `${FULL_ANSWER_NOTE} ` +
+              SPOKEN_FORM_INSTRUCTION,
+          },
+        };
+      }
+
+      // No line shares the question's words, but the search found sections close to it in meaning: "Is there free
+      // treatment for the elderly?" and "Elderly persons above 65 years". They were thrown away, and the caller told
+      // "I don't have that detail" about an answer in the documents (practice callers, 24 Dec 2026).
+      const close = (Array.isArray(results) ? results : [])
+        .filter((r: any) => Number(r?.score) >= CLOSE_ENOUGH && r?.content)
+        .slice(0, 3)
+        .map((r: any) => stripMd(String(r.content)))
+        .join('\n\n')
+        .slice(0, SEARCH_KNOWLEDGE_PASSAGE_CHARS);
+      if (close) {
+        return {
+          ok: true,
+          speak: speakableHonours(close),
+          data: {
+            source: 'knowledge:close',
+            instruction:
+              'These are the parts of the PLASCHEMA records closest to the question. Use them only if they answer what the caller asked, and say only what is written here. ' +
+              'If they do not answer it, say you do not have that information; never stretch them to fit. ' +
               `${FULL_ANSWER_NOTE} ` +
               SPOKEN_FORM_INSTRUCTION,
           },

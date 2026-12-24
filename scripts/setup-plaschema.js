@@ -17,7 +17,7 @@ require(path.join(__dirname, '..', 'apps', 'api', 'dist', 'config', 'load-env.js
 
 const { PrismaClient } = require('@prisma/client');
 
-const { liveDifferences, wantedDocuments } = require('./check-live-facts');
+const { liveDifferences, sections, wantedDocuments } = require('./check-live-facts');
 const { syncIndex } = require('./sync-qdrant-from-db');
 
 const prisma = new PrismaClient();
@@ -215,7 +215,8 @@ async function main() {
   console.log('📚  Step 3: Loading knowledge base documents...');
   const kbFiles = wantedDocuments();
   for (const { file, title, content } of kbFiles) {
-    const row = { fileName: file, fileSize: Buffer.byteLength(content, 'utf8'), status: 'INDEXED', chunkCount: 1 };
+    const parts = sections(content);
+    const row = { fileName: file, fileSize: Buffer.byteLength(content, 'utf8'), status: 'INDEXED', chunkCount: parts.length };
     const existing = await prisma.knowledgeDocument.findFirst({ where: { organizationId: org.id, title } });
     const doc = existing
       ? await prisma.knowledgeDocument.update({ where: { id: existing.id }, data: row })
@@ -223,7 +224,9 @@ async function main() {
           data: { ...row, organizationId: org.id, title, mimeType: 'text/markdown', storageUrl: `local://plaschema-knowledge-base/${file}` },
         });
     await prisma.documentChunk.deleteMany({ where: { documentId: doc.id } });
-    await prisma.documentChunk.create({ data: { documentId: doc.id, organizationId: org.id, chunkIndex: 0, content } });
+    await prisma.documentChunk.createMany({
+      data: parts.map((part, chunkIndex) => ({ documentId: doc.id, organizationId: org.id, chunkIndex, content: part })),
+    });
     console.log(`  ✅  ${existing ? 'Updated' : 'Created'}: "${title}"`);
   }
   console.log(`✅  ${kbFiles.length} knowledge base documents loaded.\n`);

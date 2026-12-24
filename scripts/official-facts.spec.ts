@@ -1,5 +1,5 @@
 const { problems, loadRecords, copies, checkText } = require('./official-facts');
-const { differences, wantedDocuments } = require('./check-live-facts');
+const { differences, sections, wantedDocuments } = require('./check-live-facts');
 const { FAQS, PERSONA_PROMPT, WELCOME_MESSAGE } = require('./setup-plaschema');
 
 const records = loadRecords();
@@ -47,7 +47,19 @@ describe('what the live server holds', () => {
     welcomeMessage: WELCOME_MESSAGE,
     faqs: FAQS.map((f: any) => ({ question: f.q, answer: f.a, isActive: true })),
     documents: wantedDocuments().map((d: any) => ({ title: d.title, chunks: [d.content] })),
-    search: wantedDocuments().map((d: any) => d.content),
+    search: wantedDocuments().flatMap((d: any) => sections(d.content)),
+  });
+
+  it('the search index holds a document in sections: one question or one heading each, nothing lost', () => {
+    for (const d of wantedDocuments()) {
+      const parts = sections(d.content);
+      expect(parts.join('')).toBe(d.content);
+      expect(parts.length).toBeGreaterThan(3);
+      for (const p of parts) expect(p.split(/^\*\*Q:/m).length).toBeLessThanOrEqual(2);
+    }
+    const l = live();
+    l.search = wantedDocuments().map((d: any) => d.content);
+    expect(differences(l).join('\n')).toMatch(/search index does not hold/);
   });
 
   it('nothing to say when it is this release\'s', () => expect(differences(live())).toEqual([]));

@@ -52,7 +52,15 @@ export const NON_FACILITY_RE =
 
 /** Positive intent signals indicating the caller wants accredited facilities. */
 const FACILITY_INTENT_RE =
-  /\b(facilit(?:y|ies)|hospital|hospitals|clinic|clinics|phc|phcs|pharmac(?:y|ies)|laboratory|laboratories|lab|labs|dental|dentist|maternity|obstetrics|gynaecology|ophthalmology|optometry|audiology|radiology|paediatrics|surgery|accredited|provider|providers|health\s*cent(?:re|er)|medical\s*cent(?:re|er)|where\s+can\s+i\s+(?:go|get\s+treated|use\s+my\s+card))\b/i;
+  /\b(facilit(?:y|ies)|hospital|hospitals|clinic|clinics|phc|phcs|pharmac(?:y|ies)|laboratory|laboratories|lab|labs|dental|dentist|maternity|obstetrics|gynaecology|ophthalmology|optometry|audiology|radiology|paediatrics|surgery|accredited|provider|providers|health\s*cent(?:re|er)|medical\s*cent(?:re|er)|where\s+can\s+i\s+(?:go|get\s+(?:treated|an?\s+(?:x-?ray|scan|ultrasound))|use\s+my\s+card))\b/i;
+
+/**
+ * What is covered, referrals and rights: questions the policy documents answer, whatever hospital or service is named in
+ * them ("Is dental covered?"). Practice callers, 24 Dec 2026, got lists of hospitals, then "I don't have that information".
+ */
+const COVER_QUESTION_RE = /\b(cover(?:s|ed|age)?|includes?|included|benefits?|exclu\w+|referral|rights?|refus\w+)\b/i;
+/** Asked for a place to go, not for a rule. */
+const WHERE_TO_GO_RE = /\b(which|where|near(?:est|by|er)?|closest|around|list|names?\s+of|how\s+many)\b/i;
 
 const SERVICE_FILTERS: ReadonlyArray<{ label: string; queryRe: RegExp; serviceRe: RegExp }> = [
   { label: 'pharmacy', queryRe: /\bpharmac(?:y|ies)\b/i, serviceRe: /\bPHARMACY\b/i },
@@ -163,6 +171,29 @@ const shortForm = (f: FacilityRecord) => `${titleCaseName(f.name)}, ${spokenAddr
 
 const publicFields = ({ name, lga, address, phone, services }: FacilityRecord) => ({ name, lga, address, phone, services });
 
+/** Several places asked about: each is answered under its own name, with its share of a list too long to say whole. */
+function inEachPlace(lgas: string[], found: FacilityRecord[], count: string, service: { label: string; serviceRe: RegExp } | null): FacilityFastPathResult {
+  const share = found.length > ALL_AT_ONCE ? Math.max(1, Math.floor(MAIN_ONES / lgas.length)) : found.length;
+  const said: FacilityRecord[] = [];
+  const parts = lgas.map((lga) => {
+    const here = found.filter((f) => f.lga.toLowerCase() === lga.toLowerCase());
+    if (!here.length) return `None is listed in ${lga}`;
+    const some = here.slice(0, share);
+    said.push(...some);
+    const list = some.map((f) => (found.length <= WITH_DETAILS ? formatFacilityForSpeech(f, service?.serviceRe ?? null) : shortForm(f))).join('; ');
+    return `In ${lga}, ${some.length < here.length ? `${here.length}, among them` : here.length}: ${list}`;
+  });
+  return {
+    matched: true,
+    speak: `${count}. ${parts.join('. ')}.${said.length < found.length ? ' Which of these places is nearest to you?' : ''}`,
+    totalCount: found.length,
+    lgaLabel: lgas.join(', ').replace(/, ([^,]*)$/, ' and $1'),
+    categoryLabel: service?.label ?? null,
+    facilities: said.map(publicFields),
+    others: found.filter((f) => !said.includes(f)).map(shortForm),
+  };
+}
+
 /**
  * Deterministic fast-path lookup for PLASCHEMA accredited facilities.
  * Returns null when the query is outside facility lookup scope or blocked by NON_FACILITY_RE.
@@ -210,9 +241,11 @@ export function searchPlaschemaFacilitiesFastPath(rawQuery: string): FacilityFas
     // Hospital) is not a match for a different kind of facility: the kind the
     // caller asked for still applies.
     const byToken = facilities.filter((f) => {
-      const lowerName = f.name.toLowerCase();
+      // Whole words: "first" was found in "Firstcall" and pieces of a Hausa sentence in "Godiya" (24 Dec 2026).
+      const name = plain(f.name);
+      const has = (t: string) => name.includes(` ${t} `);
       if (serviceFilter && !f.services.some((s) => serviceFilter.serviceRe.test(s))) return false;
-      return nameTokens.every((t) => lowerName.includes(t)) || (nameTokens.length >= 2 && nameTokens.filter((t) => lowerName.includes(t)).length >= 2);
+      return nameTokens.every(has) || (nameTokens.length >= 2 && nameTokens.filter(has).length >= 2);
     });
     const here = byToken.filter((f) => loc.lgas.includes(f.lga));
     const nameMatches = saidInFull.length > 0 ? saidInFull : here.length > 0 ? here : byToken;
@@ -237,6 +270,7 @@ export function searchPlaschemaFacilitiesFastPath(rawQuery: string): FacilityFas
 
   // Must have explicit facility intent to run LGA / service / broad directory lookup
   if (!FACILITY_INTENT_RE.test(normalized)) return null;
+  if (COVER_QUESTION_RE.test(normalized) && loc.lgas.length === 0 && !WHERE_TO_GO_RE.test(normalized)) return null;
 
   let filtered = facilities;
 
@@ -269,7 +303,7 @@ export function searchPlaschemaFacilitiesFastPath(rawQuery: string): FacilityFas
     : loc.ambiguousJos
       ? 'Jos North and Jos South'
       : loc.lgas.length > 0
-        ? loc.lgas.join(' and ')
+        ? loc.lgas.join(', ').replace(/, ([^,]*)$/, ' and $1')
         : null;
 
   if (filtered.length === 0) {
@@ -310,6 +344,7 @@ export function searchPlaschemaFacilitiesFastPath(rawQuery: string): FacilityFas
   const rest = elsewhere.length > 0 ? ` Another ${elsewhere.length} ${elsewhere.length === 1 ? 'is' : 'are'} elsewhere in ${loc.lgas[0]}.` : '';
 
   const long = filtered.length > ALL_AT_ONCE;
+  if (loc.lgas.length > 1 && !loc.ambiguousJos) return inEachPlace(loc.lgas, filtered, count, serviceFilter);
   const said = long ? filtered.slice(0, MAIN_ONES) : filtered;
   const list =
     filtered.length <= WITH_DETAILS
