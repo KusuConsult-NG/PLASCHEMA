@@ -33,6 +33,12 @@ export function queryTerms(query: string): string[] {
   )];
 }
 
+/** Where the answer to the question on line `i` ends: at the next question, or after a dozen lines. */
+function answerEnd(lines: string[], i: number): number {
+  const next = lines.findIndex((l, j) => j > i && (/\?$/.test(l) || /^Q:/.test(l) || /^[A-Z][A-Z &]{6,}$/.test(l)));
+  return Math.min(next < 0 ? lines.length : next, i + 13);
+}
+
 export function relevantPassage(contents: string[], query: string, budget = 1200): string | null {
   const terms = queryTerms(query);
   if (terms.length === 0) return null;
@@ -62,6 +68,22 @@ export function relevantPassage(contents: string[], query: string, budget = 1200
 
   const picked: string[] = [];
   let used = 0;
+
+  // The written question closest to the one asked, with its answer, comes first: it is the agency's own reply to it.
+  const written = ordered
+    .flatMap((c) => {
+      const lines = c.split('\n').map((l) => l.trim()).filter(Boolean);
+      return lines.flatMap((l, i) => (/^Q:/.test(l) && hitsIn(l) >= threshold ? [{ block: lines.slice(i, answerEnd(lines, i)), hits: hitsIn(l), extra: queryTerms(l).length }] : []));
+    })
+    .sort((a, b) => b.hits - a.hits || a.extra - b.extra)[0];
+  const first = new Set<string>();
+  if (written && written.block.join('\n').length <= budget) {
+    for (const line of written.block) {
+      picked.push(line);
+      first.add(line);
+      used += line.length + 1;
+    }
+  }
   for (const content of ordered) {
     const lines = content.split('\n').map((l) => l.trim()).filter(Boolean);
     const keep = new Set<number>();
@@ -83,9 +105,12 @@ export function relevantPassage(contents: string[], query: string, budget = 1200
       if (hitsIn(line) >= threshold) {
         if (i > 0) keep.add(i - 1);
         keep.add(i);
+        // A question without its answer tells the caller nothing.
+        if (/\?$/.test(line)) for (let j = i + 1; j < answerEnd(lines, i); j++) keep.add(j);
       }
     });
     for (const i of [...keep].sort((a, b) => a - b)) {
+      if (first.has(lines[i])) continue;
       if (used + lines[i].length + 1 > budget) return picked.length ? picked.join('\n') : null;
       picked.push(lines[i]);
       used += lines[i].length + 1;

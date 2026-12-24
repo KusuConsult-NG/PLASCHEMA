@@ -34,7 +34,7 @@ interface InfoEntry {
 const INFO_ENTRIES: readonly InfoEntry[] = [
   {
     topic: 'informal_plan',
-    matchRe: /\b(informal\s+sector|self[\s-]employed|trader|artisan|farmer|market\s+vendor|12,?000|50,?000)\b/i,
+    matchRe: /\b(informal\s+(?:sector|plan)|family\s+(?:plan|package|cover)|self[\s-]employed|trader|artisan|farmer|market\s+vendor|12,?000|50,?000)\b/i,
     speak:
       'The PLASCHEMA Informal Sector Plan is for traders, artisans, farmers, transport workers, and self-employed residents. It costs 12,000 naira per individual per year, or 50,000 naira per year for a family of six covering the principal, spouse, and up to four biological children under 18. It covers outpatient care, inpatient admissions, maternity and delivery, diagnostics, emergency care, and essential medicines across accredited facilities in all 17 LGAs. You can enrol online at enrollments.plaschema.app or through this helpline.',
   },
@@ -58,9 +58,9 @@ const INFO_ENTRIES: readonly InfoEntry[] = [
   },
   {
     topic: 'tiship_plan',
-    matchRe: /\b(tiship|tertiary\s+institution|university\s+student|polytechnic\s+student|student\s+plan)\b/i,
+    matchRe: /\b(tiship|students?|tertiary\s+institution|university\s+student|polytechnic\s+student|student\s+plan)\b/i,
     speak:
-      'TISHIP is the Tertiary Institutions Social Health Insurance Programme for students in accredited universities, polytechnics, and colleges of education in Plateau State. Registration and annual contributions are handled through your institution health centre, covering basic outpatient care, essential medicines, and referrals.',
+      'TISHIP is the Tertiary Institutions Social Health Insurance Programme for students in accredited universities, polytechnics, and colleges of education in Plateau State. Registration and the yearly contribution are handled through your institution health centre. Ask your institution\'s health office for the exact amount. It covers basic outpatient care, essential medicines, and referrals.',
   },
   {
     topic: 'drug_copay',
@@ -85,7 +85,7 @@ const INFO_ENTRIES: readonly InfoEntry[] = [
   },
   {
     topic: 'contact_and_hours',
-    matchRe: /\b(office\s+hours|opening\s+hours|when\s+are\s+you\s+open|helpline\s+number|phone\s+number|headquarters|office\s+address|email\s+address|website|how\s+to\s+contact\s+plaschema)\b/i,
+    matchRe: /\b(office\s+hours|where\s+(?:is|are)\s+(?:your|the|plaschema)\b.{0,20}\b(?:offices?|located|headquarters)|your\s+offices?|opening\s+hours|when\s+are\s+you\s+open|helpline\s+number|phone\s+number|headquarters|office\s+address|email\s+address|website|how\s+to\s+contact\s+plaschema)\b/i,
     speak:
       `PLASCHEMA headquarters is in Jos, Plateau State, with office hours Monday to Friday from 8:00 AM to 4:00 PM West Africa Time. The helpline (not free to call) is ${HELPLINE_NUMBERS}, open 24 hours a day, seven days a week. You can also email info@plaschema.pl.gov.ng, visit plaschema.pl.gov.ng, or enrol online at enrollments.plaschema.app.`,
   },

@@ -48,7 +48,7 @@ export interface FacilityFastPathResult {
  * enrolment status checks, lost cards, or premium/pricing questions.
  */
 export const NON_FACILITY_RE =
-  /\b(complain|complaint|extort|extortion|illegal\s+fee|demanded\s+(?:cash|money)|refused\s+to\s+treat|turned\s+(?:me|us)\s+away|rude|negligence|stock\s*out|out\s+of\s+stock|bleeding|unconscious|accident|dying|emergency|chest\s+pain|lost\s+(?:my\s+)?(?:plaschema\s+|id\s+|insurance\s+)?card|replace\s+(?:my\s+)?(?:plaschema\s+|id\s+|insurance\s+)?card|check\s+(?:my\s+)?(?:enrol(?:l)?ment\s+)?status|payment\s+failed|how\s+much\s+is\s+(?:the\s+)?(?:plan|premium|informal|formal)|refund|report\s+a\s+facility|lodge\s+a\s+complaint)\b/i;
+  /\b(complain|complaint|extort|extortion|illegal\s+fee|demanded\s+(?:cash|money)|refused\s+to\s+treat|turned\s+(?:me|us)\s+away|rude|negligence|stock\s*out|out\s+of\s+stock|bleeding|unconscious|accident|dying|emergency|chest\s+pain|lost\s+(?:my\s+)?(?:plaschema\s+|id\s+|insurance\s+)?card|replace\s+(?:my\s+)?(?:plaschema\s+|id\s+|insurance\s+)?card|check\s+(?:my\s+)?(?:enrol(?:l)?ment\s+)?status|payment\s+failed|how\s+much\s+is\s+(?:the\s+)?(?:plan|premium|informal|formal)|refund|report\s+a\s+facility|(?:change|switch)\s+(?:my|our|the|to\s+another)\b|(?:become|becoming|join|register\s+(?:my|our))\b.{0,30}\b(?:provider|facility|hospital|clinic|pharmacy|network)|go\s+to\s+any\s+hospital|lodge\s+a\s+complaint)\b/i;
 
 /** Positive intent signals indicating the caller wants accredited facilities. */
 const FACILITY_INTENT_RE =

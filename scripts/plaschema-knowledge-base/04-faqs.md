@@ -16,6 +16,12 @@ A: No. Any resident living and working in Plateau State can enroll, regardless o
 **Q: How do I know if my enrollment is active?**
 A: Call the helpline **0700-700-1111**, visit the PLASCHEMA website at https://plaschema.pl.gov.ng, or check the PLASCHEMABeneficiary+ portal online. You can also visit any PLASCHEMA office.
 
+**Q: How many people are enrolled in PLASCHEMA?**
+A: The figures this helpline was given show 327,998 people: 149,923 in the Formal Sector, 12,030 in the Informal Sector, 138,946 under BHCPF and 27,099 in the Equity Program. They carry no date, so the number today is likely higher.
+
+**Q: How does a hospital, clinic or pharmacy become an accredited provider?**
+A: Contact PLASCHEMA headquarters (0700-700-1111 or info@plaschema.pl.gov.ng) and submit an accreditation application with the required documents. The facility is then inspected and assessed, and is listed in the provider directory once approved.
+
 ---
 
 ## ENROLLMENT QUESTIONS
@@ -95,6 +101,9 @@ A: Payment is annual (once a year). Renew before your expiry date to avoid a gap
 **Q: How do formal sector employees pay?**
 A: Contributions are deducted automatically from your salary — 1.75% from your pay and 3.25% from your employer, totalling 5% of your basic salary monthly.
 
+**Q: How do I renew my plan?**
+A: The Informal Sector plan is renewed once a year, before it expires: ₦12,000 for an individual or ₦50,000 for a family of 6. Pay online at https://enrollments.plaschema.app/pay/informal. Formal Sector contributions are deducted from your salary every month.
+
 **Q: What happens if I miss my informal sector renewal?**
 A: Your coverage will lapse until you renew. You will not be able to access PLASCHEMA services at facilities until your premium is renewed and your enrollment reactivated. Call 0700-700-1111 for guidance.
 
@@ -117,7 +126,7 @@ A: Ask the doctor to issue a prescription. Take that prescription and a photocop
 **Q: I lost my PLASCHEMA ID card. What do I do?**
 A: Call the PLASCHEMA helpline, 0700-700-1111, to request a replacement card on the call. You are asked your full name, your date of birth and your PLASCHEMA enrolment number or NIN, which are checked against your enrolment records; you do not need to visit an office. A PLASCHEMA officer then contacts you about your new card.
 
-**Q: Can I change my Primary Healthcare Facility?**
+**Q: Can I change my Primary Healthcare Facility, the hospital or clinic I am registered with?**
 A: Yes, but changes are typically allowed at enrollment renewal or under special circumstances. Contact PLASCHEMA at 0700-700-1111 to initiate a change of PHCP.
 
 ---
