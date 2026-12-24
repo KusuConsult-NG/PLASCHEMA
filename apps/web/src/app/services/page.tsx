@@ -105,7 +105,7 @@ export default function ServiceCataloguePage() {
             What the assistant offers enrollees, and the accredited facilities &amp; centres it directs them to.
           </p>
         </div>
-        <div className="flex items-center gap-2">
+        <div className="flex flex-wrap items-center gap-2">
           <button
             onClick={load}
             disabled={loading}
@@ -116,7 +116,7 @@ export default function ServiceCataloguePage() {
           </button>
           <button
             onClick={() => { setImporting(true); setImportSummary(null); }}
-            className="inline-flex items-center gap-2 px-3.5 py-2 rounded-xl text-xs font-semibold border border-paper-300 dark:border-surface-border bg-white dark:bg-surface-card text-[#0e2a2d] dark:text-[#dcebe8] hover:border-brand-300 dark:hover:border-brand-600 transition-colors"
+            className="whitespace-nowrap inline-flex items-center gap-2 px-3.5 py-2 rounded-xl text-xs font-semibold border border-paper-300 dark:border-surface-border bg-white dark:bg-surface-card text-[#0e2a2d] dark:text-[#dcebe8] hover:border-brand-300 dark:hover:border-brand-600 transition-colors"
           >
             Import CSV
           </button>
