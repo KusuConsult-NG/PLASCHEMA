@@ -16,6 +16,7 @@ import {
   type LiveConversation,
   type LiveConversationsPayload,
 } from '@/lib/live-conversations';
+import { lagosTime } from '@/lib/lagos-time';
 
 interface Message {
   id?: string;
@@ -61,6 +62,25 @@ const QUICK_REPLIES = [
   "I have logged your complaint. It will be reviewed as a priority and someone will contact you.",
 ];
 
+/** The server's own reason, or a plain one. */
+const reasonFrom = async (res: Response, fallback: string) => {
+  const body = await res.json().catch(() => null);
+  return (Array.isArray(body?.message) ? body.message.join(' ') : body?.message) || fallback;
+};
+
+/**
+ * The thread with a saved message in it, once.
+ *
+ * An officer's own reply arrives twice, as the answer to sending it and over the
+ * socket, in either order, and stands in for the copy shown while it was going.
+ */
+const withMessage = (thread: Message[], saved: Message): Message[] => {
+  if (saved.id && thread.some(m => m.id === saved.id)) return thread;
+  const pending = thread.findIndex(m => m.id?.startsWith('temp-') && m.content.trim() === saved.content?.trim());
+  if (saved.sender !== 'HUMAN_AGENT' || pending === -1) return [...thread, saved];
+  return thread.map((m, i) => (i === pending ? saved : m));
+};
+
 export default function AgentConsolePage() {
   const [conversations, setConversations] = useState<Conversation[]>([]);
   const [activeId, setActiveId] = useState<string | null>(null);
@@ -68,7 +88,8 @@ export default function AgentConsolePage() {
   const [loading, setLoading] = useState(true);
   const [msgLoading, setMsgLoading] = useState(false);
   const [isHumanActive, setIsHumanActive] = useState(false);
-  const [handoffError, setHandoffError] = useState<string | null>(null);
+  const [threadError, setThreadError] = useState<string | null>(null);
+  const [listError, setListError] = useState<string | null>(null);
   const [replyText, setReplyText] = useState('');
   const [sending, setSending] = useState(false);
   const [search, setSearch] = useState('');
@@ -100,30 +121,39 @@ export default function AgentConsolePage() {
       if (res.ok) {
         const data = await res.json();
         setConversations(data || []);
+        setListError(null);
       } else {
-        setConversations([]);
+        // The last good list stays. Emptying it closed the thread an officer
+        // was in the middle of answering.
+        setListError(await reasonFrom(res, `The server answered ${res.status}.`));
       }
     } catch {
-      setConversations([]);
+      setListError('Could not reach the server.');
     } finally {
       setLoading(false);
     }
   }, []);
 
+  // The open thread, read from inside fetches and socket handlers without making
+  // the socket depend on it. This effect used to list `activeId` in its
+  // dependencies, so every click on a conversation tore the socket down and
+  // opened a new one — and on the server each disconnect/connect pair churns the
+  // live-feed watcher count that decides whether ElevenLabs is polled at all.
+  const activeIdRef = useRef<string | null>(null);
+
   const fetchMessages = useCallback(async (convId: string) => {
     setMsgLoading(true);
     try {
       const res = await apiFetch(`${API_URL}/api/conversations/${convId}/messages`, { headers });
-      if (res.ok) {
-        const data = await res.json();
-        setMessages(data || []);
-      } else {
-        setMessages([]);
-      }
+      const data = res.ok ? await res.json() : null;
+      const problem = res.ok ? null : await reasonFrom(res, `Could not load this conversation (HTTP ${res.status}).`);
+      if (activeIdRef.current !== convId) return;
+      if (problem) setThreadError(problem);
+      else setMessages(data || []);
     } catch {
-      setMessages([]);
+      if (activeIdRef.current === convId) setThreadError('Could not reach the server to load this conversation.');
     } finally {
-      setMsgLoading(false);
+      if (activeIdRef.current === convId) setMsgLoading(false);
     }
   }, []);
 
@@ -165,6 +195,11 @@ export default function AgentConsolePage() {
   }, []);
 
   useEffect(() => {
+    activeIdRef.current = activeId;
+    // One citizen's messages, and a reply meant for them, never carry over.
+    setMessages([]);
+    setReplyText('');
+    setThreadError(null);
     if (activeId) {
       fetchMessages(activeId);
     }
@@ -173,14 +208,6 @@ export default function AgentConsolePage() {
   useEffect(() => {
     messagesEndRef.current?.scrollIntoView({ behavior: 'smooth' });
   }, [messages]);
-
-  // The open thread, read from inside socket handlers without making the socket
-  // depend on it. This effect used to list `activeId` in its dependencies, so
-  // every click on a conversation tore the socket down and opened a new one —
-  // and on the server each disconnect/connect pair churns the live-feed watcher
-  // count that decides whether ElevenLabs is polled at all.
-  const activeIdRef = useRef<string | null>(null);
-  useEffect(() => { activeIdRef.current = activeId; }, [activeId]);
 
   // Socket.IO real-time
   useEffect(() => {
@@ -200,7 +227,7 @@ export default function AgentConsolePage() {
 
         socket.on('new_message_received', (data: any) => {
           if (!cleanup && data.conversationId === activeIdRef.current) {
-            setMessages(prev => [...prev, data.message]);
+            setMessages(prev => withMessage(prev, data.message));
           }
           fetchConversations();
         });
@@ -238,13 +265,15 @@ export default function AgentConsolePage() {
     };
   }, [fetchConversations, token]);
 
-  const handleSend = async (e?: React.FormEvent, customText?: string) => {
-    if (e) e.preventDefault();
-    const text = customText || replyText;
-    if (!text.trim() || !activeId || !isHumanActive) return;
+  const handleSend = async (e: React.FormEvent) => {
+    e.preventDefault();
+    const text = replyText;
+    const threadId = activeId;
+    if (!text.trim() || !threadId || !isHumanActive) return;
 
     setSending(true);
-    if (!customText) setReplyText('');
+    setReplyText('');
+    setThreadError(null);
 
     const tempMsg: Message = {
       id: 'temp-' + Date.now(),
@@ -254,31 +283,31 @@ export default function AgentConsolePage() {
     };
     setMessages(prev => [...prev, tempMsg]);
 
-    try {
-      // Use the WhatsApp-aware endpoint — this saves to DB AND delivers
-      // the message to the customer's WhatsApp number via the Cloud API.
-      // The generic /api/conversations/:id/messages only saves to DB.
-      const activeConvChannel = conversations.find(c => c.id === activeId)?.channel;
-      const endpoint = activeConvChannel === 'WHATSAPP'
-        ? `${API_URL}/api/whatsapp/conversations/${activeId}/messages`
-        : `${API_URL}/api/conversations/${activeId}/messages`;
+    // A reply that did not go: take it off the thread, give the words back, say why.
+    const notSent = (why: string) => {
+      if (activeIdRef.current !== threadId) return;
+      setMessages(prev => prev.filter(m => m.id !== tempMsg.id));
+      setReplyText(text);
+      setThreadError(why);
+    };
 
-      const res = await fetch(endpoint, {
+    try {
+      // One route for every channel. It delivers a WhatsApp reply over the Cloud
+      // API before saving it, checks the officer's role, and tells the other consoles.
+      const res = await apiFetch(`${API_URL}/api/conversations/${threadId}/messages`, {
         method: 'POST',
         headers: { ...headers, 'Content-Type': 'application/json' },
         body: JSON.stringify({ content: text }),
       });
       if (!res.ok) {
-        const err = await res.json().catch(() => ({}));
-        console.error('Failed to send message:', err);
-        // Remove optimistic message on failure
-        setMessages(prev => prev.filter(m => m.id !== tempMsg.id));
-        setReplyText(text);
+        notSent(await reasonFrom(res, 'The reply was not sent.'));
+      } else {
+        const saved = await res.json().catch(() => null);
+        if (saved?.id && activeIdRef.current === threadId) setMessages(prev => withMessage(prev, saved));
       }
     } catch (err) {
       console.error('Failed to send message:', err);
-      setMessages(prev => prev.filter(m => m.id !== tempMsg.id));
-      setReplyText(text);
+      notSent('Could not reach the server, so the reply may not have been sent.');
     } finally {
       setSending(false);
     }
@@ -393,7 +422,7 @@ export default function AgentConsolePage() {
     } catch (err: any) {
       console.error('Failed to toggle handoff:', err);
       setIsHumanActive(!newStatus);
-      setHandoffError(err?.message || 'Could not change who is handling this conversation.');
+      setThreadError(err?.message || 'Could not change who is handling this conversation.');
     }
   };
 
@@ -407,7 +436,7 @@ export default function AgentConsolePage() {
       */}
       <h1 className="sr-only">Agent Console</h1>
       {/* Left: Conversation List */}
-      <div className="w-80 flex-shrink-0 flex flex-col border border-slate-200 dark:border-slate-800 rounded-2xl bg-white dark:bg-slate-900/80 overflow-hidden">
+      <div className={`w-full md:w-80 flex-shrink-0 flex-col ${liveId || activeId ? 'hidden md:flex' : 'flex'} border border-slate-200 dark:border-slate-800 rounded-2xl bg-white dark:bg-slate-900/80 overflow-hidden`}>
         <div className="p-4 border-b border-slate-200 dark:border-slate-800 space-y-3">
           <div className="flex items-center justify-between">
             <h2 className="font-bold text-slate-900 dark:text-white text-sm flex items-center gap-2">
@@ -422,7 +451,7 @@ export default function AgentConsolePage() {
                 ? <span className="flex items-center gap-1 text-[10px] text-emerald-700 dark:text-emerald-400 font-bold"><Wifi className="w-3 h-3" /> Live</span>
                 : <span className="flex items-center gap-1 text-[10px] text-slate-500 dark:text-slate-400"><WifiOff className="w-3 h-3" /> Offline</span>
               }
-              <button onClick={fetchConversations} className="text-slate-500 dark:text-slate-400 hover:text-slate-700 dark:text-slate-300 transition-colors">
+              <button aria-label="Refresh" onClick={fetchConversations} className="text-slate-500 dark:text-slate-400 hover:text-slate-700 dark:text-slate-300 transition-colors">
                 <RefreshCw className="w-3.5 h-3.5" />
               </button>
             </div>
@@ -520,11 +549,17 @@ export default function AgentConsolePage() {
           </div>
         )}
 
+        {listError && (
+          <p role="alert" className="mx-2 mt-2 px-3 py-2 rounded-lg text-xs bg-amber-50 dark:bg-amber-500/10 text-amber-800 dark:text-amber-300 border border-amber-200 dark:border-amber-500/30">
+            The inbox could not be refreshed: {listError}{conversations.length > 0 && ' This is the last list received.'}
+          </p>
+        )}
+
         {/* List */}
         <div className="flex-1 overflow-y-auto p-2 space-y-1">
           {loading ? (
             [1, 2, 3].map(i => <div key={i} className="h-16 bg-white dark:bg-slate-900/80 border border-slate-200 dark:border-slate-800 shadow-sm rounded-xl animate-pulse" />)
-          ) : filteredConvs.length === 0 ? (
+          ) : listError && conversations.length === 0 ? null : filteredConvs.length === 0 ? (
             <div className="flex flex-col items-center justify-center py-12 text-slate-500 dark:text-slate-400 px-4 text-center">
               <MessageCircle className="w-8 h-8 mb-2 opacity-30" />
               <p className="text-sm text-slate-500 dark:text-slate-400">No conversations</p>
@@ -568,7 +603,7 @@ export default function AgentConsolePage() {
       </div>
 
       {/* Middle: Chat Window */}
-      <div className="flex-1 flex flex-col border border-slate-200 dark:border-slate-800 rounded-2xl bg-white dark:bg-slate-900/80 overflow-hidden">
+      <div className={`flex-1 min-w-0 flex-col ${liveId || activeId ? 'flex' : 'hidden md:flex'} border border-slate-200 dark:border-slate-800 rounded-2xl bg-white dark:bg-slate-900/80 overflow-hidden`}>
         {liveId ? (
           /*
             A live call, read-only.
@@ -580,8 +615,15 @@ export default function AgentConsolePage() {
             control that silently does nothing.
           */
           <>
-            <div className="h-16 px-5 border-b border-slate-200 dark:border-slate-800 flex items-center justify-between flex-shrink-0">
+            <div className="min-h-16 px-5 py-2 border-b border-slate-200 dark:border-slate-800 flex flex-wrap items-center justify-between gap-2 flex-shrink-0">
               <div className="flex items-center gap-3">
+                <button
+                  className="md:hidden text-slate-500 dark:text-slate-400 hover:text-slate-900 dark:hover:text-white"
+                  onClick={() => { setLiveId(null); setActiveId(null); }}
+                  aria-label="Back to inbox"
+                >
+                  ←
+                </button>
                 <div className="w-9 h-9 rounded-full bg-rose-100 dark:bg-rose-500/20 text-rose-600 dark:text-rose-400 flex items-center justify-center">
                   {activeLive?.channel === 'voice' ? <Phone className="w-4 h-4" /> : <MessageCircle className="w-4 h-4" />}
                 </div>
@@ -679,7 +721,7 @@ export default function AgentConsolePage() {
                     <button
                       onClick={handleTakeover}
                       disabled={takingOver}
-                      className="px-3 py-2 rounded-lg text-xs font-semibold bg-emerald-700 hover:bg-emerald-800 text-white disabled:opacity-50 flex items-center gap-2 transition-colors"
+                      className="whitespace-nowrap px-3 py-2 rounded-lg text-xs font-semibold bg-emerald-700 hover:bg-emerald-800 text-white disabled:opacity-50 flex items-center gap-2 transition-colors"
                     >
                       <Phone className="w-3.5 h-3.5" />
                       {takingOver ? 'Transferring…' : 'Transfer to a person'}
@@ -715,8 +757,15 @@ export default function AgentConsolePage() {
         ) : activeConv ? (
           <>
             {/* Header */}
-            <div className="h-16 px-5 border-b border-slate-200 dark:border-slate-800 flex items-center justify-between flex-shrink-0">
+            <div className="min-h-16 px-5 py-2 border-b border-slate-200 dark:border-slate-800 flex flex-wrap items-center justify-between gap-2 flex-shrink-0">
               <div className="flex items-center gap-3">
+                <button
+                  className="md:hidden text-slate-500 dark:text-slate-400 hover:text-slate-900 dark:hover:text-white"
+                  onClick={() => { setLiveId(null); setActiveId(null); }}
+                  aria-label="Back to inbox"
+                >
+                  ←
+                </button>
                 <div className="w-9 h-9 rounded-full bg-blue-100 dark:bg-blue-500/20 text-blue-700 dark:text-blue-400 flex items-center justify-center text-sm font-bold">
                   {(activeConv.contact?.fullName || activeConv.contactName || '?')[0].toUpperCase()}
                 </div>
@@ -732,9 +781,9 @@ export default function AgentConsolePage() {
               </div>
 
               {activeConv.channel !== 'VOICE' && (
-                <button
+                <button aria-label={isHumanActive ? 'Hand back to the assistant' : 'Take over from the assistant'}
                   onClick={handleToggleHandoff}
-                  className={`flex items-center gap-2 px-3 py-1.5 rounded-lg text-xs font-semibold border transition-all ${
+                  className={`whitespace-nowrap flex items-center gap-2 px-3 py-1.5 rounded-lg text-xs font-semibold border transition-all ${
                     isHumanActive
                       ? 'bg-emerald-50 dark:bg-emerald-500/10 text-emerald-700 dark:text-emerald-400 border-emerald-200 dark:border-emerald-500/30'
                       : 'bg-slate-50 dark:bg-slate-800/60 text-slate-600 dark:text-slate-400 border-slate-200 dark:border-slate-700 hover:border-slate-200 dark:border-slate-700'
@@ -748,11 +797,11 @@ export default function AgentConsolePage() {
 
             {/* The toggle reverts on failure; this says why, because a silent
                 revert reads as a button that does not work. */}
-            {handoffError && (
+            {threadError && (
               <div className="px-5 py-2 bg-red-50 dark:bg-red-500/10 border-b border-red-200 dark:border-red-500/20 flex items-center justify-between gap-3">
-                <span className="text-xs text-red-700 dark:text-red-300">{handoffError}</span>
+                <span className="text-xs text-red-700 dark:text-red-300">{threadError}</span>
                 <button
-                  onClick={() => setHandoffError(null)}
+                  onClick={() => setThreadError(null)}
                   aria-label="Dismiss"
                   className="text-xs font-bold text-red-700 dark:text-red-300 hover:underline shrink-0"
                 >
@@ -767,7 +816,7 @@ export default function AgentConsolePage() {
                 <div className="flex items-center justify-center py-20">
                   <div className="w-6 h-6 rounded-full border-2 border-blue-500 border-t-transparent animate-spin" />
                 </div>
-              ) : messages.length === 0 ? (
+              ) : messages.length === 0 && threadError ? null : messages.length === 0 ? (
                 <div className="flex flex-col items-center justify-center h-full text-slate-500 dark:text-slate-400">
                   <MessageCircle className="w-10 h-10 mb-3 opacity-20" />
                   <p className="text-sm">No messages yet.</p>
@@ -801,7 +850,7 @@ export default function AgentConsolePage() {
                         <p className="leading-relaxed">{msg.content}</p>
                         {(msg.sentAt || msg.createdAt) && (
                           <span className="text-[9px] opacity-50 mt-1 block text-right">
-                            {new Date(msg.sentAt || msg.createdAt || '').toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' })}
+                            {lagosTime(msg.sentAt || msg.createdAt || '')}
                           </span>
                         )}
                       </div>
@@ -821,7 +870,8 @@ export default function AgentConsolePage() {
                 {QUICK_REPLIES.map((reply, idx) => (
                   <button
                     key={idx}
-                    onClick={() => handleSend(undefined, reply)}
+                    // Into the box, never straight to the citizen: the officer reads it, then sends.
+                    onClick={() => setReplyText(typed => (typed.trim() ? `${typed.trimEnd()} ${reply}` : reply))}
                     className="px-2.5 py-1 rounded-lg bg-slate-50 dark:bg-slate-800/60 hover:bg-slate-100 dark:bg-slate-800 text-slate-700 dark:text-slate-300 text-xs truncate max-w-[200px] flex-shrink-0 border border-slate-200 dark:border-slate-800 transition-colors"
                   >
                     {reply}
@@ -869,7 +919,7 @@ export default function AgentConsolePage() {
                       disabled={!isHumanActive || sending}
                       className="flex-1 px-4 py-2.5 rounded-xl bg-slate-50 dark:bg-slate-800/60 border border-slate-200 dark:border-slate-700 text-slate-900 dark:text-white placeholder-gray-600 focus:outline-none focus:ring-2 focus:ring-blue-500/40 disabled:opacity-40 text-sm"
                     />
-                    <button
+                    <button aria-label="Send reply"
                       type="submit"
                       disabled={!isHumanActive || !replyText.trim() || sending}
                       className="px-4 py-2.5 rounded-xl bg-brand-600 hover:bg-brand-700 text-white flex items-center justify-center disabled:opacity-40 transition-all shadow-lg shadow-brand-600/20"

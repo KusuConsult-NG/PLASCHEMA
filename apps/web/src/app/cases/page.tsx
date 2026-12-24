@@ -13,11 +13,12 @@
  *    not move the State's case.
  */
 
-import { useCallback, useEffect, useState } from 'react';
+import { useCallback, useEffect, useRef, useState } from 'react';
 import { api } from '@/lib/api';
 import { RoleNotice } from '@/components/RoleNotice';
 import { CallRecordingPlayer } from '@/components/CallRecordingPlayer';
 import { AlertTriangle, ClipboardList, Clock, EyeOff, Lock, RefreshCw, Send, ShieldCheck } from 'lucide-react';
+import { lagosDate, lagosDateTime } from '@/lib/lagos-time';
 
 const STAGES = ['RECEIVED', 'CLASSIFIED', 'ASSIGNED', 'UNDER_REVIEW', 'ACTION_IN_PROGRESS', 'RESOLVED', 'CLOSED', 'REOPENED'] as const;
 const CATEGORIES = [
@@ -88,13 +89,17 @@ export default function CasesPage() {
     }
   }
 
+  // The case on screen now: an answer about one case must not reopen it over another.
+  const selectedId = useRef<string | null>(null);
+  useEffect(() => { selectedId.current = selected?.id ?? null; }, [selected?.id]);
+
   async function act(fn: () => Promise<unknown>) {
     if (!selected) return;
     setBusy(true);
     setError(null);
     try {
       await fn();
-      await Promise.all([open(selected.id), load()]);
+      await Promise.all([selectedId.current === selected.id ? open(selected.id) : null, load()]);
     } catch (e: any) {
       setError(String(e?.message ?? e));
     } finally {
@@ -204,7 +209,7 @@ export default function CasesPage() {
           {!selected ? (
             <div className={`${card} p-6 text-xs text-slate-600 dark:text-[#94b3b0] flex items-center gap-2`}><ClipboardList className="w-4 h-4" /> Choose a case to work it.</div>
           ) : (
-            <CaseDetail c={selected} members={members} busy={busy} isLiaison={isLiaison} liaisonMda={me.mdaName ?? null} act={act} />
+            <CaseDetail key={selected.id} c={selected} members={members} busy={busy} isLiaison={isLiaison} liaisonMda={me.mdaName ?? null} act={act} />
           )}
         </section>
       </div>
@@ -248,9 +253,9 @@ function CaseDetail({ c, members, busy, isLiaison, liaisonMda, act }: {
           <dt className="text-slate-600 dark:text-[#94b3b0]">Responsible team</dt><dd>{c.responsibleMda ?? 'Not set'}</dd>
           <dt className="text-slate-600 dark:text-[#94b3b0]">Assigned to</dt><dd>{c.assignedUser?.fullName ?? 'Nobody'}</dd>
           <dt className="text-slate-600 dark:text-[#94b3b0]">Deadline</dt>
-          <dd className={c.overdue ? 'text-rose-700 dark:text-rose-400 font-semibold' : ''}>{c.dueAt ? new Date(c.dueAt).toLocaleDateString() : 'None'}{c.overdue ? ' (overdue)' : ''}</dd>
+          <dd className={c.overdue ? 'text-rose-700 dark:text-rose-400 font-semibold' : ''}>{c.dueAt ? lagosDate(c.dueAt) : 'None'}{c.overdue ? ' (overdue)' : ''}</dd>
           {c.resolutionOutcome && (<><dt className="text-slate-600 dark:text-[#94b3b0]">Outcome</dt><dd>{c.resolutionOutcome}</dd></>)}
-          {c.citizenNotifiedAt && (<><dt className="text-slate-600 dark:text-[#94b3b0]">Enrollee told</dt><dd>{new Date(c.citizenNotifiedAt).toLocaleString()}</dd></>)}
+          {c.citizenNotifiedAt && (<><dt className="text-slate-600 dark:text-[#94b3b0]">Enrollee told</dt><dd>{lagosDateTime(c.citizenNotifiedAt)}</dd></>)}
         </dl>
         <div className="mt-4">
           <p className="text-[11px] font-semibold text-slate-600 dark:text-[#94b3b0] uppercase tracking-wide">In the enrollee&apos;s words</p>
@@ -451,7 +456,7 @@ function CaseDetail({ c, members, busy, isLiaison, liaisonMda, act }: {
                 <li key={call.id} className="text-xs space-y-2">
                   <div className="flex flex-wrap items-center justify-between gap-2">
                     <span className="text-slate-600 dark:text-[#94b3b0]">
-                      {new Date(call.startedAt).toLocaleString()} · {Math.floor((call.durationSeconds || 0) / 60)}m {(call.durationSeconds || 0) % 60}s
+                      {lagosDateTime(call.startedAt)} · {Math.floor((call.durationSeconds || 0) / 60)}m {(call.durationSeconds || 0) % 60}s
                     </span>
                     <CallRecordingPlayer callId={call.id} playable={call.recordingPlayable} />
                   </div>
@@ -476,7 +481,7 @@ function CaseDetail({ c, members, busy, isLiaison, liaisonMda, act }: {
         <ol className="mt-3 space-y-2">
           {(c.events ?? []).map((e: any) => (
             <li key={e.id} className="text-xs">
-              <span className="text-slate-400">{new Date(e.createdAt).toLocaleString()}</span>{' '}
+              <span className="text-slate-400">{lagosDateTime(e.createdAt)}</span>{' '}
               <span className="font-semibold text-slate-700 dark:text-slate-200">{label(e.type)}</span>
               {e.toStage && <span className="text-slate-600 dark:text-[#94b3b0]"> → {label(e.toStage)}</span>}
               {e.body && <p className="text-slate-600 dark:text-slate-300 whitespace-pre-wrap">{e.body}</p>}

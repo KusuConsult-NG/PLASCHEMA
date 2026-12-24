@@ -14,6 +14,7 @@ import {
 } from '@nestjs/common';
 import type { Request } from 'express';
 import { SkipThrottle } from '@nestjs/throttler';
+import { outgoingCalls } from '../telephony/outgoing-calls';
 import { LocalVoiceService } from './local-voice.service';
 
 /**
@@ -41,6 +42,28 @@ export class LocalVoiceController {
   outcome(@Param('uuid') uuid: string, @Query('secret') secret: string): string {
     if (!this.voice.secretMatches(secret)) throw new ForbiddenException('fallback bad-secret');
     return this.voice.outcomeOf(uuid);
+  }
+
+  /**
+   * The bridge asks for an outgoing call (infra/sip-bridge/outgoing.sh, every
+   * two seconds): `dial <uuid> <number>` or `none`.
+   */
+  @Post('outgoing/next')
+  @HttpCode(200)
+  @Header('Content-Type', 'text/plain')
+  outgoingNext(@Body() body: { secret?: string; max?: string }): string {
+    if (!this.voice.secretMatches(body?.secret)) throw new ForbiddenException('none bad-secret');
+    return this.voice.nextOutgoing(Number(body?.max) || 0);
+  }
+
+  /** The outgoing call ended before it reached the voice line (no answer, engaged, refused), with Asterisk's reason. */
+  @Post('outgoing/ended')
+  @HttpCode(200)
+  @Header('Content-Type', 'text/plain')
+  async outgoingEnded(@Body() body: { secret?: string; uuid?: string; reason?: string; sip?: string }): Promise<string> {
+    if (!this.voice.secretMatches(body?.secret)) throw new ForbiddenException('bad-secret');
+    await outgoingCalls.ended(String(body?.uuid ?? ''), String(body?.reason ?? ''), String(body?.sip ?? ''));
+    return 'ok';
   }
 
   /** The waiting room reports each step (joined, admitted, abandoned, timeout, full). Always `ok`. */

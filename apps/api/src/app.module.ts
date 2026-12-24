@@ -1,6 +1,8 @@
+import { CallReviewModule } from './call-review/call-review.module';
 import { Module } from '@nestjs/common';
 import { APP_GUARD } from '@nestjs/core';
-import { ThrottlerModule, ThrottlerGuard } from '@nestjs/throttler';
+import { ThrottlerModule } from '@nestjs/throttler';
+import { StaffThrottlerGuard } from './common/guards/staff-throttler.guard';
 import { DiagnosticsModule } from './diagnostics/diagnostics.module';
 import { MonitoringModule } from './monitoring/monitoring.module';
 import { AppController } from './app.controller';
@@ -45,6 +47,7 @@ import { TermiiModule } from './messaging/termii.module';
     // and are shared across pods (in-memory storage silently multiplies the
     // limit by the replica count). Fails open if Redis is down.
     ThrottlerModule.forRoot({
+      errorMessage: 'Too many requests in a short time. Wait a minute, then try again.',
       throttlers: [{ name: 'default', ttl: 60_000, limit: 120 }],
       ...(process.env.REDIS_URL
         ? { storage: new RedisThrottlerStorage(process.env.REDIS_URL) }
@@ -65,6 +68,7 @@ import { TermiiModule } from './messaging/termii.module';
     CatalogueModule,
     CasesModule,
     CrmModule,
+    CallReviewModule,
     DiagnosticsModule,
     TelephonyModule,
     WhatsappModule,
@@ -81,7 +85,7 @@ import { TermiiModule } from './messaging/termii.module';
   controllers: [AppController],
   providers: [
     // Apply the default throttle tier globally to every route.
-    { provide: APP_GUARD, useClass: ThrottlerGuard },
+    { provide: APP_GUARD, useClass: StaffThrottlerGuard },
     //
     // RolesGuard is deliberately NOT registered globally. Nest runs guards in the
     // order global → controller → route, so a global RolesGuard executes BEFORE the

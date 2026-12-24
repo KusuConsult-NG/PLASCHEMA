@@ -1,7 +1,8 @@
-import { BadRequestException, ConflictException, Injectable, NotFoundException } from '@nestjs/common';
+import { BadRequestException, ConflictException, ForbiddenException, Injectable, NotFoundException } from '@nestjs/common';
 import { randomBytes } from 'crypto';
-import { prisma, countContactRelations, describeContactRelation, normalizePhoneNumber, createTicketWithUniqueNumber, recordAgencyAudit, type Actor } from '@ace/database';
-import { mayIdentifyReporter, visibleCasesOfContactWhere, visibleCasesWhere, type Viewer } from '../common/case-visibility';
+import { prisma, countContactRelations, describeContactRelation, normalizePhoneNumber, createTicketWithUniqueNumber, recordAgencyAudit, caseTransitionProblem, ticketStatusForStage, type CaseStageName, type Actor } from '@ace/database';
+import { isLiaison, mayIdentifyReporter, visibleCasesOfContactWhere, visibleCasesWhere, withoutReporterLine, type Viewer } from '../common/case-visibility';
+import { SELFIE_BUCKET, signedUrl } from '../common/object-storage';
 import { resolvePaging, pageEnvelope, STABLE_DESC } from '../common/pagination';
 import { WebhookDispatcherService } from '../webhooks/webhook-dispatcher.service';
 import { WorkflowTriggerService } from '../workflows/workflow-trigger.service';
@@ -29,6 +30,18 @@ function referencePrefix(organizationName: string | null | undefined): string {
   return initials || 'REF';
 }
 
+/** A citizen record needs a name staff can read and a number that can be rung. */
+function nameToSave(value: unknown): string {
+  const name = typeof value === 'string' ? value.trim() : '';
+  if (!name) throw new BadRequestException('Enter the citizen’s name.');
+  return name;
+}
+function numberToSave(value: unknown): string {
+  const phone = typeof value === 'string' ? normalizePhoneNumber(value) : '';
+  if (!/^\+\d{8,15}$/.test(phone)) throw new BadRequestException('Enter a full phone number, for example 08031234567.');
+  return phone;
+}
+
 @Injectable()
 export class CrmService {
   constructor(
@@ -36,8 +49,10 @@ export class CrmService {
     private workflows: WorkflowTriggerService
   ) {}
 
-  async getContacts(organizationId: string, rawPage?: unknown, rawLimit?: unknown) {
+  async getContacts(organizationId: string, rawPage?: unknown, rawLimit?: unknown, viewer?: { mdaName?: string | null }) {
     const paging = resolvePaging(rawPage, rawLimit);
+    // A liaison sees cases referred to their MDA, not the State's citizens.
+    if (viewer && isLiaison(viewer)) return pageEnvelope([], 0, paging);
     const [data, total] = await Promise.all([
       prisma.contact.findMany({
         where: { organizationId },
@@ -59,17 +74,19 @@ export class CrmService {
   }
 
   async createContact(organizationId: string, data: { fullName: string; phoneNumber: string; email?: string; tags?: string[]; address?: string; city?: string; state?: string }) {
+    const fullName = nameToSave(data?.fullName);
+    const phoneNumber = numberToSave(data?.phoneNumber);
     let contact;
     try {
       contact = await prisma.contact.create({
         data: {
           organizationId,
-          fullName: data.fullName,
+          fullName,
           // Stored canonical, so a number typed as 08012345678 is the same
           // record as the +234… one a call creates. The unique constraint on
           // [organizationId, phoneNumber] then catches the duplicate that used
           // to slip through as a differently-formatted string.
-          phoneNumber: normalizePhoneNumber(data.phoneNumber),
+          phoneNumber,
           email: data.email,
           tags: data.tags || [],
           // address/city/state existed in the schema from day one but were
@@ -120,7 +137,14 @@ export class CrmService {
     return pageEnvelope(data, total, paging);
   }
 
+  /** The citizen a record is filed against must be this agency's own. */
+  private async ownContact(organizationId: string, contactId: string) {
+    const c = contactId ? await prisma.contact.findFirst({ where: { id: contactId, organizationId }, select: { id: true } }) : null;
+    if (!c) throw new NotFoundException('Contact not found');
+  }
+
   async createLead(organizationId: string, contactId: string, notes?: string) {
+    await this.ownContact(organizationId, contactId);
     const lead = await prisma.lead.create({
       data: {
         organizationId,
@@ -178,6 +202,7 @@ export class CrmService {
     if (!Number.isFinite(data.amount) || data.amount < 0) {
       throw new BadRequestException('Deal amount must be a positive number.');
     }
+    await this.ownContact(organizationId, data.contactId);
     return prisma.deal.create({
       data: {
         organizationId,
@@ -210,7 +235,7 @@ export class CrmService {
     const [rows, total] = await Promise.all([
       prisma.ticket.findMany({
         where,
-        include: { contact: true, assignedUser: true },
+        include: { contact: true, assignedUser: { select: { id: true, fullName: true } } },
         orderBy: STABLE_DESC,
         take: paging.limit,
         skip: paging.skip,
@@ -219,7 +244,7 @@ export class CrmService {
     ]);
     const data = rows.map((t: any) =>
       as && !mayIdentifyReporter(as, t)
-        ? { ...t, contactId: null, contact: { id: null, fullName: 'Anonymous reporter', phoneNumber: null, email: null } }
+        ? { ...t, description: withoutReporterLine(t.description), contactId: null, contact: { id: null, fullName: 'Anonymous reporter', phoneNumber: null, email: null } }
         : t,
     );
     return pageEnvelope(data, total, paging);
@@ -267,6 +292,7 @@ export class CrmService {
     //
     // Now: time-ordered prefix (so numbers still sort chronologically) plus 5 bytes
     // of randomness, with a bounded retry for the vanishingly unlikely collision.
+    await this.ownContact(organizationId, data.contactId);
     const c = data.caseFields;
     const ticket = await this.createWithUniqueTicketNumber(() => ({
       organizationId,
@@ -348,28 +374,55 @@ export class CrmService {
     }
   }
 
+  /**
+   * Move a case along from the CRM list. The Cases page is where a case is
+   * worked; this is the shortcut, so it follows the same rules: only a case the
+   * officer may see, the stage kept in step with the status, and no closing
+   * without an outcome on record. Never answers with the reporter. Resolving it
+   * books the call that tells the enrollee, unless staff say not to.
+   */
   async updateTicketStatus(
     ticketId: string,
     status: TicketStatus,
-    organizationId: string,
+    viewer: Viewer,
     actor: Actor,
     opts?: { resolutionNote?: string; preferredTime?: string; scheduleCallback?: boolean }
   ) {
-    const ticket = await prisma.ticket.findFirst({ where: { id: ticketId, organizationId } });
+    if (isLiaison(viewer)) throw new ForbiddenException('A liaison answers the referral; the PLASCHEMA desk changes the case.');
+    const ticket = await prisma.ticket.findFirst({ where: { AND: [visibleCasesWhere(viewer), { id: ticketId }] } });
     if (!ticket) throw new NotFoundException('Ticket not found');
-    const updated = await prisma.ticket.update({
+
+    const note = opts?.resolutionNote?.trim().slice(0, 4000);
+    const from = ticket.caseStage as CaseStageName;
+    const finished = from === 'RESOLVED' || from === 'CLOSED';
+    let stage: CaseStageName = from;
+    if (status === 'RESOLVED' || status === 'CLOSED') stage = status;
+    else if (finished) stage = 'REOPENED';
+    else if (status === 'IN_PROGRESS' && ticketStatusForStage(from) === 'OPEN') stage = 'ACTION_IN_PROGRESS';
+    if (stage !== from) {
+      const problem = caseTransitionProblem(from, stage, { outcome: note || (from === 'REOPENED' ? null : ticket.resolutionOutcome) });
+      if (problem) throw new ConflictException(`${problem} Use the Cases page to record it.`);
+    }
+
+    const { contactId: _reporter, ...updated } = await prisma.ticket.update({
       where: { id: ticketId },
       data: {
         status,
-        ...(status === 'RESOLVED' && !ticket.resolvedAt ? { resolvedAt: new Date() } : {}),
-        ...(opts?.resolutionNote?.trim() ? { resolutionOutcome: opts.resolutionNote.trim().slice(0, 4000) } : {}),
+        ...(note ? { resolutionOutcome: note } : {}),
+        ...(stage !== from
+          ? {
+              caseStage: stage,
+              ...(stage === 'RESOLVED' ? { resolvedAt: new Date() } : {}),
+              ...(stage === 'REOPENED' ? { resolvedAt: null, citizenNotifiedAt: null } : {}),
+              events: { create: { organizationId: viewer.organizationId, type: 'STAGE_CHANGED', fromStage: from, toStage: stage, actorUserId: viewer.userId } },
+            }
+          : {}),
       },
-      include: { contact: true },
     });
 
     // Both sides. "Who closed this citizen's case, and what was it before"
     // is unanswerable from the new status alone.
-    await recordAgencyAudit(actor, organizationId, {
+    await recordAgencyAudit(actor, viewer.organizationId, {
       action: 'agency.ticket.status_changed',
       targetType: 'Ticket',
       targetId: ticketId,
@@ -377,21 +430,21 @@ export class CrmService {
       newValue: { status: updated.status, ticketNumber: updated.ticketNumber },
     });
 
+    const shown = mayIdentifyReporter(viewer, ticket) ? updated : { ...updated, description: withoutReporterLine(updated.description) };
     if (status === 'RESOLVED' && ticket.status !== 'RESOLVED' && opts?.scheduleCallback !== false) {
       const resolutionCallback = await scheduleResolutionCallback({
-        organizationId,
+        organizationId: viewer.organizationId,
         ticketId: ticket.id,
         ticketNumber: ticket.ticketNumber,
         subject: ticket.subject,
         contactId: ticket.contactId,
         isAnonymous: ticket.isAnonymous,
-        resolutionOutcome: opts?.resolutionNote ?? ticket.resolutionOutcome,
+        resolutionOutcome: note || ticket.resolutionOutcome,
         preferredTime: opts?.preferredTime,
       });
-      return { ...updated, resolutionCallback };
+      return { ...shown, resolutionCallback };
     }
-
-    return updated;
+    return shown;
   }
 
   async updateDealStage(dealId: string, stage: DealStage, organizationId: string) {
@@ -459,8 +512,8 @@ export class CrmService {
     return prisma.contact.update({
       where: { id: contactId },
       data: {
-        ...(data.fullName !== undefined && { fullName: data.fullName }),
-        ...(data.phoneNumber !== undefined && { phoneNumber: data.phoneNumber }),
+        ...(data.fullName !== undefined && { fullName: nameToSave(data.fullName) }),
+        ...(data.phoneNumber !== undefined && { phoneNumber: numberToSave(data.phoneNumber) }),
         ...(data.email !== undefined && { email: data.email }),
         ...(data.tags !== undefined && { tags: data.tags }),
         ...(data.address !== undefined && { address: data.address }),
@@ -641,12 +694,15 @@ export class CrmService {
   }
 
   async searchContacts(organizationId: string, query: string) {
+    query = query.trim();
+    // Numbers are stored as +234803…, and people write 0803… or 0803 000 0000.
+    const digits = /^[+\d\s().-]+$/.test(query) ? query.replace(/\D/g, '').replace(/^0+/, '') : '';
     return prisma.contact.findMany({
       where: {
         organizationId,
         OR: [
           { fullName: { contains: query, mode: 'insensitive' } },
-          { phoneNumber: { contains: query } },
+          ...(digits ? [{ phoneNumber: { contains: digits } }] : []),
           { email: { contains: query, mode: 'insensitive' } },
         ],
       },
@@ -695,7 +751,9 @@ export class CrmService {
       meta.policyId ||
       `${referencePrefix(contact.organization?.name)}/${new Date().getFullYear()}/${contact.id.slice(0, 8).toUpperCase()}`;
     const selfie = contact.selfieRequests[0];
-    const photoUrl = selfie?.storagePath ? `/api/onboarding/selfies/${selfie.id}` : undefined;
+    // A short-lived link to the stored photo. The card used to point at a route
+    // that does not exist, so no card ever showed its holder.
+    const photoUrl = selfie?.storagePath ? await signedUrl(SELFIE_BUCKET, selfie.storagePath, 300).catch(() => undefined) : undefined;
 
     return PdfGeneratorService.generateEnrolleeDigitalCard({
       policyId,
@@ -713,6 +771,8 @@ export class CrmService {
       preferredHospital: meta.preferredHospital || undefined,
       nin: meta.nin,
       photoUrl,
+      // The registration's own status; the card shows none when there is none.
+      status: meta.enrollmentStatus || (contact.tags?.includes('enrolled-active') ? 'ENROLLED_ACTIVE' : undefined),
       dependents: meta.dependents || undefined,
       issuedAt: meta.approvedAt ? new Date(meta.approvedAt).toLocaleDateString('en-NG') : new Date().toLocaleDateString('en-NG'),
       expiresAt: new Date(Date.now() + 365 * 24 * 60 * 60 * 1000).toLocaleDateString('en-NG'),

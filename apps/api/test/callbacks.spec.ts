@@ -65,7 +65,7 @@ describe('Callback queue', () => {
         contactId: cid,
         phoneNumber: phone(),
         reason: 'borehole has been dry for a week',
-        promisedText: 'Within the hour',
+        promisedText: 'Within 48 hours',
         dueAt: new Date(Date.now() + 60 * 60 * 1000),
         ...over,
       },
@@ -261,6 +261,22 @@ describe('Callback queue', () => {
     });
   });
 
+  describe('an update for the citizen', () => {
+    const save = (id: string, update: string, token = agency.token) =>
+      request(app.getHttpServer()).patch(`/api/callbacks/${id}/update-note`).set('Authorization', `Bearer ${token}`).send({ update });
+    it('is kept on the booking and brings the call forward; too short, or from another agency, is refused', async () => {
+      const row = await seedCallback(agency.orgId, contactId, { dueAt: new Date(Date.now() + 40 * 3_600_000) });
+      await save(row.id, 'ok').expect(400);
+      await save(row.id, 'The borehole has been repaired', other.token).expect(400);
+      await save(row.id, 'The borehole has been repaired').expect(200);
+      const after = await prisma.callbackRequest.findUniqueOrThrow({ where: { id: row.id } });
+      expect(after.updateNote).toBe('The borehole has been repaired');
+      expect(after.dueAt.getTime()).toBeLessThan(row.dueAt.getTime());
+      await save(row.id, '').expect(200);
+      expect((await prisma.callbackRequest.findUniqueOrThrow({ where: { id: row.id } })).updateNote).toBeNull();
+    });
+  });
+
   describe('closing one off', () => {
     it('marks it complete when an officer rang from their own phone', async () => {
       const row = await seedCallback(agency.orgId, contactId);
@@ -347,7 +363,7 @@ describe('Callback queue', () => {
       const row = await seedCallback(agency.orgId, contactId, { dueAt: new Date(Date.now() - 60_000) });
       await dispatcherWith({
         initiateOutboundCall: async () => ({ callId: 'CA_answered_0001' }),
-      }).placeOne(row.id);
+      }).placeOne(row.id, { update: 'The borehole has been repaired' });
 
       await dispatcherWith({}).reconcileFromCall('CA_answered_0001', 'COMPLETED', 42);
 
@@ -526,10 +542,10 @@ describe('Callback queue', () => {
       expect(dials).toBe(1);
     });
 
-    it('stops after maxAttempts instead of ringing forever', async () => {
+    it('stops after two calls instead of ringing forever', async () => {
       const row = await seedCallback(agency.orgId, contactId, {
         dueAt: new Date(Date.now() - 60_000),
-        maxAttempts: 2,
+        maxAttempts: 3, // An officer has three; the assistant never rings more than twice (owner, 23 Dec 2026).
       });
       const d = dispatcherWith({
         initiateOutboundCall: async () => { throw new Error('carrier busy'); },

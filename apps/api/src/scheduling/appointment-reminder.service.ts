@@ -101,7 +101,7 @@ export class AppointmentReminderService implements OnModuleInit, OnModuleDestroy
     const bookings72h = await prisma.booking.findMany({
       where: {
         startTime: { gte: start72h, lte: end72h },
-        status: 'CONFIRMED',
+        status: { in: ['CONFIRMED', 'RESCHEDULED'] },
         // NULL-SAFE, and it has to be spelled out.
         //
         // `NOT: { notes: { contains: marker } }` compiles to
@@ -136,7 +136,7 @@ export class AppointmentReminderService implements OnModuleInit, OnModuleDestroy
     const bookings48h = await prisma.booking.findMany({
       where: {
         startTime: { gte: start48h, lte: end48h },
-        status: 'CONFIRMED',
+        status: { in: ['CONFIRMED', 'RESCHEDULED'] },
         // NULL-SAFE, and it has to be spelled out.
         //
         // `NOT: { notes: { contains: marker } }` compiles to
@@ -167,7 +167,7 @@ export class AppointmentReminderService implements OnModuleInit, OnModuleDestroy
     const bookings24h = await prisma.booking.findMany({
       where: {
         startTime: { gte: start24h, lte: end24h },
-        status: 'CONFIRMED',
+        status: { in: ['CONFIRMED', 'RESCHEDULED'] },
         // NULL-SAFE, and it has to be spelled out.
         //
         // `NOT: { notes: { contains: marker } }` compiles to
@@ -234,7 +234,7 @@ export class AppointmentReminderService implements OnModuleInit, OnModuleDestroy
     const bookings6h = await prisma.booking.findMany({
       where: {
         startTime: { gte: start6h, lte: end6h },
-        status: 'CONFIRMED',
+        status: { in: ['CONFIRMED', 'RESCHEDULED'] },
         // NULL-SAFE, and it has to be spelled out.
         //
         // `NOT: { notes: { contains: marker } }` compiles to
@@ -412,19 +412,18 @@ export class AppointmentReminderService implements OnModuleInit, OnModuleDestroy
     if (!phoneNumber || !message) return false;
     const termii = new TermiiService();
     if (!termii.isConfigured()) {
+      // Never the enrollee's number or the message: logs are read widely.
       log.warn('sms_reminder_skipped_no_provider', {
-        phoneNumber,
         reason: 'TERMII_API_KEY is not configured',
-        intendedMessage: message.slice(0, 120),
       });
       return false;
     }
     const res = await termii.sendSms({ to: phoneNumber, message, channel: 'dnd' });
     if (!res.ok) {
-      log.warn('sms_reminder_termii_failed', { phoneNumber, error: res.error });
+      log.warn('sms_reminder_termii_failed', { error: res.error });
       return false;
     }
-    log.info('sms_reminder_sent_via_termii', { phoneNumber, messageId: res.messageId });
+    log.info('sms_reminder_sent_via_termii', { messageId: res.messageId });
     return true;
   }
 

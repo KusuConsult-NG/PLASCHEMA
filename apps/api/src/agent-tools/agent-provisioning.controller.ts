@@ -139,6 +139,7 @@ export class AgentProvisioningController {
     });
   }
 
+  @Roles('OWNER', 'ADMIN')
   @Post('create')
   create(@Req() req: { user: AuthUser }): Promise<SyncReport> {
     return this.agents.createAgent(req.user.organizationId);

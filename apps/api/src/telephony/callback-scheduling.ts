@@ -9,6 +9,7 @@ import {
   prisma,
   withCitizenCallbackLock,
 } from '@ace/database';
+import { EMERGENCY_PREFIX } from './handoff-callback';
 import { AceLogger } from '../config/logger';
 
 const log = new AceLogger('CallbackScheduling');
@@ -228,6 +229,11 @@ export interface ResolutionCallbackSummary {
   preferredTime: string | null;
 }
 
+/** What a resolved case was about, from the reason below, in words that can be said to the enrollee; null for any other callback. */
+export function resolvedCaseSubject(reason: string): string | null {
+  return /^Case \S+ resolved — (.+?)(?:: |\n|$)/.exec(reason)?.[1] ?? null;
+}
+
 /**
  * Schedules (or updates/promotes an existing open) callback to notify an enrollee
  * when their case/ticket is marked RESOLVED.
@@ -281,6 +287,10 @@ export async function scheduleResolutionCallback(input: {
 
     const detail = [input.resolutionOutcome?.trim(), input.note?.trim()].filter(Boolean).join(' — ');
     const reason = `Case ${input.ticketNumber} resolved — ${input.subject}${detail ? `: ${detail}` : ''}`.slice(0, 1000);
+    // What the call says first. The note is staff's own and is never said; without this they would be told that
+    // the information is not available yet.
+    const outcome = input.resolutionOutcome?.trim();
+    const updateNote = `Your case has been resolved.${outcome ? ` ${/[.!?]$/.test(outcome) ? outcome : `${outcome}.`}` : ''}`.slice(0, 1000);
     const promisedText = pref
       ? `case ${input.ticketNumber} resolved (${pref})`
       : `case ${input.ticketNumber} resolved`;
@@ -291,6 +301,8 @@ export async function scheduleResolutionCallback(input: {
           organizationId: input.organizationId,
           phoneNumber: { in: phoneNumberVariants(normalized) },
           status: { in: [...OPEN_CALLBACK_STATUSES] },
+          // An emergency stays a person's to ring.
+          NOT: { reason: { startsWith: EMERGENCY_PREFIX } },
         },
         orderBy: { dueAt: 'asc' },
       });
@@ -299,8 +311,12 @@ export async function scheduleResolutionCallback(input: {
         return tx.callbackRequest.update({
           where: { id: existing.id },
           data: {
-            reason,
+            // What they were already waiting to hear about stays on it, for staff.
+            reason: (existing.reason && !resolvedCaseSubject(existing.reason) ? `${reason}\nAlso asked: ${existing.reason}` : reason).slice(0, 1000),
             promisedText,
+            updateNote,
+            attempts: 0,
+            networkFailures: 0,
             dueAt,
             status: existing.status === 'IN_PROGRESS' ? 'IN_PROGRESS' : status,
             ...(pref ? { preferredTime: pref } : {}),
@@ -316,6 +332,7 @@ export async function scheduleResolutionCallback(input: {
           phoneNumber: normalized,
           reason,
           promisedText,
+          updateNote,
           preferredTime: pref,
           dueAt,
           status,

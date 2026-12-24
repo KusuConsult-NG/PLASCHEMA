@@ -85,6 +85,36 @@ describe('the authentication lifecycle', () => {
   const whoAmI = (token: string) =>
     request(app.getHttpServer()).get('/api/organizations/me').set('Authorization', `Bearer ${token}`);
 
+  describe('POST /api/auth/register', () => {
+    // Owner's decision, 23 Dec 2026: agencies are created by the platform
+    // operator, and staff by invitation. Nobody opens an account from outside.
+    const signUp = () => {
+      const email = `outsider.${randomBytes(5).toString('hex')}@lifecycle.test`;
+      return {
+        email,
+        res: request(app.getHttpServer()).post('/api/auth/register').send({
+          organizationName: `Outsider ${email}`, industry: 'GOVERNMENT', fullName: 'Out Sider', email, password: PASSWORD,
+        }),
+      };
+    };
+    const before = process.env.PUBLIC_SIGNUP;
+    afterEach(() => {
+      if (before === undefined) delete process.env.PUBLIC_SIGNUP;
+      else process.env.PUBLIC_SIGNUP = before;
+    });
+
+    it.each([undefined, '', 'off', 'true'])('is closed and creates nothing when PUBLIC_SIGNUP is %p', async (value) => {
+      if (value === undefined) delete process.env.PUBLIC_SIGNUP;
+      else process.env.PUBLIC_SIGNUP = value;
+      const { email, res } = signUp();
+      const answer = await res;
+      expect(answer.status).toBe(403);
+      expect(answer.body.message).toMatch(/invitation/i);
+      expect(await prisma.user.findUnique({ where: { email } })).toBeNull();
+      expect(await prisma.organization.count({ where: { name: `Outsider ${email}` } })).toBe(0);
+    });
+  });
+
   describe('POST /api/auth/refresh', () => {
     it('exchanges a refresh token for a working pair', async () => {
       const user = await makeUser();
@@ -98,6 +128,13 @@ describe('the authentication lifecycle', () => {
       // Asserted by USE, not by shape: a token that parses but is rejected on
       // every request is the failure this is meant to catch.
       expect((await whoAmI(res.body.accessToken)).status).toBe(200);
+    });
+
+    it('keeps a liaison a liaison: their office comes back with the new pair', async () => {
+      const user = await makeUser({ mdaName: 'Ministry of Test Works' });
+      const first = await signIn(user.email);
+      const res = await request(app.getHttpServer()).post('/api/auth/refresh').send({ refreshToken: first.refreshToken });
+      expect(res.body.user.mdaName).toBe('Ministry of Test Works');
     });
 
     it('refuses the same refresh token a second time', async () => {

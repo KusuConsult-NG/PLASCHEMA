@@ -18,6 +18,7 @@ interface HealthStatus {
     spitch?: { atOnceLimit: number; atOnceNow: number; atOncePeakLastHour: number; busiestMinuteSpeechSeconds: number; speechAllowancePerMinute: number; waitsLastHour: number; longestWaitMsLastHour: number };
   };
   phone: { callsToday: number; failoversLastHour: number; failovers24h: Array<{ reason: string; count: number }>; lastFailover: { at: string; reason: string } | null };
+  callbacks?: { auto: 'off' | 'trial' | 'on'; lineReady: boolean; overdue: number; failed: number };
   queue: {
     waitingNow: number; joined24h: number; admitted24h: number; abandoned24h: number; timedOut24h: number; full24h: number;
     callbacks24h: number; unansweredLastHour: number; longestWaitSeconds24h: number | null; averageWaitSeconds24h: number | null;
@@ -148,7 +149,7 @@ export default function SystemHealthPage() {
         <button
           onClick={() => void load()}
           disabled={loading}
-          className="inline-flex items-center gap-2 rounded-xl border border-slate-300 dark:border-slate-700 px-3 py-2 text-sm font-medium text-slate-700 dark:text-slate-200 disabled:opacity-50"
+          className="whitespace-nowrap inline-flex items-center gap-2 rounded-xl border border-slate-300 dark:border-slate-700 px-3 py-2 text-sm font-medium text-slate-700 dark:text-slate-200 disabled:opacity-50"
         >
           <RefreshCw className={`w-4 h-4 ${loading ? 'animate-spin' : ''}`} /> {loading ? 'Checking…' : 'Check now'}
         </button>
@@ -223,6 +224,18 @@ export default function SystemHealthPage() {
                   ))}
                 </div>
               )}
+              {status.callbacks && (
+                <div className="pt-1">
+                  <p className="text-xs uppercase tracking-wide text-slate-500">Calling enrollees back</p>
+                  <Row
+                    label="Automatic callbacks"
+                    value={{ off: 'Off: staff make the calls', trial: 'Trial: only the test numbers', on: 'On' }[status.callbacks.auto]}
+                  />
+                  <Row label="Phone bridge ready to call out" value={status.callbacks.lineReady ? 'Yes' : 'No'} bad={!status.callbacks.lineReady} />
+                  <Row label="Callbacks overdue" value={status.callbacks.overdue} bad={status.callbacks.overdue > 0} />
+                  <Row label="Could not be reached (24 h)" value={status.callbacks.failed} bad={status.callbacks.failed > 0} />
+                </div>
+              )}
               {status.phone.lastFailover && <p className="text-xs text-slate-500">Last: {ago(status.phone.lastFailover.at)} — {status.phone.lastFailover.reason}</p>}
             </Card>
 
@@ -288,7 +301,7 @@ export default function SystemHealthPage() {
           </div>
 
           <Card icon={<Activity className="w-4 h-4" />} title="Providers">
-            <table className="w-full text-sm">
+            <div className="table-responsive"><table className="w-full text-sm">
               <thead>
                 <tr className="text-left text-xs uppercase tracking-wide text-slate-500">
                   <th className="py-1.5 pr-3">Service</th>
@@ -307,7 +320,7 @@ export default function SystemHealthPage() {
                   </tr>
                 ))}
               </tbody>
-            </table>
+            </table></div>
           </Card>
         </>
       )}

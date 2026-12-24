@@ -18,6 +18,8 @@ import {
 } from 'lucide-react';
 import Link from 'next/link';
 import { HELPLINE_NAME } from '@/lib/brand';
+import { lagosTime, lagosToday } from '@/lib/lagos-time';
+import { greetingName } from '@/lib/greeting-name';
 
 interface Stats {
   contacts: number | null;
@@ -211,15 +213,8 @@ export default function DashboardPage() {
 
       try {
         const u = JSON.parse(localStorage.getItem('ace_user') || 'null');
-        if (u?.fullName) {
-          const parts = String(u.fullName).trim().split(/\s+/);
-          const honorifics = new Set(['dr', 'dr.', 'mr', 'mr.', 'mrs', 'mrs.', 'ms', 'ms.', 'prof', 'prof.', 'engr', 'engr.', 'alhaji', 'mallam']);
-          const display = parts.length > 1 && honorifics.has(parts[0].toLowerCase()) ? parts[1] : parts[0];
-          setFirstName(display);
-        }
-      } catch {
-        /* ignore malformed session */
-      }
+        if (u?.fullName) setFirstName(greetingName(String(u.fullName)));
+      } catch { /* a malformed session is not worth failing the dashboard over */ }
 
       const recentActivities: Activity[] = [];
       calls.slice(0, 5).forEach((c: any) => {
@@ -227,10 +222,12 @@ export default function DashboardPage() {
           id: c.id,
           type: 'call',
           title: `Voice call ${c.status === 'COMPLETED' ? 'completed' : 'ended'}`,
-          subtitle: `From ${c.fromNumber || 'a withheld number'} · ${Math.round((c.durationSeconds || 0) / 60)}m ${(c.durationSeconds || 0) % 60}s`,
-          time: c.startedAt
-            ? new Date(c.startedAt).toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' })
-            : 'Recently',
+          // A call log with no number is a WITHHELD caller, which is a fact
+          // worth showing. "From Customer" said nothing and read like a name.
+          subtitle: `${c.direction === 'OUTBOUND' ? `To ${c.toNumber || 'an unknown number'}` : `From ${c.fromNumber || 'a withheld number'}`} · ${Math.floor((c.durationSeconds || 0) / 60)}m ${(c.durationSeconds || 0) % 60}s`,
+          // CallLog has startedAt, not createdAt — reading createdAt made every row
+          // display the literal string "Recently".
+          time: c.startedAt ? lagosTime(c.startedAt) : 'Recently',
           status: c.status,
         });
       });
@@ -275,12 +272,7 @@ export default function DashboardPage() {
     };
   }, []);
 
-  const today = new Date().toLocaleDateString('en-GB', {
-    weekday: 'long',
-    day: 'numeric',
-    month: 'long',
-    year: 'numeric',
-  });
+  const today = lagosToday(Date.now());
 
   const num = (v: number | null) => (v === null ? '—' : v.toLocaleString());
 
@@ -409,7 +401,7 @@ export default function DashboardPage() {
             </p>
             <button
               onClick={() => void fetchAll()}
-              className="mt-2 inline-flex items-center gap-1.5 px-3 py-1.5 rounded-lg text-xs font-bold border border-amber-400 dark:border-amber-500/50 text-amber-900 dark:text-amber-200 hover:bg-amber-100 dark:hover:bg-amber-500/15"
+              className="whitespace-nowrap mt-2 inline-flex items-center gap-1.5 px-3 py-1.5 rounded-lg text-xs font-bold border border-amber-400 dark:border-amber-500/50 text-amber-900 dark:text-amber-200 hover:bg-amber-100 dark:hover:bg-amber-500/15"
             >
               <RefreshCw className="w-3.5 h-3.5" /> Try again
             </button>
@@ -457,7 +449,7 @@ export default function DashboardPage() {
 
           <Link
             href="/agent-console"
-            className="inline-flex items-center gap-2 px-4 py-2.5 rounded-xl bg-brand-600 hover:bg-brand-700 text-white font-semibold text-xs transition-colors shadow-sm"
+            className="whitespace-nowrap inline-flex items-center gap-2 px-4 py-2.5 rounded-xl bg-brand-600 hover:bg-brand-700 text-white font-semibold text-xs transition-colors shadow-sm"
           >
             <Headphones className="w-4 h-4" />
             Open Officer Desk
@@ -725,7 +717,7 @@ export default function DashboardPage() {
                 </p>
                 <button
                   onClick={() => void fetchAll()}
-                  className="mt-3 inline-flex items-center gap-1.5 px-3 py-1.5 rounded-lg text-xs font-semibold border border-paper-300 dark:border-surface-border text-[#0e2a2d] dark:text-white"
+                  className="whitespace-nowrap mt-3 inline-flex items-center gap-1.5 px-3 py-1.5 rounded-lg text-xs font-semibold border border-paper-300 dark:border-surface-border text-[#0e2a2d] dark:text-white"
                 >
                   <RefreshCw className="w-3.5 h-3.5" /> Try again
                 </button>

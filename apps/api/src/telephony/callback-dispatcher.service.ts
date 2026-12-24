@@ -1,21 +1,67 @@
 import { HELPLINE_NAME } from '../helpline';
-import { Injectable, OnModuleDestroy, OnModuleInit } from '@nestjs/common';
+import { Injectable, OnModuleDestroy, OnModuleInit, Optional } from '@nestjs/common';
+import { ModuleRef } from '@nestjs/core';
 import {
   prisma,
+  MAX_AUTOMATIC_CALLS,
   nextAttemptAt,
   nextServiceTime,
   outboundContactHoursFrom,
   mayContactNow,
   callbackReference,
   isPlaceholderContactName,
+  callbackDueAt,
+  CALL_PROMISES,
+  WITHIN_48_HOURS,
+  normalizePhoneNumber,
+  phoneNumberVariants,
 } from '@ace/database';
-import { callbackOpening } from './callback-opening';
+import { resolvedCaseSubject } from './callback-scheduling';
+import { callbackOpening, callbackWords, QUEUE_CALLBACK_REASON } from './callback-opening';
+import { ALREADY_TOLD, findCallbackAnswer, type CallbackAnswer } from './callback-answer';
+import { outgoingCalls, type OutgoingWords } from './outgoing-calls';
 import { timeOfDayGreeting } from '../agent-tools/agent-tool-catalog';
 import { AceLogger } from '../config/logger';
 import { TelephonyService } from './telephony.service';
 import { WorkflowTriggerService } from '../workflows/workflow-trigger.service';
 
 const log = new AceLogger('CallbackDispatcherService');
+
+/** A trial: only these numbers are rung automatically (comma separated). Empty: everyone promised a call. */
+function trialNumbers(): string[] {
+  return (process.env.CALLBACK_AUTO_DIAL_ONLY ?? '').split(',').map((n) => n.trim()).filter(Boolean).map((n) => normalizePhoneNumber(n));
+}
+
+/** Whether citizens are rung automatically, for the System Health page. */
+export function autoDialMode(): 'off' | 'trial' | 'on' {
+  if (process.env.CALLBACK_AUTO_DIAL !== '1') return 'off';
+  return trialNumbers().length ? 'trial' : 'on';
+}
+
+/**
+ * Whether the assistant rings this one by itself when its time comes, else staff must (owner, 22 Dec 2026): somebody
+ * promised a call, or with an update to tell them, and not rung twice already. Bookings from before the rule stay with staff.
+ */
+export function ringsItself(row: { promisedText: string; updateNote: string | null; phoneNumber: string; attempts: number; networkFailures: number }): boolean {
+  if (autoDialMode() === 'off') return false;
+  if (!CALL_PROMISES.includes(row.promisedText) && !row.updateNote) return false;
+  // Rows from before 23 Dec 2026 counted the network's refusals apart.
+  if (row.attempts + row.networkFailures >= MAX_AUTOMATIC_CALLS) return false;
+  const only = trialNumbers();
+  return !only.length || only.includes(normalizePhoneNumber(row.phoneNumber));
+}
+
+/** Rung as often as the assistant may: staff take it from here. A row's own limit can only be lower. */
+const usedUp = (attempts: number, maxAttempts: number) => attempts >= Math.min(maxAttempts, MAX_AUTOMATIC_CALLS);
+
+/** A network or voicemail announcement, not the citizen. */
+const ANNOUNCEMENT = /switched off|not reachable|cannot be reached|not available at the moment|currently unavailable|leave (?:a|your) message|after the (?:tone|beep)|voice ?mail/i;
+
+/** Whether a person spoke on the call: ringing out, silence and announcements are not the citizen being told. */
+export function citizenAnswered(transcript: string | null): boolean {
+  const said = (transcript ?? '').split('\n').filter((l) => /^(?:Customer|Caller): *\S/.test(l));
+  return said.some((l) => !ANNOUNCEMENT.test(l));
+}
 
 /**
  * Keeps the promise to ring a citizen back.
@@ -35,7 +81,7 @@ const log = new AceLogger('CallbackDispatcherService');
  *
  * ── Why a failure is recorded rather than retried forever ───────────────────
  *
- * `maxAttempts` is on the row. When it is used up the record goes FAILED with
+ * `maxAttempts` is on the row, and the assistant never rings more than MAX_AUTOMATIC_CALLS. When either is used up the record goes FAILED with
  * the carrier's own reason attached, because the officer who picks it up has
  * to tell the citizen why nobody reached them — "we tried" is not an answer,
  * and an infinitely retried row is one nobody ever looks at.
@@ -63,7 +109,7 @@ export class CallbackDispatcherService implements OnModuleInit, OnModuleDestroy 
    * backlog starved every other agency's queue. See `sweep`.
    */
   private static readonly SCAN_LIMIT = 500;
-  private static readonly DIAL_LIMIT = 25;
+  private static readonly DIAL_LIMIT = 5;
 
   /**
    * How long a dialled promise may wait for the carrier to say what happened
@@ -76,7 +122,33 @@ export class CallbackDispatcherService implements OnModuleInit, OnModuleDestroy 
   constructor(
     private readonly telephony: TelephonyService,
     private readonly workflows: WorkflowTriggerService,
+    @Optional() private readonly modules?: ModuleRef,
   ) {}
+
+  /** What a call under way is giving the citizen from the records, by booking: kept once they have answered. */
+  private readonly telling = new Map<string, { update: string; missing: string | null; reason: string }>();
+
+  /** What the records say now about a question we could not answer on the call (owner, 23 Dec 2026). */
+  lookUp: (organizationId: string, reason: string) => Promise<CallbackAnswer | null> = async (organizationId, reason) => {
+    if (!this.modules) return null;
+    // Loaded here: the agent-tools and voice modules import this one.
+    const [{ AgentToolsService }, { streamChat }] = await Promise.all([import('../agent-tools/agent-tools.service'), import('../voice-local/llm')]);
+    const tools = this.modules.get(AgentToolsService, { strict: false });
+    return findCallbackAnswer({
+      reason,
+      search: async (question) => {
+        const r = await tools.searchKnowledge(organizationId, question);
+        return r.ok && (r.data as any)?.source !== 'none' ? r.speak : null;
+      },
+      ask: async (prompt) => {
+        let text = '';
+        for await (const ev of streamChat([{ role: 'user', content: prompt }], [], AbortSignal.timeout(30_000))) {
+          if (ev.type === 'text') text += ev.delta;
+        }
+        return text;
+      },
+    });
+  };
 
   onModuleInit() {
     this.sweep().catch((err) => log.error('Initial callback sweep failed', err));
@@ -112,6 +184,7 @@ export class CallbackDispatcherService implements OnModuleInit, OnModuleDestroy 
       data: { status: 'DUE' },
     });
 
+    await this.settleFromCallLogs(now);
     const reopened = await this.reopenAbandoned(now);
 
     // ── Why this reads far more rows than it will dial ─────────────────────
@@ -153,18 +226,20 @@ export class CallbackDispatcherService implements OnModuleInit, OnModuleDestroy 
         continue;
       }
 
-      // ── No ringing on a timer ──────────────────────────────────────────────
+      // ── Who is rung automatically (owner, 22 Dec 2026) ─────────────────────
       //
-      // The sweep dialled every promise the moment it fell due, through the
-      // assistant, with nothing to say: citizens were rung "at random", greeted
-      // as if THEY had called, and never told why. The agency's rule is to ring
-      // back only when the matter is resolved or there is news — which only an
-      // officer knows. So the queue still falls due, holds and reopens here
-      // (that is how an officer sees what is owed and how late), but the call
-      // is placed from the Callbacks page with the update typed in.
-      // CALLBACK_AUTO_DIAL=1 restores timed dialling for an agency that wants
-      // it; those calls still open with the request they are about.
-      if (process.env.CALLBACK_AUTO_DIAL !== '1') continue;
+      // CALLBACK_AUTO_DIAL=1 keeps the promise of a call within 48 hours: with
+      // the officer's update when there is one, else an apology and another
+      // call within 48 hours. Only citizens who were promised that, or whose
+      // booking has an update: bookings from before the rule stay with staff,
+      // or switching this on would ring the whole backlog in one evening.
+      if (!ringsItself(row)) continue;
+
+      // Our own line rings one citizen at a time: this one is rung on a later sweep, with no attempt used up.
+      if (outgoingCalls.busy()) continue;
+      // Nor while the phone bridge is not asking for calls (a restart, an update): a promise must not run
+      // out of attempts on a phone that never rang.
+      if (outgoingCalls.enabled() && !outgoingCalls.ready()) continue;
 
       // The budget is on dials, so holding costs nothing. Without the break a
       // backlog would dial hundreds of citizens inside one minute's sweep.
@@ -183,6 +258,48 @@ export class CallbackDispatcherService implements OnModuleInit, OnModuleDestroy 
       log.info('callback_sweep', { promoted: promoted.count, placed, failed, held, reopened });
     }
     return { promoted: promoted.count, placed, failed, held, reopened };
+  }
+
+  /**
+   * Settle calls placed on the SIP trunk from their call record. ElevenLabs reports no per-call status, only the
+   * finished conversation (webhook or sync), filed under its own id: without this an answered call looked abandoned
+   * and the citizen was rung again a quarter of an hour later. Matched on the number and on starting after the dial.
+   */
+  private async settleFromCallLogs(now: Date): Promise<void> {
+    const dialling = await prisma.callbackRequest.findMany({
+      where: { status: 'IN_PROGRESS', callSid: { not: null }, lastAttemptAt: { not: null } },
+      take: CallbackDispatcherService.SCAN_LIMIT,
+    });
+    for (const row of dialling) {
+      const call = await prisma.callLog.findFirst({
+        where: {
+          organizationId: row.organizationId,
+          direction: 'OUTBOUND',
+          // A call placed on our own line is recorded under the id it was dialled with: that call and no other.
+          ...(row.callSid!.startsWith('local-')
+            ? { callSid: row.callSid! }
+            : {
+                toNumber: { in: phoneNumberVariants(row.phoneNumber) },
+                startedAt: { gte: new Date(row.lastAttemptAt!.getTime() - 60_000) },
+              }),
+          endedAt: { not: null },
+          status: { in: ['COMPLETED', 'FAILED', 'NO_ANSWER', 'BUSY'] },
+        },
+        orderBy: { startedAt: 'desc' },
+      });
+      if (!call) continue;
+      // Picked up, but nothing was heard from them or the line broke: ringing again plays them the same silence.
+      // An announcement ("switched off") is not a person: that is no answer, and has the second try.
+      const unheard = call.status === 'COMPLETED' && !citizenAnswered(call.transcript);
+      const announcement = unheard && ANNOUNCEMENT.test(call.transcript ?? '');
+      const pickedUp = (unheard && !announcement) || (call.status === 'FAILED' && call.durationSeconds > 0);
+      const why = call.networkFailure
+        ? `The phone network could not connect the call (${call.networkFailure}), so their phone may not have rung.`
+        : pickedUp
+          ? 'They picked up, but we heard nothing from them or the call dropped. Please ring them.'
+          : undefined;
+      await this.settle(row, pickedUp ? 'FAILED' : announcement ? 'NO_ANSWER' : call.status, call.durationSeconds, now, { why, toStaff: pickedUp });
+    }
   }
 
   /**
@@ -219,10 +336,12 @@ export class CallbackDispatcherService implements OnModuleInit, OnModuleDestroy 
 
     let reopened = 0;
     for (const row of stale) {
+      // A long wait for a line or a long conversation is not a lost call.
+      if (outgoingCalls.holds(row.callSid)) continue;
       const reason =
         'The carrier never reported what happened to this call, so whether the citizen was ' +
         'reached is unknown.';
-      const exhausted = row.attempts >= row.maxAttempts;
+      const exhausted = usedUp(row.attempts, row.maxAttempts);
       const hours = exhausted ? null : await outboundContactHoursFrom(prisma, row.organizationId);
 
       // Conditional, like the claim: a status callback arriving while this runs
@@ -231,7 +350,12 @@ export class CallbackDispatcherService implements OnModuleInit, OnModuleDestroy 
         where: { id: row.id, status: 'IN_PROGRESS' },
         data: exhausted
           ? { status: 'FAILED', failureReason: reason }
-          : { status: 'PENDING', failureReason: reason, dueAt: nextAttemptAt(row.attempts, hours!, now) },
+          : {
+              status: 'PENDING',
+              failureReason: reason,
+              // Dialled, so they may have answered: not rung again within minutes.
+              dueAt: row.callSid ? callbackDueAt(hours!, now) : nextAttemptAt(row.attempts, hours!, now),
+            },
       });
       if (count === 1) {
         reopened++;
@@ -275,6 +399,38 @@ export class CallbackDispatcherService implements OnModuleInit, OnModuleDestroy 
       });
       return false;
     }
+    return this.settle(row, status, durationSeconds);
+  }
+
+  private async settle(
+    row: { id: string; reference: string | null; organizationId: string; contactId: string; attempts: number; maxAttempts: number; callHadUpdate: boolean | null; dueAt: Date },
+    status: string,
+    durationSeconds?: number,
+    now: Date = new Date(),
+    outcome: { why?: string; toStaff?: boolean } = {},
+  ): Promise<boolean> {
+    // They were told there is no update yet and that we will call again within 48 hours (owner, 22 Dec 2026): that call
+    // is booked here. A time they chose during the call (request-callback moved dueAt) is kept.
+    const told = this.telling.get(row.id);
+    this.telling.delete(row.id);
+    if (status === 'COMPLETED' && row.callHadUpdate === false) {
+      const hours = await outboundContactHoursFrom(prisma, row.organizationId);
+      const { count } = await prisma.callbackRequest.updateMany({
+        where: { id: row.id, status: { in: ['IN_PROGRESS', 'DUE', 'PENDING'] } },
+        data: {
+          status: 'PENDING',
+          attempts: 0,
+          networkFailures: 0,
+          ...(told ? {} : { noUpdateCalls: { increment: 1 } }),
+          failureReason: null,
+          ...(row.dueAt.getTime() > now.getTime() ? {} : { dueAt: callbackDueAt(hours, now), promisedText: WITHIN_48_HOURS }),
+        },
+      });
+      // Only the rest is owed now, unless they added to the request on the call.
+      if (told?.missing) await prisma.callbackRequest.updateMany({ where: { id: row.id, reason: told.reason }, data: { reason: [told.missing, ...told.reason.split(`\n${ALREADY_TOLD}`).slice(1), told.update].join(`\n${ALREADY_TOLD}`).slice(0, 4000) } });
+      if (count) log.info('callback_no_update_will_call_again', { organizationId: row.organizationId, reference: callbackReference(row) });
+      return true;
+    }
 
     // What the carrier's own vocabulary means for a promise. Only COMPLETED is
     // "the citizen was reached" — that is what the column means, and it is the
@@ -286,7 +442,7 @@ export class CallbackDispatcherService implements OnModuleInit, OnModuleDestroy 
           status: 'COMPLETED',
           completedAt: new Date(),
           failureReason: null,
-          ...(durationSeconds !== undefined ? {} : {}),
+          ...(told ? { updateNote: told.update } : {}),
         },
       });
       log.info('callback_kept', {
@@ -304,14 +460,14 @@ export class CallbackDispatcherService implements OnModuleInit, OnModuleDestroy 
       return true;
     }
 
-    const reason =
-      status === 'BUSY'
+    const reason = outcome.why ??
+      (status === 'BUSY'
         ? 'The line was engaged (busy) when we rang.'
         : status === 'NO_ANSWER'
           ? 'The citizen did not answer when we rang.'
-          : `The carrier reported the call as ${status.toLowerCase()}.`;
+          : `The carrier reported the call as ${status.toLowerCase()}.`);
 
-    const exhausted = row.attempts >= row.maxAttempts;
+    const exhausted = outcome.toStaff || usedUp(row.attempts, row.maxAttempts);
     if (exhausted) {
       await prisma.callbackRequest.update({
         where: { id: row.id },
@@ -338,7 +494,7 @@ export class CallbackDispatcherService implements OnModuleInit, OnModuleDestroy 
       data: {
         status: 'PENDING',
         failureReason: reason,
-        dueAt: nextAttemptAt(row.attempts, hours),
+        dueAt: nextAttemptAt(row.attempts, hours, now),
       },
     });
     log.info('callback_unreached_will_retry', {
@@ -352,26 +508,30 @@ export class CallbackDispatcherService implements OnModuleInit, OnModuleDestroy 
 
   /**
    * The assistant's first words on a callback: who is calling, which request,
-   * and the officer's update. Timed redials (CALLBACK_AUTO_DIAL) have no update
-   * and say they are following up the request as promised.
+   * and the officer's update, or an apology that there is none yet.
    */
   private async openingFor(
     row: { id: string; reference?: string | null; organizationId: string; contactId: string; reason: string },
-    update?: string
-  ): Promise<string> {
+    update?: string,
+    found?: CallbackAnswer | null,
+  ): Promise<{ firstMessage: string; words: OutgoingWords }> {
     const [org, contact] = await Promise.all([
       prisma.organization.findUnique({ where: { id: row.organizationId }, select: { name: true, timezone: true } }),
-      prisma.contact.findUnique({ where: { id: row.contactId }, select: { fullName: true } }),
+      prisma.contact.findUnique({ where: { id: row.contactId }, select: { fullName: true, metadata: true } }),
     ]);
-    const name = contact?.fullName?.trim();
-    return callbackOpening({
+    // A name staff have not checked yet is never spoken (owner, 20 Dec 2026).
+    const name = (contact?.metadata as any)?.nameNeedsCheck ? null : contact?.fullName?.trim();
+    const input = {
       greeting: timeOfDayGreeting(org?.timezone ?? 'Africa/Lagos'),
       citizenName: name && !isPlaceholderContactName(name) ? name : null,
       agencyName: org?.name ?? HELPLINE_NAME,
       reference: callbackReference(row),
       reason: row.reason,
       update: update?.trim() || undefined,
-    });
+      about: found?.about ?? resolvedCaseSubject(row.reason),
+      missing: found?.update ? found.missing : null,
+    };
+    return { firstMessage: callbackOpening(input), words: callbackWords(input) };
   }
 
   /**
@@ -383,7 +543,12 @@ export class CallbackDispatcherService implements OnModuleInit, OnModuleDestroy 
     // THE CLAIM. Only the caller whose count is 1 proceeds.
     const claimed = await prisma.callbackRequest.updateMany({
       where: { id, status: { in: ['PENDING', 'DUE'] } },
-      data: { status: 'IN_PROGRESS', lastAttemptAt: new Date() },
+      data: {
+        status: 'IN_PROGRESS',
+        lastAttemptAt: new Date(),
+        // Kept for the next attempt: unanswered, the officer's news used to be lost.
+        ...(opts.update?.trim() ? { updateNote: opts.update.trim() } : {}),
+      },
     });
     if (claimed.count !== 1) return 'skipped';
 
@@ -391,6 +556,17 @@ export class CallbackDispatcherService implements OnModuleInit, OnModuleDestroy 
     if (!row) return 'skipped';
 
     const attempts = row.attempts + 1;
+    const written = opts.update?.trim() || row.updateNote?.trim() || undefined;
+    this.telling.delete(id);
+    // Nothing from staff: the records may answer it now. A look-up that fails never stops the call they were promised.
+    const found =
+      written || row.reason === QUEUE_CALLBACK_REASON
+        ? null
+        : await this.lookUp(row.organizationId, row.reason).catch((err) => {
+            log.warn('callback_lookup_failed', { reference: callbackReference(row), reason: String(err?.message ?? err).slice(0, 200) });
+            return null;
+          });
+    const update = written ?? found?.update ?? undefined;
 
     try {
       const call = await this.telephony.initiateOutboundCall(
@@ -400,7 +576,7 @@ export class CallbackDispatcherService implements OnModuleInit, OnModuleDestroy 
         // The promise already names the citizen, so the call history does too.
         row.contactId,
         // Why we are ringing: said first, before anything else. See callback-opening.ts.
-        { firstMessage: await this.openingFor(row, opts.update) },
+        await this.openingFor(row, update, found),
       );
 
       // DIALLED, not kept.
@@ -416,11 +592,15 @@ export class CallbackDispatcherService implements OnModuleInit, OnModuleDestroy 
       // The row stays IN_PROGRESS with the SID on it. `reconcileFromCall`
       // settles it from the carrier's own status callback, and `reopenAbandoned`
       // puts it back in the queue if that never arrives.
+      if (found?.update) this.telling.set(id, { update: found.update, missing: found.missing, reason: row.reason });
       await prisma.callbackRequest.update({
         where: { id },
         data: {
           attempts,
           callSid: call?.callId ?? null,
+          // A caller the busy line turned away is not waiting for news: once answered, they have been helped.
+          // Part of it given: the rest is still owed, so another call is booked as if there were none.
+          callHadUpdate: (Boolean(update) && !found?.missing) || row.reason === QUEUE_CALLBACK_REASON,
           status: 'IN_PROGRESS',
           failureReason: null,
         },
@@ -438,7 +618,7 @@ export class CallbackDispatcherService implements OnModuleInit, OnModuleDestroy 
       // The carrier's own words, not a generic apology: this is what the
       // officer reads when they have to explain the missed call.
       const reason = String(err?.message ?? err).slice(0, 500);
-      const exhausted = attempts >= row.maxAttempts;
+      const exhausted = usedUp(attempts, row.maxAttempts);
 
       if (exhausted) {
         await prisma.callbackRequest.update({

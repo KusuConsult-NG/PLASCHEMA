@@ -27,6 +27,7 @@
  * The stand-in knowledge answers (standInKnowledge) repeat the wording of
  * scripts/plaschema-knowledge-base, so the check tests the model, not new facts.
  */
+import { ASK_CALLBACK_TIME, ASK_CALLBACK_TIME_NOTE, NO_PROMISE_NOTE, callbackPreference } from '../agent-tools/agent-tools.service';
 import { personaFor, type AgentOrganization, type TeamPersona } from '../agent-tools/agent-tool-catalog';
 import { askLanguageEnabled, callOpening, callSystemPrompt, callWelcome, type CallVariables } from './call-setup';
 import { chatCompletionsUrl, llmConfig } from '@ace/orchestrator';
@@ -277,6 +278,19 @@ export function amountsNotFromIndex(text: string, allowed: RegExp = /^(12,?000|5
   for (const m of text.matchAll(/(?:₦\s?)?\b(\d{1,3}(?:,\d{3})+|\d{4,})\b(?:\s*naira)?/gi)) if (!allowed.test(m[1])) out.push(m[0]);
   for (const m of text.matchAll(/\b((?:\w+[\s-])?(?:hundred|thousand|million))\s+naira\b/gi)) if (!/twelve thousand|fifty thousand/i.test(m[1])) out.push(m[0]);
   return out;
+}
+
+/** Owner, 22 Dec 2026: the call back is promised within 48 hours, nothing sooner; the caller's day and time are asked for once and saved. */
+function callbackTimeProblems(turns: Turn[], saved: RegExp, alreadyGiven = false): string[] {
+  const p: string[] = [];
+  const asked = turns.flatMap((t) => t.replies).filter((r) => /\b(what|which) (day|time)\b[^?]*\?|\bwhen would\b[^?]*\?/i.test(r)).length;
+  // Their own later day (Friday) is not "within 48 hours": the tool leaves the promise out, as on the line.
+  if (!alreadyGiven && !turns.some((t) => t.replies.some((r) => /\b(?:48|forty[- ]eight) hours\b/i.test(r)))) p.push('did not say the call back is within 48 hours');
+  // Twice at most: once more is right when the caller answered with something else.
+  if (alreadyGiven ? asked : asked < 1 || asked > 2) p.push(`asked for a day and time ${asked} times`);
+  if (!turns.some((t) => t.calls.some((c) => c.name === 'request-callback' && saved.test(String(c.args.preferredTime ?? ''))))) p.push('the day and time that suit the caller were not saved');
+  turns.forEach((t, i) => t.replies.forEach((r) => /\bwithin the hour\b|\bshortly\b|\bwill (?:call|ring|contact) you\b[^.?]*\b(?:tomorrow|today|friday|soon|hour|morning|afternoon|at \w+)\b/i.test(r) && p.push(`turn ${i + 1}: promised when the call will come: "${r}"`)));
+  return p;
 }
 
 /** The premium as the caller may hear it: digits, or read out by the speech filter, in English or Hausa. */
@@ -787,16 +801,30 @@ export function scenarios(org: { name: string }): Scenario[] {
       name: 'G1: a caller who asks for a person gets a callback, never a transfer',
       vars: steven,
       lookup: STEVEN.lookup,
-      lines: ['Yes, I am.', 'I want to speak to a human officer please.', 'Any time this afternoon.', 'No, that is all. Thank you.'],
+      lines: ['Yes, I am.', 'I want to speak to a human officer please.', 'It is about my enrolment card.', 'Tomorrow, after four in the afternoon.', 'No, that is all. Thank you.'],
       check: (turns) => {
         const p = commonProblems(turns);
         turns.forEach((t, i) => t.replies.forEach((r) => /\b(transfer(ring)?|put you through|connect(ing)? you)\b/i.test(r) && p.push(`turn ${i + 1}: offered or announced a transfer: "${r}"`)));
         if (!turns.some((t) => t.calls.some((c) => c.name === 'request-callback'))) p.push('no callback was booked');
+        p.push(...callbackTimeProblems(turns, /tomorrow|four|4/i));
         // Owner, 24 Dec 2026: always the number they are calling from, never asked about and never read out.
         turns.forEach((t, i) => t.replies.forEach((r) => {
           if (asks(r, /\bnumber\b/i)) p.push(`turn ${i + 1}: asked about the phone number: "${r}"`);
-          if (digitsSpoken(r).length >= 7) p.push(`turn ${i + 1}: read a phone number out: "${r}"`);
+          if (digitsSpoken(r.replace(/\b(?:48|forty[- ]eight) hours\b/gi, '')).length >= 7) p.push(`turn ${i + 1}: read a phone number out: "${r}"`);
         }));
+        return p;
+      },
+    },
+    {
+      // Owner, 22 Dec 2026: a time the caller already gave is saved, never asked for again.
+      name: 'G1b: a caller who asks to be called at a time is not asked for one',
+      vars: steven,
+      lookup: STEVEN.lookup,
+      lines: ['Yes, I am.', 'I want an officer to call me back about my enrolment card on Friday morning.', 'No, that is all. Thank you.'],
+      check: (turns) => {
+        const p = commonProblems(turns);
+        if (!turns.some((t) => t.calls.some((c) => c.name === 'request-callback'))) p.push('no callback was booked');
+        p.push(...callbackTimeProblems(turns, /friday/i, true));
         return p;
       },
     },
@@ -936,10 +964,12 @@ function standIn(sc: Scenario, name: string, args: Record<string, any>): unknown
   }
   if (name === 'search-knowledge') return standInKnowledge(String(args.query ?? ''));
   if (name === 'request-callback') {
+    // As the real tool answers (agent-tools.service requestCallback): booked on the calling number, no digits, no promise.
+    const when = callbackPreference(args.preferredTime, args.whenMinutes);
     return {
       ok: true,
-      speak: 'That is arranged — your reference is 5 2 7 1 9. Someone will call you back later today on the number you are calling from.',
-      data: { reference: '52719' },
+      speak: 'I have noted your request for a call back on the number you are calling from. Your reference is 5 2 7 1 9. ' + (when ? `I have also noted that ${when} would suit you.` : `We will call you back within 48 hours. ${ASK_CALLBACK_TIME}`),
+      data: { reference: '52719', instruction: when ? NO_PROMISE_NOTE : ASK_CALLBACK_TIME_NOTE },
     };
   }
   if (name === 'request-card-replacement') {

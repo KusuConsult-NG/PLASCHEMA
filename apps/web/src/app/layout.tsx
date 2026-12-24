@@ -33,6 +33,7 @@ import {
   UserCheck,
   Globe,
   ShieldCheck,
+  ClipboardCheck,
 } from 'lucide-react';
 import { io } from 'socket.io-client';
 
@@ -41,6 +42,7 @@ import { ToastProvider } from '@/components/ui/Toast';
 import { canView, defaultHome, SCREENS, storedRole, type Role } from '@/lib/roles';
 import { AGENCY_FULL_NAME, AGENCY_SHORT_NAME, HELPLINE_NAME } from '@/lib/brand';
 import { PlaschemaLogo } from '@/components/PlaschemaLogo';
+import { lagosTime } from '@/lib/lagos-time';
 
 /**
  * Routes reachable without a session.
@@ -63,6 +65,7 @@ export default function RootLayout({ children }: { children: React.ReactNode }) 
   // Clinical & calm: light-first by default; respects saved preference.
   const [theme, setTheme] = useState<'light' | 'dark'>('light');
   const [user, setUser] = useState<{
+    id?: string;
     fullName?: string;
     email?: string;
     role?: string;
@@ -71,6 +74,7 @@ export default function RootLayout({ children }: { children: React.ReactNode }) 
     logoUrl?: string;
   } | null>(null);
   const role: Role | undefined = (user?.role as Role | undefined) ?? storedRole();
+  const [signedIn, setSignedIn] = useState(false);
   const [sidebarOpen, setSidebarOpen] = useState(false);
   const [notifications, setNotifications] = useState<any[]>([]);
   const [showNotifications, setShowNotifications] = useState(false);
@@ -120,8 +124,14 @@ export default function RootLayout({ children }: { children: React.ReactNode }) 
     socket.on('new_lead', () => push('lead', 'New enrollee enquiry captured'));
     socket.on('unauthorized', () => socket.disconnect());
 
-    return () => { socket.disconnect(); };
-  }, []);
+    return () => {
+      socket.disconnect();
+      // The next person to sign in here must not read this officer's messages.
+      setNotifications([]);
+    };
+    // On sign-in, not on mount: this layout is mounted by the sign-in page and
+    // not remounted after it, so an empty list left the bell without a socket.
+  }, [signedIn, user?.id]);
 
   useEffect(() => {
     setMounted(true);
@@ -129,6 +139,7 @@ export default function RootLayout({ children }: { children: React.ReactNode }) 
 
   useEffect(() => {
     const readUser = () => {
+      setSignedIn(!!localStorage.getItem('ace_token'));
       try {
         const stored = localStorage.getItem('ace_user');
         setUser(stored ? JSON.parse(stored) : null);
@@ -296,6 +307,7 @@ export default function RootLayout({ children }: { children: React.ReactNode }) 
                             link('/conversations', <MessageCircle className="w-4 h-4" />, 'Live Conversations'),
                             link('/agent-console', <Headphones className="w-4 h-4" />, 'Officer Desk'),
                             link('/callbacks', <Phone className="w-4 h-4" />, 'Callbacks'),
+                            link('/call-review', <ClipboardCheck className="w-4 h-4" />, 'Call Review'),
                           ])}
 
                           {section('Enrollees', [
@@ -466,7 +478,7 @@ export default function RootLayout({ children }: { children: React.ReactNode }) 
                                   <div>
                                     <div className="text-xs font-medium">{n.text}</div>
                                     <div className="text-[11px] text-[#556b6d] dark:text-[#94b3b0] mt-1">
-                                      {new Date(n.timestamp).toLocaleTimeString()}
+                                      {lagosTime(n.timestamp)}
                                     </div>
                                   </div>
                                 </div>

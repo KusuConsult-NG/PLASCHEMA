@@ -22,5 +22,10 @@ touch /var/log/asterisk/full /var/log/asterisk/messages
 chown -R asterisk:asterisk /var/log/asterisk
 tail -n0 -F /var/log/asterisk/full &
 ( while sleep 86400; do : > /var/log/asterisk/full; : > /var/log/asterisk/messages; done ) &
+# Outgoing calls: asks the API for one and hands it to Asterisk (outgoing.sh).
+# Restarted if it ever stops; calls coming in do not depend on it.
+if [ "${LOCAL_VOICE:-0}" = "1" ]; then
+  ( while :; do /opt/bridge/outgoing.sh || true; sleep 5; done ) &
+fi
 echo "==> PLASCHEMA SIP bridge starting (AudioSocket local voice pipeline)."
 exec asterisk -f -U asterisk -G asterisk -vvv

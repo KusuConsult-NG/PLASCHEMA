@@ -10,12 +10,14 @@ jest.mock('@ace/database', () => {
 });
 
 import * as db from '@ace/database';
+import { callbackOpening } from '../src/telephony/callback-opening';
 import {
   parseConvenientCallbackTime,
   parseNaturalPreferredTime,
+  resolvedCaseSubject,
   scheduleResolutionCallback,
 } from '../src/telephony/callback-scheduling';
-import { AgentToolsService } from '../src/agent-tools/agent-tools.service';
+import { askedMinutes, AgentToolsService } from '../src/agent-tools/agent-tools.service';
 import { CasesService } from '../src/cases/cases.service';
 import { CrmService } from '../src/crm/crm.service';
 import { CallbacksController } from '../src/telephony/callbacks.controller';
@@ -168,6 +170,8 @@ describe('Callback scheduling — convenient times & automatic resolution callba
       const createdData = createMock.mock.calls[0][0].data;
       expect(createdData.reason).toContain('Case 55123 resolved');
       expect(createdData.reason).toContain('reimbursed');
+      // The call opens with the news. Without it they would hear that the information is not available yet.
+      expect(createdData.updateNote).toBe('Your case has been resolved. Facility reimbursed the enrollee and confirmed stock.');
     });
 
     it('honours the enrollee saved preferredCallbackTime from contact metadata', async () => {
@@ -195,6 +199,39 @@ describe('Callback scheduling — convenient times & automatic resolution callba
         dueAt: '2026-12-10T09:00:00.000Z',
       });
       expect(createMock.mock.calls[0][0].data.preferredTime).toBe('tomorrow at 10am');
+    });
+
+    it('never tells the enrollee what staff wrote for each other', async () => {
+      const { createMock } = stubCallbackDb({ contact: { id: 'c-1', phoneNumber: '+2348031234567', metadata: {} } });
+      await scheduleResolutionCallback({
+        organizationId: 'org-1',
+        ticketId: 't-1',
+        ticketNumber: '55123',
+        subject: 'Card not received',
+        contactId: 'c-1',
+        note: 'Caller was rude, handled by Jos office.',
+        now,
+      });
+      expect(createMock.mock.calls[0][0].data.updateNote).toBe('Your case has been resolved.');
+    });
+
+    it('is said as what the case was about, then the news', () => {
+      const reason = 'Case 55123 resolved — Card not received: The new card is at the Jos office — staff note';
+      const said = callbackOpening({ greeting: 'Good morning', citizenName: null, agencyName: 'PLASCHEMA', reference: '48291', reason, about: resolvedCaseSubject(reason), update: 'Your case has been resolved. The new card is at the Jos office.' });
+      expect(said).toContain('concerning Card not received. Here is the update: Your case has been resolved.');
+      expect(said).not.toMatch(/staff note|55123/);
+      expect(resolvedCaseSubject('How do I renew?')).toBeNull();
+    });
+
+    it('keeps what they were already waiting to hear about, and starts the tries again', async () => {
+      const { updateMock } = stubCallbackDb({
+        contact: { id: 'c-3', phoneNumber: '+2348031234567', metadata: {} },
+        existingCallback: { id: 'cb-existing', reference: '11223', status: 'PENDING', reason: 'How do I add my newborn?', attempts: 2 },
+      });
+      await scheduleResolutionCallback({ organizationId: 'org-1', ticketId: 't-3', ticketNumber: '55125', subject: 'Card not received', contactId: 'c-3', now });
+      const data = updateMock.mock.calls[0][0].data;
+      expect(data.reason).toMatch(/^Case 55125 resolved — Card not received\nAlso asked: How do I add my newborn\?$/);
+      expect(data).toMatchObject({ attempts: 0, networkFailures: 0 });
     });
 
     it('updates an existing open callback instead of duplicating it', async () => {
@@ -337,6 +374,7 @@ describe('Callback scheduling — convenient times & automatic resolution callba
               reference: '71235',
               phoneNumber: '+2348039990002',
               promisedText: 'Tomorrow',
+              reason: 'enrolment status check',
               preferredTime: 'tomorrow morning',
             }),
             create: jest.fn(),
@@ -419,6 +457,7 @@ describe('Callback scheduling — convenient times & automatic resolution callba
 
     it('schedules a resolution callback when CrmService resolves a ticket (and honours scheduleCallback=false)', async () => {
       const crm = new CrmService({} as any, {} as any);
+      const user = { userId: 'u-1', organizationId: 'org-1', role: 'ADMIN' } as any;
       const actor = { userId: 'u-1', email: 'a@test', role: 'AGENT' } as any;
 
       jest.spyOn(db.prisma.ticket, 'findFirst').mockResolvedValue({
@@ -453,7 +492,7 @@ describe('Callback scheduling — convenient times & automatic resolution callba
         }),
       );
 
-      const resolved: any = await crm.updateTicketStatus('tck-1', 'RESOLVED' as any, 'org-1', actor, {
+      const resolved: any = await crm.updateTicketStatus('tck-1', 'RESOLVED' as any, user, actor, {
         resolutionNote: 'Facility transfer approved.',
       });
       expect(resolved.resolutionCallback).toMatchObject({
@@ -463,11 +502,30 @@ describe('Callback scheduling — convenient times & automatic resolution callba
       });
 
       mockCallbackLock.mockClear();
-      const optedOut: any = await crm.updateTicketStatus('tck-1', 'RESOLVED' as any, 'org-1', actor, {
+      const optedOut: any = await crm.updateTicketStatus('tck-1', 'RESOLVED' as any, user, actor, {
+        resolutionNote: 'Facility transfer approved.',
         scheduleCallback: false,
       });
       expect(optedOut.resolutionCallback).toBeUndefined();
       expect(mockCallbackLock).not.toHaveBeenCalled();
+      // Not closed, and nobody rung, without saying what was done.
+      await expect(crm.updateTicketStatus('tck-1', 'RESOLVED' as any, user, actor)).rejects.toThrow(/Record what was actually done/);
+      expect(mockCallbackLock).not.toHaveBeenCalled();
+    });
+  });
+
+  describe('when the caller asked to be rung', () => {
+    const now = new Date('2026-12-23T09:00:00Z'); // Wednesday, 10:00 in Jos
+    it.each([
+      ['their own clock time, not the sum', 'tomorrow at 10am', undefined, 60, 1440],
+      ['the sum, for words with no clock time', 'tomorrow after four in the afternoon', undefined, 1830, 1830],
+      ['the sum, for next week', 'next Friday at 10am', undefined, 12960, 12960],
+      ['their words, when there is no sum', 'tomorrow morning', undefined, undefined, 1380],
+      ['an exact time given', 'then', '2026-12-23T11:00:00Z', undefined, 120],
+      ['nothing', 'any time', undefined, undefined, undefined],
+      ['nothing for a time gone by', '', '2026-12-22T11:00:00Z', undefined, undefined],
+    ])('%s: %j', (_, words, at, sum, minutes) => {
+      expect(askedMinutes(words, at, sum, now)).toBe(minutes);
     });
   });
 
@@ -497,10 +555,11 @@ describe('Callback scheduling — convenient times & automatic resolution callba
           data: expect.objectContaining({
             status: 'PENDING',
             preferredTime: 'tomorrow at 10am',
-            promisedText: 'tomorrow at 10am',
           }),
         }),
       );
+      // The words of the promise decide whether the assistant may ring by itself, so a new time leaves them alone.
+      expect((updateManyMock.mock.calls[0][0] as any).data).not.toHaveProperty('promisedText');
     });
 
     it('rejects unrecognisable preferredTime when dueAt is omitted', async () => {
