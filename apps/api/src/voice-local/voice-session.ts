@@ -3829,7 +3829,7 @@ export function soundsUnfinished(heard: string): boolean {
   if (!words.length) return false;
   // A sentence ending with ? or ! is finished (unless a hesitation), whereas
   // Deepgram's auto-punctuated trailing period (".") can still be a mid-sentence
-  // pause like "...the governor has done in." — so still check UNFINISHED_ENDINGS.
+  // pause like "...the clinic asked me to pay in." — so still check UNFINISHED_ENDINGS.
   if (/[?!]\s*$/.test(trimmed) && !/\b(um+|uh|er+m?|eh+m?|hmm)[.?!]?\s*$/i.test(trimmed)) return false;
   if (/\.\s*$/.test(trimmed) && isShortAnswer(trimmed)) return false;
   return UNFINISHED_ENDINGS.has(words[words.length - 1]);
