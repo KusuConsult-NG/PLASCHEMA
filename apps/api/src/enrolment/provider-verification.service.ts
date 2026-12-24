@@ -1,3 +1,4 @@
+import { HELPLINE_NUMBERS } from '../helpline';
 import { BadRequestException, Injectable, NotFoundException } from '@nestjs/common';
 import { randomBytes } from 'crypto';
 import { prisma, normalizePhoneNumber } from '@ace/database';
@@ -110,7 +111,7 @@ export class ProviderVerificationService {
       expiresAt,
       cardIssuedAt: updatedMeta.cardIssuedAt ? String(updatedMeta.cardIssuedAt) : contact.createdAt.toISOString(),
       photoUrl: updatedMeta.selfieUrl || updatedMeta.photoUrl || null,
-      helpline: '0700-700-1111',
+      helpline: HELPLINE_NUMBERS,
     };
   }
 

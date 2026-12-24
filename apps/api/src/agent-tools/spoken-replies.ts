@@ -53,12 +53,12 @@ export function urgentReportReply(ticketNumber: string, kind: IncidentKind): str
  * the PHASE 10 closing from helpline.ts, ending with whether there is anything
  * else, so the caller is never cut off after the reference.
  */
-export function reportRegisteredReply(ticketNumber: string, callerDisplayName?: string | null): string {
+export function reportRegisteredReply(ticketNumber: string): string {
   return (
     `Thank you for your patience. Your complaint has now been registered in our system. ` +
     `Your unique complaint reference number is ${spokenReference(ticketNumber)}. I repeat, ${spokenReference(ticketNumber)}. Please keep this number safe, as it will ` +
     `help you track the progress of your complaint and make subsequent enquiries. ` +
-    complaintClosing(spokenReference(ticketNumber), callerDisplayName)
+    complaintClosing(spokenReference(ticketNumber))
   );
 }
 

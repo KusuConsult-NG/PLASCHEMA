@@ -35,15 +35,17 @@ import { searchPlaschemaFacilitiesFastPath } from './plaschema-facility-search';
 import { searchPlaschemaInfoFastPath } from './plaschema-info-search';
 import { AgentKeyGuard } from './agent-key.guard';
 import { caseClassFor } from './call-report';
-import { genderFrom } from '../voice-local/voice-gender';
+import { checkedGender, genderFrom } from '../voice-local/voice-gender';
+import { FILLER_INPUT, heardPlace, nameLooksWrong } from './plateau-vocabulary';
 import { callReferenceText } from '../common/call-case-link';
 import {
   CALLER_VARIABLE_DEFAULTS,
-  PROFILE_FIELDS,
   callerNumberShown,
   callerVariablesFor,
-  locationPhrase,
-  locationQuestionFor,
+  WHERE_CALLING_FROM,
+  hasLocation,
+  placeOnFile,
+  sayableName,
   profileOf,
   type CallerVariables,
 } from './caller-profile';
@@ -90,16 +92,12 @@ export interface ConversationStartReply {
 const NEW_CALLER_PROMPT =
   'NEW CALLER — follow PHASE 1 and PHASE 2 of the Contact Centre script: (1) ask for their full name if your greeting ' +
   'has not already (if they decline, say "That is perfectly fine. We can proceed with your report. However, providing ' +
-  'your name may help us with subsequent communication and follow-up." and carry on — the name is optional); once ' +
-  'given, NEVER assume the speech-to-text transcription is accurate (e.g. ASR often turns "Joy Sunday" into "Jos Andy") — ' +
-  'repeat their name back and ask them to confirm or spell it ("Just to be sure I have your name right, is it [name]? ' +
-  'Please correct me or spell it if I heard wrongly."), and once confirmed say "Thank you very much, [name]. It is a ' +
-  'pleasure speaking with you." (2) ask ONLY which community in Plateau State they are calling from — never their ' +
-  'LGA, ward or postal code: update-caller-profile maps the community to them, and you read back the community, ward ' +
-  'and LGA it returns (ask the LGA only if it says the community was not recognised); (3) ask whether they are comfortable ' +
-  'with us using the number they are calling from for subsequent communication, and if not take another number and ' +
-  'read it back digit by digit. ONE question at a time. Call update-caller-profile with what they confirmed — its reply ' +
-  'names the next question — then ask the reason for their call (PHASE 3). Never ask for a home address, occupation ' +
+  'your name may help us with subsequent communication and follow-up." and carry on — the name is optional); save it ' +
+  'with update-caller-profile as soon as they say it, exactly as you heard it, and NEVER repeat it back or ask them to ' +
+  'confirm or spell it; (2) ask, word for word, "Where ' +
+  'are you calling from?" and save their answer as community, exactly as they said it, never read back and never ' +
+  'followed by a ward, community or LGA question. Never ask about a phone number: we call back on the number they are ' +
+  'calling from. Then ask the reason for their call (PHASE 3). Never ask for a home address, occupation ' +
   'or preferred language. Speak English only, whatever language they use. If they open with an active emergency, safety comes first.';
 
 /**
@@ -122,18 +120,17 @@ const EMERGENCY_TEAM = 'Enrollee Support Desk';
 const NUMBER_NOT_SHOWN_PROMPT =
   'NUMBER NOT SHOWN — the number this call comes from is hidden, or is one of our own lines (a forwarded call), so it ' +
   'cannot reach the caller and nothing about them can be looked up by it. Follow PHASE 1 and PHASE 2 as for a new ' +
-  'caller, with ONE change: do not ask whether we may use the number they are calling from. Instead ask: "Could you ' +
-  'please give me a telephone number we can reach you on for subsequent communication?" Read it back digit by digit, ' +
-  'and once they confirm, pass it as alternativePhone with alternativePhoneConfirmed=true to update-caller-profile and ' +
-  'to create-ticket. Their details and any report are saved against that number. If they would rather not give one, ' +
+  'caller, and also ask once: "Could you please give me a telephone number we can reach you on?" Save it as ' +
+  'alternativePhone with update-caller-profile as soon as they say it, exactly as you heard it, and pass it to ' +
+  'create-ticket. Never read it back. Their details and any report are saved against that number. If they would rather not give one, ' +
   'say that is perfectly fine for an enquiry, but that a report can only be registered with a number to reach them on; ' +
   'they may call back from a number that shows, and they may ask for their name to be kept confidential.';
 
 /** What every tool answers when it needs the caller's number and does not have it. */
 const ASK_FOR_A_NUMBER =
   'The number this call comes from is not shown, so there is nothing to save this against yet. Ask: "Could you please ' +
-  'give me a telephone number we can reach you on for subsequent communication?", read it back digit by digit, and once ' +
-  'they confirm, call this tool again with it as alternativePhone and alternativePhoneConfirmed=true.';
+  'give me a telephone number we can reach you on?" and call this tool again with it as alternativePhone, exactly as ' +
+  'you heard it. Never read it back.';
 
 export interface ToolResult {
   ok: boolean;
@@ -205,6 +202,34 @@ export function callbackPromisedText(minutes: number): string {
 
 /** Failed identity checks for a replacement card, per agency and calling number (in this process). */
 const cardReplacementTries = new Map<string, { fails: number; until: number }>();
+
+// Whole words: "mob" is not "mobile", "raid" is not "afraid", "armed" is not
+// "farmed", "stab" is not "stable", and a labour office is nobody in labour.
+const SECURITY =
+  /(?<!heart )\battack\w*|\b(?:gunm[ae]n|bandit\w*|kidnap\w*|abduct\w*|shoot\w*|shot|kill\w*|robber\w*|robb(?:ed|ing)|armed|raid\w*|riot\w*|violen\w*|clash\w*|mob|assault\w*|rap(?:e|ed|es|ing|ist|ists)|stab(?:s|bed|bing)?|burn(?:ed|t) down|arson\w*|invad\w*|invasion)\b/i;
+const FIRE = /\bfires?\b(?!\s+(?:service|station|department|brigade|safety|extinguishers?|certificate))|\bburning\b|\bexplo(?:sions?|ded?|ding)\b|\bgas leak\w*|\binferno\b/i;
+const DISASTER = /\b(?:flood\w*|collaps\w*|landslides?|mudslides?|(?:wind|rain|thunder)?storms?|erosion)\b/i;
+const MEDICAL =
+  /\b(?:bleeding|unconscious|not breathing|in(?:to)? labou?r|labou?r pains?|accidents?|crash\w*|injur\w*|dying|poison\w*|snake ?bit\w*|heart attack)\b/i;
+
+/** "No injuries", "no one was injured": a farm destroyed by herders was filed as a medical emergency (practice caller, 24 Dec 2026). */
+const NOBODY_HURT =
+  /\b(?:no|without|zero)\s+(?:any\s+|reported\s+|known\s+)?(?:casualt\w+\s+(?:or|and)\s+)?injur\w*|\b(?:nobody|no ?one|no person|none|not)\s+(?:was|were|is|got|has been|have been|been|wound|dey)?\s*(?:hurt\s+(?:or|and)\s+)?injur\w*/gi;
+
+/** The kind of emergency the caller's words describe, or null. */
+export function incidentKind(text: string): 'security' | 'fire' | 'disaster' | 'medical' | null {
+  return SECURITY.test(text) ? 'security' : FIRE.test(text) ? 'fire' : DISASTER.test(text) ? 'disaster' : MEDICAL.test(text.replace(NOBODY_HURT, ' ')) ? 'medical' : null;
+}
+
+// "Refuse has not been collected" is about rubbish and "my payment was not
+// received" is about a pension: neither accuses an officer of anything.
+const INTEGRITY =
+  /\b(?:extort\w*|brib(?:e|es|ed|ery|ing)|mistreat\w*|maltreat\w*|stock ?outs?)\b|\billegal(?:ly)?\s+(?:fees?|charg\w*|lev(?:y|ies)|payments?|collect\w*|demand\w*)\b|\b(?:demand\w*|ask\w*|collect\w*|request\w*|want\w*|forc\w*|charg\w*|insist\w*)\b[^.?!]{0,50}\b(?:money|cash|pay|payment|naira|\d[\d,]{2,})\b|\brefus(?:ed|es|ing|al)\b|\brefuse\s+to\b|\bden(?:y|ied|ies|ying)\b/i;
+
+/** Whether a report is about being asked for money, refused a service or mistreated. */
+export function isIntegrityReport(text: string, category: string): boolean {
+  return category === 'misconduct' || INTEGRITY.test(text);
+}
 
 @Injectable()
 export class AgentToolsService implements OnModuleInit, OnModuleDestroy {
@@ -350,7 +375,7 @@ export class AgentToolsService implements OnModuleInit, OnModuleDestroy {
             known: false,
             numberShown: false,
             profileComplete: false,
-            missingProfileFields: [...PROFILE_FIELDS],
+            missingProfileFields: profileOf(null).missing,
             prompt: NUMBER_NOT_SHOWN_PROMPT,
           },
         };
@@ -427,14 +452,16 @@ export class AgentToolsService implements OnModuleInit, OnModuleDestroy {
       const phoneConfirmedForFollowUp = contactMeta.phoneConfirmedForFollowUp ?? null;
       const ours = isPlaceholderContactName(contact.fullName);
 
+      const profile = profileOf(contact);
+      const sayName = sayableName(profile);
+
       let greetingSentence: string;
       if (ours) {
         greetingSentence = 'To get started, may I kindly know your full name?';
       } else {
-        // "Welcome back", not "Thank you": the opening no longer asks for a
-        // name, so this caller has given none — they were recognised by the
-        // number they always ring from.
-        greetingSentence = `Welcome back, ${contact.fullName}. It is a pleasure speaking with you again.`;
+        // "Welcome back", not "Thank you": they were recognised by the number they always ring from. Their
+        // name only once it is safe to say (a name that looks wrong waits for a staff check).
+        greetingSentence = sayName ? `Welcome back, ${sayName}. It is a pleasure speaking with you again.` : 'Welcome back. It is a pleasure speaking with you again.';
       }
 
       const sentences: string[] = [greetingSentence];
@@ -464,7 +491,8 @@ export class AgentToolsService implements OnModuleInit, OnModuleDestroy {
         data: {
           known: !ours,
           contactId: contact.id,
-          fullName: ours ? null : contact.fullName,
+          fullName: ours ? null : sayName,
+          ...(profile.nameUnchecked ? { nameUnchecked: true, nameNote: 'A name is on file but may have been misheard: never say it and never ask for it.' } : {}),
           nameIsPlaceholder: ours,
           lga: contact.city ?? null,
           ward,
@@ -472,21 +500,21 @@ export class AgentToolsService implements OnModuleInit, OnModuleDestroy {
           homeAddress: contact.address ?? null,
           occupation,
           preferredLanguage: contact.preferredLanguage ?? null,
-          addressAs: genderFrom(contactMeta.gender) === 'male' ? 'sir' : genderFrom(contactMeta.gender) === 'female' ? 'madam' : null,
+          addressAs: checkedGender(contactMeta) === 'male' ? 'sir' : checkedGender(contactMeta) === 'female' ? 'ma' : null,
           alternativePhone,
           phoneConfirmedForFollowUp,
           recentCallSummary: recentCallSummary || null,
-          profileComplete: profileOf(contact).status === 'returning',
-          missingProfileFields: profileOf(contact).missing,
+          profileComplete: profile.status === 'returning',
+          missingProfileFields: profile.missing,
           prompt: ours
             ? NEW_CALLER_PROMPT
-            : profileOf(contact).status === 'partial'
-              ? `KNOWN BY NAME, PROFILE INCOMPLETE: greet ${contact.fullName} by name and ask ONLY this location ` +
-                `question: "${locationQuestionFor(profileOf(contact))}" — never a ward or postal code — then call ` +
-                `update-caller-profile. Then confirm the follow-up number if not yet agreed, and go to the reason for the call.`
-              : `KNOWN RETURNING CALLER — do not ask for their name or location again. Greet ${contact.fullName} by ` +
-                `name, confirm in ONE question that they are still calling from ${locationPhrase(profileOf(contact))} ` +
-                `(save any change with update-caller-profile), then go straight to the reason for their call. ` +
+            : !hasLocation(profile)
+              ? `KNOWN CALLER, NO LOCATION ON FILE: welcome them back${sayName ? ` by name (${sayName})` : ', without a name'} and ask, word for word: ` +
+                `"${WHERE_CALLING_FROM}" Save their answer with update-caller-profile as community, exactly as they say it, never read back. ` +
+                'Then go to the reason for the call. Never ask for their name or about a phone number.'
+              : `KNOWN RETURNING CALLER — do not ask for their name again. Welcome them back${sayName ? ` by name (${sayName})` : ', without a name'} and ask ` +
+                `in ONE question: "Are you still calling from ${placeOnFile(profile)}?" If they say no, ask "${WHERE_CALLING_FROM}" and save ` +
+                'their answer with update-caller-profile as community, exactly as they say it, never read back. Then go straight to the reason for their call. ' +
                 'Speak English only.',
           upcomingBooking: upcoming
             ? {
@@ -709,14 +737,14 @@ export class AgentToolsService implements OnModuleInit, OnModuleDestroy {
       lga?: string;
       ward?: string;
       community?: string;
-      /** true only after alternativePhone was read back and the caller said yes. */
+      /** No longer required (owner, 24 Dec 2026: nothing is read back); accepted from older agents and ignored. */
       alternativePhoneConfirmed?: boolean | string;
-      /** true ONLY after a CHANGED location was read back in full and the caller said yes. */
+      /** No longer required (owner, 24 Dec 2026: nothing is read back); accepted from older agents and ignored. */
       locationConfirmed?: boolean | string;
       homeAddress?: string;
       occupation?: string;
       preferredLanguage?: string;
-      /** How the caller is addressed: 'male'/'female' (sir, madam…). From the caller's words, or from their voice (genderSource 'voice'). */
+      /** How the caller is addressed: 'male'/'female' (sir, ma…). From the caller's words, or from their voice (genderSource 'voice'). */
       gender?: string;
       genderSource?: string;
       alternativePhone?: string;
@@ -727,8 +755,6 @@ export class AgentToolsService implements OnModuleInit, OnModuleDestroy {
     try {
       const phone = (body?.phoneNumber || '').trim();
       const rawName = (body?.fullName || '').trim();
-      const FILLER_INPUT =
-        /^(?:yeah|yes|yep|yup|no|nope|ok|okay|alright|hello|hi|hey|what|huh|go ahead|go on|english|nothing|none|\d+)(?:[\s?!.,]+(?:yeah|yes|yep|no|ok|okay|what|go ahead|go on|\d+))*[?!.,\s]*$/i;
       if (rawName && FILLER_INPUT.test(rawName)) {
         return {
           ok: false,
@@ -741,6 +767,12 @@ export class AgentToolsService implements OnModuleInit, OnModuleDestroy {
           },
         };
       }
+      // Saved as heard, never read back (owner, 24 Dec 2026). A name that looks wrong (a place, one word) is marked,
+      // and is not said in the next call's welcome until a person has checked it.
+      const nameNeedsCheck = rawName ? nameLooksWrong(rawName) : false;
+      // "Jaws" is Jos misheard; the word as heard stays in the call's transcript.
+      if (body?.community) body = { ...body, community: heardPlace(body.community) };
+      if (body?.lga) body = { ...body, lga: heardPlace(body.lga) };
       const rawCommunity = (body?.community || '').trim();
       if (rawCommunity && FILLER_INPUT.test(rawCommunity)) {
         return {
@@ -754,193 +786,170 @@ export class AgentToolsService implements OnModuleInit, OnModuleDestroy {
         };
       }
 
-      // An alternative number is a promise that somebody can be reached on it.
-      // A digit misheard on a phone line makes that a promise to a stranger, so
-      // it is saved only once it has been read back and confirmed — the same
-      // rule request-callback applies to a callback number.
+      // Another number the caller gave is saved as heard, never read back (owner, 24 Dec 2026).
       const yes = (v: unknown) => v === true || /^(true|yes)$/i.test(String(v));
       const alternative = (body.alternativePhone ?? '').trim();
-      if (alternative && !yes(body.alternativePhoneConfirmed)) {
-        return {
-          ok: false,
-          speak: '',
-          data: {
-            numberToConfirm: normalizePhoneNumber(alternative) || alternative,
-            instruction:
-              'Read this number back to the caller digit by digit and wait for a clear yes. Then call ' +
-              'update-caller-profile again with alternativePhoneConfirmed=true. Nothing was saved yet.',
-          },
-        };
-      }
 
       // When the number this call comes from does not show, the number the
-      // caller GAVE is their record — read back and confirmed above.
+      // caller GAVE is their record.
       const agency = await this.agencyNumbers(organizationId);
       const shown = callerNumberShown(phone, agency);
       if (!shown && !alternative) {
         return { ok: false, speak: '', data: { saved: false, numberShown: false, instruction: `Nothing was saved. ${ASK_FOR_A_NUMBER}` } };
       }
-      const contact = await ensureContactForPhone(prisma, organizationId, shown ? phone : alternative, rawName, agency);
-      if (!contact) {
+      const found = await ensureContactForPhone(prisma, organizationId, shown ? phone : alternative, rawName, agency);
+      if (!found) {
         return { ok: false, speak: '', data: { saved: false, instruction: `Nothing was saved. ${ASK_FOR_A_NUMBER}` } };
       }
 
-      const prevMeta = (contact.metadata as Record<string, any>) || {};
-      const metaUpdates: Record<string, any> = {};
+      // One save at a time for this caller, each starting from what the last one left: saved together, the voice check
+      // and the caller's place overwrote each other.
+      const updated = await prisma.$transaction(async (tx) => {
+        await tx.$queryRaw`SELECT 1 FROM contacts WHERE id = ${found.id} FOR UPDATE`;
+        const contact = await tx.contact.findUniqueOrThrow({ where: { id: found.id } });
 
-      // PHASE 2 asks only for the community; it is mapped here to its ward and
-      // LGA (plaschema-locations.ts). The caller hears that location read back,
-      // so what is saved is exactly what was read back.
-      const same = (a: unknown, b: unknown) => String(a ?? '').trim().toLowerCase() === String(b ?? '').trim().toLowerCase();
-      const givenCommunity = rawCommunity;
-      // "Jos South" passed as a community is the LGA the caller named, not a
-      // community: it is saved as the LGA and the community is still asked.
-      const lgaFromCommunity =
-        givenCommunity && !resolveCommunityToLocation(givenCommunity) ? lgaOnlyPlace(givenCommunity) : null;
-      const communityWords = lgaFromCommunity ? '' : givenCommunity;
-      const lgaWords = body.lga?.trim() || lgaFromCommunity || '';
-      const statedLga = lgaWords ? resolveLga(lgaWords) ?? lgaWords : '';
-      const mapped = communityWords ? resolveCommunityToLocation(communityWords) : null;
-      // A mapped ward belongs to the mapped LGA: when the caller named another
-      // LGA in this same save, the map is not used and nothing is guessed.
-      const communityMatch = mapped && (!statedLga || same(mapped.lga, statedLga)) ? mapped : null;
+        const prevMeta = (contact.metadata as Record<string, any>) || {};
+        const metaUpdates: Record<string, any> = {};
 
-      // A location on file is what the next call greets the caller with
-      // ("Are you still calling from …?"), so CHANGING one takes a read-back of
-      // the whole location and a yes. 26 Nov 2026: "I am in Gyel B", heard as
-      // "Galby", was saved as "Galby, Kabong ward" — a ward the caller never
-      // said — and the next call's garbled correction was saved the same way.
-      // Filling a part that was empty, or restating what is there, needs none.
-      // A ward or LGA that came from the map counts as a change like one the
-      // caller said: "Bukuru" for a caller on file in Jos North is read back.
-      const next = {
-        community: communityWords || prevMeta.community || '',
-        ward: body.ward?.trim() || communityMatch?.ward || prevMeta.ward || '',
-        lga: statedLga || communityMatch?.lga || contact.city || '',
-      };
-      const changes =
-        (!!communityWords && !!prevMeta.community && !same(next.community, prevMeta.community)) ||
-        (!!(body.ward?.trim() || communityMatch) && !!prevMeta.ward && !same(next.ward, prevMeta.ward)) ||
-        (!!(statedLga || communityMatch) && !!contact.city && !same(next.lga, contact.city));
-      if (changes && !yes(body.locationConfirmed)) {
-        const locationToConfirm = [next.community, next.ward && `${next.ward} ward`, next.lga].filter(Boolean).join(', ');
-        return {
-          ok: false,
-          speak: '',
-          data: {
-            saved: false,
-            locationToConfirm,
-            instruction:
-              `Read this whole location back to the caller and ask if it is correct: "${locationToConfirm}". ` +
-              'Any part they did not restate is what was on file before, so they can correct it. ' +
-              'Wait for a clear yes, then call update-caller-profile again with the location and locationConfirmed=true. ' +
-              'If they correct any part, read the corrected location back the same way. Nothing was saved yet.',
-          },
-        };
-      }
+        // Where they are calling from is saved as they said it, never read back (owner, 24 Dec 2026: "Where are you
+        // calling from?", one question), and mapped here to its ward and LGA (plaschema-locations.ts).
+        const same = (a: unknown, b: unknown) => String(a ?? '').trim().toLowerCase() === String(b ?? '').trim().toLowerCase();
+        const givenCommunity = rawCommunity;
+        // "Jos South" passed as a community is the LGA the caller named, not a
+        // community: it is saved as the LGA and the community is still asked.
+        const lgaFromCommunity =
+          givenCommunity && !resolveCommunityToLocation(givenCommunity) ? lgaOnlyPlace(givenCommunity) : null;
+        const communityWords = lgaFromCommunity ? '' : givenCommunity;
+        const lgaWords = body.lga?.trim() || lgaFromCommunity || '';
+        const statedLga = lgaWords ? resolveLga(lgaWords) ?? lgaWords : '';
+        const mapped = communityWords ? resolveCommunityToLocation(communityWords) : null;
+        // A mapped ward belongs to the mapped LGA: when the caller named another
+        // LGA in this same save, the map is not used and nothing is guessed.
+        const communityMatch = mapped && (!statedLga || same(mapped.lga, statedLga)) ? mapped : null;
 
-      const updateData: any = {};
-      if (rawName && !isPlaceholderContactName(rawName)) {
-        updateData.fullName = rawName;
-      }
-      if (statedLga || communityMatch) {
-        // The State's spelling when the words name an LGA, so the dashboard and
-        // every report count the same place once; the caller's words otherwise.
-        updateData.city = next.lga;
-      }
-      if (body.ward?.trim() || communityMatch) {
-        metaUpdates.ward = next.ward;
-      }
-      if (communityWords) {
-        metaUpdates.community = communityWords;
-        // The postal code belongs to the community it was mapped from, so a new
-        // community the map does not know leaves none behind.
-        metaUpdates.postalCode = communityMatch?.postalCode ?? null;
-      }
-      if (!shown) {
-        // The record IS the number they gave, so that is the one to use.
-        metaUpdates.phoneConfirmedForFollowUp = true;
-        metaUpdates.alternativePhone = null;
-      } else if (alternative) {
-        // Confirmed above. The calling number is then not the one to use.
-        metaUpdates.alternativePhone = normalizePhoneNumber(alternative) || alternative;
-        metaUpdates.phoneConfirmedForFollowUp = false;
-      } else if (body.phoneConfirmedForFollowUp !== undefined) {
-        metaUpdates.phoneConfirmedForFollowUp = yes(body.phoneConfirmedForFollowUp);
-        if (metaUpdates.phoneConfirmedForFollowUp) metaUpdates.alternativePhone = null;
-      }
-      const composedAddress = [
-        body.homeAddress?.trim(),
-        communityWords && !body.homeAddress?.toLowerCase().includes(communityWords.toLowerCase())
-          ? communityWords
-          : null,
-        body.ward?.trim() && !body.homeAddress?.toLowerCase().includes(body.ward.trim().toLowerCase())
-          ? `Ward: ${body.ward.trim()}`
-          : null,
-      ]
-        .filter(Boolean)
-        .join(', ');
-      if (composedAddress) {
-        updateData.address = composedAddress;
-      }
-      if (body.occupation?.trim()) {
-        metaUpdates.occupation = body.occupation.trim();
-      }
-      if (body.preferredLanguage?.trim()) {
-        updateData.preferredLanguage = body.preferredLanguage.trim();
-      }
-      if (body.notes?.trim()) {
-        metaUpdates.lastInquiryNote = body.notes.trim();
-      }
-      // How to address the caller. What they SAID is kept over what their voice suggested.
-      const gender = genderFrom(body.gender);
-      if (gender) {
-        const fromVoice = body.genderSource === 'voice';
-        if (!(fromVoice && prevMeta.genderSource === 'caller' && prevMeta.gender)) {
-          metaUpdates.gender = gender;
-          metaUpdates.genderSource = fromVoice ? 'voice' : 'caller';
+        // A NEW place replaces the old location whole: the ward and LGA come from it (or are left empty), never kept
+        // from the old place, and the old one is kept in previousLocation for staff.
+        const onFile = !!(prevMeta.community || prevMeta.ward || contact.city);
+        const movedTo =
+          onFile &&
+          ((!!communityWords && !same(communityWords, prevMeta.community) && !(!prevMeta.community && !!communityMatch && same(communityMatch.lga, contact.city))) ||
+            (!communityWords && !!statedLga && !!contact.city && !same(statedLga, contact.city)));
+        if (movedTo) {
+          metaUpdates.previousLocation = {
+            community: prevMeta.community ?? null,
+            ward: prevMeta.ward ?? null,
+            lga: contact.city ?? null,
+            until: new Date().toISOString(),
+          };
+          metaUpdates.community = null;
+          metaUpdates.ward = null;
+          metaUpdates.postalCode = null;
         }
-      }
-      if (Object.keys(metaUpdates).length > 0) {
-        updateData.metadata = {
-          ...prevMeta,
-          ...metaUpdates,
-          updatedAt: new Date().toISOString(),
+        const next = {
+          community: communityWords || (movedTo ? '' : prevMeta.community) || '',
+          ward: body.ward?.trim() || communityMatch?.ward || (movedTo ? '' : prevMeta.ward) || '',
+          lga: statedLga || communityMatch?.lga || (movedTo ? '' : contact.city) || '',
         };
-      }
+        const updateData: any = {};
+        if (rawName && !isPlaceholderContactName(rawName)) {
+          updateData.fullName = rawName;
+          metaUpdates.nameNeedsCheck = nameNeedsCheck;
+          metaUpdates.nameSource = 'agent';
+        }
+        if (movedTo && !next.lga) updateData.city = null;
+        if (statedLga || communityMatch) {
+          // The State's spelling when the words name an LGA, so the dashboard and
+          // every report count the same place once; the caller's words otherwise.
+          updateData.city = next.lga;
+        }
+        if (body.ward?.trim() || communityMatch) {
+          metaUpdates.ward = next.ward;
+        }
+        if (communityWords) {
+          metaUpdates.community = communityWords;
+          // The postal code belongs to the community it was mapped from, so a new
+          // community the map does not know leaves none behind.
+          metaUpdates.postalCode = communityMatch?.postalCode ?? null;
+        }
+        if (!shown) {
+          // The record IS the number they gave, so that is the one to use.
+          metaUpdates.phoneConfirmedForFollowUp = true;
+          metaUpdates.alternativePhone = null;
+        } else if (alternative) {
+          // The caller asked to be reached on another number: that one is used.
+          metaUpdates.alternativePhone = normalizePhoneNumber(alternative) || alternative;
+          metaUpdates.phoneConfirmedForFollowUp = false;
+        } else if (body.phoneConfirmedForFollowUp !== undefined) {
+          metaUpdates.phoneConfirmedForFollowUp = yes(body.phoneConfirmedForFollowUp);
+          if (metaUpdates.phoneConfirmedForFollowUp) metaUpdates.alternativePhone = null;
+        } else if (prevMeta.phoneConfirmedForFollowUp === undefined && !prevMeta.alternativePhone) {
+          // Never asked (owner, 24 Dec 2026): the number they are calling from is the one we call back on.
+          metaUpdates.phoneConfirmedForFollowUp = true;
+        }
+        const composedAddress = [
+          body.homeAddress?.trim(),
+          communityWords && !body.homeAddress?.toLowerCase().includes(communityWords.toLowerCase())
+            ? communityWords
+            : null,
+          body.ward?.trim() && !body.homeAddress?.toLowerCase().includes(body.ward.trim().toLowerCase())
+            ? `Ward: ${body.ward.trim()}`
+            : null,
+        ]
+          .filter(Boolean)
+          .join(', ');
+        // A place they are calling from is not their home address: it fills an empty
+        // one, or replaces one this line itself put together from an earlier place.
+        const fromPlace = [prevMeta.community, prevMeta.ward ? `Ward: ${prevMeta.ward}` : null].filter(Boolean).join(', ');
+        const addressIsOurs = !contact.address || contact.address === fromPlace || contact.address === prevMeta.community;
+        if (composedAddress && (body.homeAddress?.trim() || addressIsOurs)) {
+          updateData.address = composedAddress;
+        }
+        if (body.occupation?.trim()) {
+          metaUpdates.occupation = body.occupation.trim();
+        }
+        if (body.preferredLanguage?.trim()) {
+          updateData.preferredLanguage = body.preferredLanguage.trim();
+        }
+        if (body.notes?.trim()) {
+          metaUpdates.lastInquiryNote = body.notes.trim();
+        }
+        // How to address the caller. What they SAID, or staff set, is kept over what their voice suggested.
+        const gender = genderFrom(body.gender);
+        if (gender) {
+          const fromVoice = body.genderSource === 'voice';
+          if (!(fromVoice && checkedGender(prevMeta))) {
+            metaUpdates.gender = gender;
+            metaUpdates.genderSource = fromVoice ? 'voice' : 'caller';
+          }
+        }
+        if (Object.keys(metaUpdates).length > 0) {
+          updateData.metadata = {
+            ...prevMeta,
+            ...metaUpdates,
+            updatedAt: new Date().toISOString(),
+          };
+        }
 
-      const updated = await prisma.contact.update({
-        where: { id: contact.id },
-        data: updateData,
+        return tx.contact.update({ where: { id: contact.id }, data: updateData });
       });
 
       const savedName = updated.fullName && !isPlaceholderContactName(updated.fullName) ? updated.fullName : null;
       // English only, whatever preferredLanguage holds: it is recorded so a
       // desk officer who speaks it can call back, never to change this call.
       // Phase 3 of the Contact Centre script, word for word in substance.
-      const speak = savedName
-        ? `Thank you for providing those details, ${savedName}. Now, how may PLASCHEMA assist you today? Please tell me the reason for your call.`
-        : 'Thank you for providing those details. Now, how may PLASCHEMA assist you today? Please tell me the reason for your call.';
+      // Without the name: a name is never said back to the caller (owner, 24 Dec 2026).
+      const speak = 'Thank you for providing those details. Now, how may PLASCHEMA assist you today? Please tell me the reason for your call.';
 
       // Phase 2 is not finished while part of the location is missing — the
       // caller is asked for the rest before the reason for the call, so the
       // reply hands over the NEXT question rather than moving on.
       const profile = profileOf(updated);
       const stillNeeded = profile.missing.filter((f) => f !== 'fullName');
-      const nextQuestion = !profile.values.community
-        ? profile.values.lga
-          ? `Ask which community in ${profile.values.lga} they are calling from (never ask for postal code or ward — pass community to update-caller-profile so the system maps it automatically).`
-          : 'Ask which community in Plateau State they are calling from (never ask for postal code, ward, or LGA — pass community to update-caller-profile so the system maps it automatically).'
-        : !profile.values.lga
-          ? 'That community was not in the postal code map; ask which Local Government Area of Plateau State it is in. Never ask for a ward.'
-          : !profile.followUp
-            ? 'Ask whether they are comfortable with us using the number they are calling from for follow-up; if not, take another number and read it back.'
-            : null;
+      // Only where they are calling from is asked, once (owner, 24 Dec 2026). Never the ward, community or LGA
+      // separately, never a read-back of the place, and never anything about a phone number.
+      const nextQuestion = !hasLocation(profile) ? 'Ask, word for word: "Where are you calling from?" and save their answer as community, exactly as they say it. Never read it back.' : null;
       const updatedMeta = (updated.metadata as Record<string, any>) || {};
-      // Only when the map supplied the location: a ward the caller said is theirs.
-      const repeatLocationNote = communityMatch && !body.ward?.trim()
-        ? `Mapped ${profile.values.community} to ${profile.values.ward} ward, ${updated.city}. Repeat the community, ward, and LGA warmly to the caller (never say or ask for a postal code). `
-        : '';
+
 
       return {
         ok: true,
@@ -960,11 +969,8 @@ export class AgentToolsService implements OnModuleInit, OnModuleDestroy {
           alternativePhone: updatedMeta.alternativePhone ?? null,
           phoneConfirmedForFollowUp: updatedMeta.phoneConfirmedForFollowUp ?? null,
           stillMissing: stillNeeded,
-          ...(nextQuestion
-            ? { instruction: `Saved. ${repeatLocationNote}Next: ${nextQuestion}` }
-            : repeatLocationNote
-              ? { instruction: repeatLocationNote.trim() }
-              : {}),
+          ...(nameNeedsCheck ? { nameNeedsCheck: true } : {}),
+          ...(nextQuestion ? { instruction: `Saved. Next: ${nextQuestion}` } : {}),
         },
       };
     } catch (e) {
@@ -1340,16 +1346,17 @@ export class AgentToolsService implements OnModuleInit, OnModuleDestroy {
       scheduledFor?: string;
       fullName?: string;
       callbackNumber?: string;
+      /** Ignored since 24 Dec 2026: the call back is on the calling number, never read out. */
       numberConfirmed?: boolean | string;
       /** true when the caller asked to move a callback they already have to a new convenient time. */
       reschedule?: boolean | string;
     }
   ): Promise<ToolResult> {
     try {
-      if (!input?.phoneNumber?.trim()) {
-        return this.failed('request-callback', new Error('no phone number to call back'));
-      }
-      if (!input?.reason?.trim()) {
+      // A hidden number arrives empty: they are asked for one below.
+      if (!input) return this.failed('request-callback', new Error('nothing was asked for'));
+      input = { ...input, phoneNumber: input.phoneNumber?.trim() ?? '' };
+      if (!input.reason?.trim()) {
         return {
           ok: false,
           speak: 'Before I arrange that, could you tell me what the call should be about?',
@@ -1357,31 +1364,20 @@ export class AgentToolsService implements OnModuleInit, OnModuleDestroy {
         };
       }
 
-      // A callback is a promise to ring a specific number. If the model
-      // explicitly reports numberConfirmed=false, prompt it to read the number
-      // back digit by digit and confirm with the caller first.
-      const explicitlyUnconfirmed =
-        input.numberConfirmed === false || String(input.numberConfirmed).toLowerCase() === 'false';
-      const requested = (input.callbackNumber?.trim() || input.phoneNumber).trim();
-      if (explicitlyUnconfirmed) {
-        const digits = normalizePhoneNumber(requested).replace(/\D/g, '');
-        const spoken = digits.split('').join(' ');
-        return {
-          ok: false,
-          speak: input.callbackNumber?.trim()
-            ? `Just to be sure I have it right — I will call you back on ${spoken}. Is that correct?`
-            : `Before I book your call back — shall we call you on the number you are calling from, ${spoken}, or would you prefer a different number?`,
-          data: {
-            reason: 'number_not_confirmed',
-            numberToConfirm: normalizePhoneNumber(requested),
-            instruction:
-              'Read the number back digit by digit and wait for a clear yes. If they give a different number, read THAT one back too. Only then call request-callback again with numberConfirmed=true and callbackNumber set to the confirmed number.',
-          },
-        };
+      // The callback goes to the number they are calling from, never confirmed and never read out (owner,
+      // 24 Dec 2026). Another number only when the caller gave one (now, or saved on an earlier call), or when
+      // theirs does not show and they must give one: asked once, saved as heard.
+      const agency = await this.agencyNumbers(organizationId);
+      const shown = callerNumberShown(input.phoneNumber, agency);
+      const given = input.callbackNumber?.trim() ? normalizePhoneNumber(input.callbackNumber.trim()) || input.callbackNumber.trim() : '';
+      if (!shown && !given) {
+        return { ok: false, speak: '', data: { reason: 'number_not_shown', instruction: `Nothing was booked yet. ${ASK_FOR_A_NUMBER.replace('alternativePhone', 'callbackNumber')}` } };
       }
-      const targetNumber = normalizePhoneNumber(requested);
-
-      const contact = await this.contactFor(organizationId, input.phoneNumber, input.fullName);
+      const contact = await this.contactFor(organizationId, input.phoneNumber, input.fullName, shown ? undefined : given);
+      const savedOther = ((contact.metadata as Record<string, any>) || {}).alternativePhone;
+      const targetNumber = given || (shown && typeof savedOther === 'string' && savedOther.trim() ? normalizePhoneNumber(savedOther) : normalizePhoneNumber(shown ? input.phoneNumber : contact.phoneNumber));
+      const callingNumber = shown && normalizePhoneNumber(input.phoneNumber) === targetNumber;
+      const onNumber = callingNumber ? 'on the number you are calling from' : 'on the number you gave us';
 
       // Remember the caller's stated convenient time on their contact record so
       // later resolution callbacks can honour it automatically.
@@ -1410,12 +1406,12 @@ export class AgentToolsService implements OnModuleInit, OnModuleDestroy {
         const existing = await tx.callbackRequest.findFirst({
           where: {
             organizationId,
-            phoneNumber: { in: phoneNumberVariants(input.phoneNumber) },
+            // By person, not only by number: one booked on another number they gave is still theirs.
+            OR: [{ contactId: contact.id }, { phoneNumber: { in: phoneNumberVariants(shown ? input.phoneNumber : targetNumber) } }],
             status: { in: [...OPEN_CALLBACK_STATUSES] },
           },
           orderBy: { dueAt: 'asc' },
         });
-        const spokenNumber = targetNumber.replace(/\D/g, '').split('').join(' ');
         const wantsMove = input.reschedule === true || /^(true|yes)$/i.test(String(input.reschedule ?? ''));
         if (existing && wantsMove && hasRequestedTime) {
           // The caller asked to move the callback they already have (test call
@@ -1435,7 +1431,7 @@ export class AgentToolsService implements OnModuleInit, OnModuleDestroy {
               dueAt,
               promisedText: schedule.promisedText,
               ...(schedule.preferredTime ? { preferredTime: schedule.preferredTime } : {}),
-              ...(input.callbackNumber?.trim() ? { phoneNumber: targetNumber } : {}),
+              ...(given ? { phoneNumber: targetNumber } : {}),
             },
           });
           await savePreferredTime(schedule.preferredTime);
@@ -1443,7 +1439,7 @@ export class AgentToolsService implements OnModuleInit, OnModuleDestroy {
             ok: true,
             speak:
               `I have moved your callback, reference ${spokenReference(callbackReference(moved))}. ` +
-              `Someone will call you back ${schedule.promisedText.toLowerCase()} on ${spokenNumber}.`,
+              `Someone will call you back ${schedule.promisedText.toLowerCase()} ${onNumber}.`,
             data: {
               callbackId: moved.id,
               reference: callbackReference(moved),
@@ -1455,7 +1451,7 @@ export class AgentToolsService implements OnModuleInit, OnModuleDestroy {
           };
         }
         if (existing) {
-          if (input.callbackNumber?.trim() && existing.phoneNumber !== targetNumber) {
+          if (given && existing.phoneNumber !== targetNumber) {
             await tx.callbackRequest.update({
               where: { id: existing.id },
               data: { phoneNumber: targetNumber },
@@ -1465,7 +1461,7 @@ export class AgentToolsService implements OnModuleInit, OnModuleDestroy {
             ok: true,
             speak:
               `You already have a callback booked, reference ${spokenReference(callbackReference(existing))}, ` +
-              `${existing.promisedText.toLowerCase()} on ${spokenNumber}. I have not booked a second one.`,
+              `${existing.promisedText.toLowerCase()} ${onNumber}. I have not booked a second one.`,
             data: {
               callbackId: existing.id,
               reference: callbackReference(existing),
@@ -1508,7 +1504,7 @@ export class AgentToolsService implements OnModuleInit, OnModuleDestroy {
           ok: true,
           speak:
             `That is arranged — your reference is ${spokenReference(callbackReference(row))}. ` +
-            `Someone will call you back ${schedule.promisedText.toLowerCase()} on ${spokenNumber}.`,
+            `Someone will call you back ${schedule.promisedText.toLowerCase()} ${onNumber}.`,
           data: {
             callbackId: row.id,
             reference: callbackReference(row),
@@ -1547,7 +1543,7 @@ export class AgentToolsService implements OnModuleInit, OnModuleDestroy {
       anonymous?: boolean | string;
       summary?: string;
       summaryConfirmed?: boolean | string;
-      /** When the calling number does not show: the number they gave, read back. */
+      /** When the calling number does not show: the number they gave, saved as heard (never read back). */
       alternativePhone?: string;
       alternativePhoneConfirmed?: boolean | string;
       /** This call, so its record can be attached to the case when it ends. */
@@ -1563,19 +1559,7 @@ export class AgentToolsService implements OnModuleInit, OnModuleDestroy {
       // A citizen reporting an attack, fire, flood or injury needs two things a
       // callback does not give them: the right emergency number NOW, and a
       // record an officer can act on without phoning back to ask "where?".
-      const SECURITY = /attack|gunmen|gunman|bandit|kidnap|abduct|shoot|shot |killed|killing|robber|armed|raid|riot|violence|clash|mob|assault|rape|stab|burn(ed|t) down|arson|invad/i;
-      const FIRE = /\bfire\b|explosion|gas leak|inferno/i;
-      const DISASTER = /flood|collapse|landslide|storm|windstorm|rainstorm|erosion/i;
-      const MEDICAL = /bleeding|unconscious|not breathing|labou?r|accident|crash|injur|dying|poison|snake ?bite/i;
-      const wordsSay = SECURITY.test(text)
-        ? 'security'
-        : FIRE.test(text)
-        ? 'fire'
-        : DISASTER.test(text)
-        ? 'disaster'
-        : MEDICAL.test(text)
-        ? 'medical'
-        : null;
+      const wordsSay = incidentKind(text);
       const ongoing = yes(input.isOngoing);
 
       // The words alone are not enough once the agent has named the area
@@ -1600,6 +1584,26 @@ export class AgentToolsService implements OnModuleInit, OnModuleDestroy {
       // one exception is an emergency still happening: someone in danger is not
       // asked to approve a summary first.
       const activeEmergency = !!kind && ongoing;
+
+      // A medical emergency is advised, never registered (owner, 24 Dec 2026): PLASCHEMA cannot send help, and a
+      // reference number sounds as if somebody is coming. A facility refusing care, or asking for money first, is a
+      // complaint about a PLASCHEMA service and is registered below, urgent or not.
+      const namedMedical = /\bmedical emergency\b/i.test(input.category ?? '');
+      const aboutAService = isIntegrityReport(text, cls.category) || (COMPLAINT_AREAS.has(cls.category) && !namedMedical);
+      if ((namedMedical || (kind === 'medical' && ongoing)) && !aboutAService) {
+        return {
+          ok: false,
+          speak: '',
+          data: {
+            filed: false,
+            instruction:
+              'Nothing was registered: a medical emergency is not reported on this line, and nobody is sent. Tell the caller, in ' +
+              'their language: call 112 now, or get to the nearest hospital at once; any PLASCHEMA-accredited hospital must see ' +
+              'them without a referral letter. Do not ask for an address or any other detail, and give no reference number. ' +
+              'Only if a hospital or clinic refused them care or asked for money first, take that as a complaint about the facility.',
+          },
+        };
+      }
       if (!yes(input.summaryConfirmed) && !activeEmergency) {
         return {
           ok: false,
@@ -1629,12 +1633,12 @@ export class AgentToolsService implements OnModuleInit, OnModuleDestroy {
 
       // A report is filed against the person who made it. When the number this
       // call comes from does not show (withheld, or our own line on a
-      // forwarded call), that is the number they gave and confirmed — never our
+      // forwarded call), that is the number they gave — never our
       // own line, which would file everyone's reports under one "person".
       const agency = await this.agencyNumbers(organizationId);
       const shown = callerNumberShown(input.phoneNumber, agency);
       const given = (input.alternativePhone ?? '').trim();
-      if (!shown && !(given && yes(input.alternativePhoneConfirmed))) {
+      if (!shown && !given) {
         return {
           ok: false,
           speak: '',
@@ -1653,9 +1657,6 @@ export class AgentToolsService implements OnModuleInit, OnModuleDestroy {
       const contactMeta = (contact.metadata as Record<string, any>) || {};
       const reachOn = shown ? input.phoneNumber : contact.phoneNumber;
       const followUpPhone = (contactMeta.alternativePhone as string) || reachOn;
-      const callerDisplayName =
-        input.fullName?.trim() ||
-        (!isPlaceholderContactName(contact.fullName) ? contact.fullName : null);
 
       // A citizen reporting that they were asked for money, refused service or
       // mistreated is a service-integrity complaint at ANY agency, not only a
@@ -1663,7 +1664,7 @@ export class AgentToolsService implements OnModuleInit, OnModuleDestroy {
       // wording is gone. What the citizen is told names no scheme, no card and
       // no helpline the agency may not have.
       const isIntegrityComplaint =
-        !kind && /extortion|illegal|bribe|demand|money|cash|pay|refus|deny|denied|stockout|mistreat/i.test(text);
+        !kind && isIntegrityReport(text, cls.category);
 
       const priority = kind || isIntegrityComplaint ? TicketPriority.URGENT : TicketPriority.HIGH;
       const subject = kind
@@ -1679,6 +1680,7 @@ export class AgentToolsService implements OnModuleInit, OnModuleDestroy {
       const where = [community, ward ? `${ward} ward` : null, lga].filter(Boolean).join(', ');
       const urgentMedical = yes(input.urgentMedicalAttention);
 
+      const anonymous = yes(input.anonymous) || wantsAnonymity(text);
       const details = [
         input.description,
         `Sector / Classification: ${sector}`,
@@ -1693,16 +1695,19 @@ export class AgentToolsService implements OnModuleInit, OnModuleDestroy {
         urgentMedical ? 'Somebody needs URGENT medical attention.' : null,
         kind ? `Still ongoing: ${ongoing ? 'YES' : 'no / unknown'}` : null,
         input.victimsOrInjuries ? `Victims / injuries: ${input.victimsOrInjuries}` : null,
-        shown
+        // The case names nobody when the caller asked for that: the number stays on
+        // the contact, which only those allowed to identify the reporter can open.
+        anonymous
+          ? null
+          : shown
           ? `Reported by phone: ${input.phoneNumber}${followUpPhone !== input.phoneNumber ? ` (Follow-up phone: ${followUpPhone})` : ''}`
-          : `Reported by phone: calling number not shown; reachable on ${reachOn} (given and confirmed on the call)`,
+          : `Reported by phone: calling number not shown; reachable on ${reachOn} (given on the call)`,
       ]
         .filter(Boolean)
         .join('\n');
 
       // Classified (above) the way the WhatsApp engine classifies, so a report
       // counts under the same category whichever way it arrived.
-      const anonymous = yes(input.anonymous) || wantsAnonymity(text);
       const stage = cls.category === 'other' ? 'RECEIVED' : 'CLASSIFIED';
 
       const ticket = await this.crm.createTicket(organizationId, {
@@ -1756,7 +1761,7 @@ export class AgentToolsService implements OnModuleInit, OnModuleDestroy {
             isEscalated: true,
             incidentKind: kind,
             instruction:
-              'Say the reference and the contacts, and give the caller CONFIDENCE the way a calm, experienced officer would: thank them for reporting, tell them their report is on record and flagged urgent with the State team, explain which agency does what (Operation Enduring Peace = military joint task force that responds to attacks and communal violence; Operation Rainbow = State early-warning/community security network that passes threats to the forces; Police = crimes such as robbery and kidnapping; Fire Service = fires; SEMA = floods/disasters; 112 = reaches all of them), remind them that reporting quickly and giving exact location is what gets help moving, and tell them to quote the reference. Be warm and steady, not scripted. Do NOT promise police, soldiers or rescue will arrive by a certain time. Offer a confirmed-number callback only if they want a follow-up. Never ask them to repeat details they already gave.',
+              'Say the reference and the contacts, and give the caller CONFIDENCE the way a calm, experienced officer would: thank them for reporting, tell them their report is on record and flagged urgent for the PLASCHEMA team to act on, and that only a call to 1 1 2 or the emergency number reaches the responders: nothing here alerts them, so never say the report was sent to an agency or that an agency has it. Say that once only, kindly. Explain which agency does what (Operation Enduring Peace = military joint task force that responds to attacks and communal violence; Operation Rainbow = State early-warning/community security network that passes threats to the forces; Police = crimes such as robbery and kidnapping; Fire Service = fires; SEMA = floods/disasters; 112 = reaches all of them), remind them that reporting quickly and giving exact location is what gets help moving, and tell them to quote the reference. Be warm and steady, not scripted. Do NOT promise police, soldiers or rescue will arrive by a certain time. Offer a callback only if they want a follow-up. Never ask them to repeat details they already gave.',
           },
         };
       }
@@ -1774,7 +1779,7 @@ export class AgentToolsService implements OnModuleInit, OnModuleDestroy {
       // case to that office, an officer refers it.
       return {
         ok: true,
-        speak: reportRegisteredReply(ticket.ticketNumber, callerDisplayName),
+        speak: reportRegisteredReply(ticket.ticketNumber),
         data: {
           ticketId: ticket.id,
           ticketNumber: ticket.ticketNumber,

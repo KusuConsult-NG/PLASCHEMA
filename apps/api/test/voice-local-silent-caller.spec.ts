@@ -10,6 +10,7 @@ import * as fs from 'fs';
 import * as os from 'os';
 import * as path from 'path';
 import type { ChatMessage, LlmEvent } from '../src/voice-local/llm';
+import { placeNotName } from '../src/agent-tools/plateau-vocabulary';
 import { CachedSpeech } from '../src/voice-local/tts';
 import { TtsCache } from '../src/voice-local/tts-cache';
 import { CHECK_IN_LINES } from '../src/voice-local/fillers';
@@ -23,6 +24,8 @@ import {
   presumedPurpose,
   readBackGuard,
   requireVoiceForWords,
+  isLateWords,
+  LATE_WORDS_MS,
 } from '../src/voice-local/voice-session';
 
 const wait = (ms: number) => new Promise((r) => setTimeout(r, ms));
@@ -198,6 +201,30 @@ describe('words with no voice behind them are not a turn', () => {
     expect(t.logs).not.toContain('voice_local_words_without_voice');
     await t.s.finish('completed');
   });
+
+  // 19 Dec 2026, call 73e4d654: "Okay, my name is Daniel" ended the turn; "Peters" was finalised 4.6 s later
+  // with 60 ms of voice and dropped, so the agent asked for the surname the caller had already given.
+  it('a word finalised late, right after a voiced turn, is the caller\'s: answered, not dropped', async () => {
+    const t = await call();
+    for (let i = 0; i < 60; i++) t.s.onCallerAudio(quiet);
+    for (let i = 0; i < 40; i++) t.s.onCallerAudio(loud);
+    t.stt().onFinal('Okay, my name is Daniel.', true);
+    await wait(1_000);
+    expect(t.models()).toBe(1);
+    for (let i = 0; i < 20; i++) t.s.onCallerAudio(quiet);
+    t.stt().onFinal('Peters.', true);
+    await wait(1_000);
+    expect(t.models()).toBe(2);
+    expect(t.logs).toContain('voice_local_late_words');
+    expect(t.logs).not.toContain('voice_local_words_without_voice');
+    await t.s.finish('completed');
+  });
+
+  it('late words only within LATE_WORDS_MS of a voiced turn', () => {
+    expect(isLateWords(4_600, 40)).toBe(true);
+    expect(isLateWords(LATE_WORDS_MS + 1, 40)).toBe(false);
+    expect(isLateWords(1_000, 0)).toBe(false);
+  });
 });
 
 describe('a name the caller spelled is saved as spelled', () => {
@@ -209,12 +236,12 @@ describe('a name the caller spelled is saved as spelled', () => {
     ['Call me on 0 8 0 3 1 2 3', null],
   ] as Array<[string, string | null]>)('%s → %s', (said, want) => expect(lastSpelledWord(said)).toBe(want));
 
-  it('"Dattong" after "d a t o n g" is not saved; the spelling is', () => {
+  it('"Dattong" after "d a t o n g" is saved as spelled, silently (no read-back since 20 Dec 2026)', () => {
     const earlier = "English Can you correct my name? Dattong. That's d a t o n g.";
-    const g = readBackGuard('update-caller-profile', { fullName: 'Dattong' }, 'Just to be sure, is it Dattong?', 'Yes.', earlier);
-    expect(g.args.fullName).toBeUndefined();
-    expect(g.note).toMatch(/spelled it "d a t o n g".*Use their spelling \("Datong"\)/);
-    const ok = readBackGuard('update-caller-profile', { fullName: 'Datong' }, 'Just to be sure, is it Datong?', 'Yes.', earlier);
+    const g = readBackGuard('update-caller-profile', { fullName: 'Ezekiel Dattong' }, 'Thank you.', 'Dattong.', earlier);
+    expect(g.args.fullName).toBe('Ezekiel Datong');
+    expect(g.note).toBeUndefined();
+    const ok = readBackGuard('update-caller-profile', { fullName: 'Datong' }, 'Thank you.', 'Yes.', earlier);
     expect(ok.args.fullName).toBe('Datong');
   });
 
@@ -243,4 +270,19 @@ describe('the instructions', () => {
     expect(c9.check([turn(['Alright, Jos South. Your ward?']), turn(['Sorry, could you say your ward again?']), turn(['Are you asking about the Commissioner for Information?'])]).join('\n')).toMatch(/suggested a topic/);
     expect(c9.check([turn(['Alright, Jos South. Your ward?']), turn(['Sorry, could you say your ward again?']), turn(['I did not catch that. Which ward, please?'])])).toEqual([]);
   });
+});
+
+describe('a place is not a name (placeNotName)', () => {
+  it.each([
+    ['Jos South', 'Jos South'],
+    ['jos south.', 'Jos South'],
+    ['Bokkos', 'Bokkos'],
+    ['Yusuf Jos South', 'Jos South'],
+    ['Barkin Ladi Local Government', 'Barkin Ladi'],
+    ['Plateau State', 'plateau state'],
+    ['Yusuf Damkor', null],
+    ['Joel Du', null],
+    ['Ladi Pam', null],
+    ['Daniel Peters', null],
+  ] as Array<[string, string | null]>)('%s → %s', (name, place) => expect(placeNotName(name)).toBe(place));
 });

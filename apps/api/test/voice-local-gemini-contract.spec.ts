@@ -263,7 +263,8 @@ describe('every request to Gemini is one Gemini accepts', () => {
       ['English.', 'I want to report a bad road in Bukuru.', 'No, that is all.'],
       ['Pidgin.', 'Abeg, water no dey for our area.', 'Na so.'],
       ['Abeg make we use Pidgin, our road don spoil.', 'Na Bukuru.'],
-      ['I want to report a bad road in Bukuru.', 'Gyel B.'],
+      // No language chosen: it is asked twice more, then the model answers.
+      ['I want to report a bad road in Bukuru.', 'Gyel B.', 'The road is very bad near the market.', 'It is near the market.'],
     ]) {
       const gem = fakeGemini();
       await call(gem, async (say) => {

@@ -1,6 +1,9 @@
 # Fly.io deployment manifest for PLASCHEMA Helpline API (@ace/api)
 app = "plaschema-api"
 primary_region = "lhr"
+# A machine being replaced finishes saving the calls in progress first (LocalVoiceService.onModuleDestroy); Fly allows 5 s unless told.
+kill_signal = "SIGINT"
+kill_timeout = "30s"
 
 [build]
   dockerfile = "Dockerfile.api"

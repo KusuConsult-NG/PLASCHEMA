@@ -206,6 +206,27 @@ export function prepareGeminiMessages(messages: ChatMessage[]): ChatMessage[] {
 }
 
 const TRANSIENT_LLM_STATUSES = new Set([500, 502, 503, 504]);
+/** Codes OpenAI sends in a failed stream when the fault is on its side, and asking again may well succeed. */
+const PROVIDER_BUSY_CODES = new Set(['server_is_overloaded', 'server_error']);
+const BUSY_RETRY_WAIT_MS = 300;
+
+/** A reply the provider gave up on because it was overloaded, over its per-minute limit, or failed on its side. */
+class ProviderBusyError extends Error {
+  constructor(readonly code: string, message: string) {
+    super(message);
+  }
+}
+
+/**
+ * How long to wait before asking again after a full per-minute allowance, or null when asking again is no use: no
+ * credit left, or a wait no caller should sit through. OpenAI names the wait ("Please try again in 10ms").
+ */
+function rateLimitWaitMs(text: string): number | null {
+  if (!/rate_limit_exceeded|rate limit reached/i.test(text)) return null;
+  const m = /try again in\s+(?:(\d+)m(?!s))?\s*(?:([\d.]+)(ms|s))?/i.exec(text);
+  const named = m ? Number(m[1] ?? 0) * 60_000 + Number(m[2] ?? 0) * (m[3]?.toLowerCase() === 's' ? 1_000 : 1) : 0;
+  return named > 1_500 ? null : named + BUSY_RETRY_WAIT_MS;
+}
 
 function waitAbortable(ms: number, signal: AbortSignal): Promise<void> {
   if (signal.aborted) return Promise.resolve();
@@ -423,12 +444,18 @@ async function* streamResponses(
     });
   let res = await doFetch();
   // The same single fast retry as Chat Completions, before anything is heard and before any tool runs.
-  if (!res.ok && !signal.aborted && TRANSIENT_LLM_STATUSES.has(res.status)) {
+  if (!res.ok && !signal.aborted) {
+    const status = res.status;
     const text = await res.text().catch(() => '');
-    // eslint-disable-next-line no-console
-    console.warn(`voice_local_llm_retry status=${res.status} model=${model} reason=${text.replace(/\s+/g, ' ').slice(0, 120)}`);
-    await waitAbortable(300, signal);
-    if (!signal.aborted) res = await doFetch();
+    const limited = status === 429 ? rateLimitWaitMs(text) : null;
+    if (TRANSIENT_LLM_STATUSES.has(status) || limited !== null) {
+      // eslint-disable-next-line no-console
+      console.warn(`voice_local_llm_retry status=${status} model=${model} reason=${text.replace(/\s+/g, ' ').slice(0, 120)}`);
+      await waitAbortable(limited ?? BUSY_RETRY_WAIT_MS, signal);
+      if (!signal.aborted) res = await doFetch();
+    } else {
+      res = new Response(text, { status, statusText: res.statusText });
+    }
   }
   guard.touch();
   if (!res.ok || !res.body) {
@@ -488,7 +515,10 @@ async function* streamResponses(
           const u = readUsage(ev.response?.usage);
           if (u && onUsage) onUsage(u);
           const err = ev.response?.error ?? ev.error ?? ev;
-          throw new Error(`Language model failed: ${String(err?.code ?? '')} ${String(err?.message ?? '').slice(0, 200)}`.trim());
+          const code = String(err?.code ?? '');
+          const message = `Language model failed: ${code} ${String(err?.message ?? '').slice(0, 200)}`.trim();
+          if (PROVIDER_BUSY_CODES.has(code) || rateLimitWaitMs(message) !== null) throw new ProviderBusyError(code, message);
+          throw new Error(message);
         }
         default:
           break;
@@ -502,11 +532,12 @@ async function* streamResponses(
 }
 
 /**
- * One model turn, on the Responses API or Chat Completions as the model needs. Two failures that used to leave the
+ * One model turn, on the Responses API or Chat Completions as the model needs. Three failures that used to leave the
  * caller in silence (audit of 14 Dec 2026) are handled here, each by asking once more while the caller has heard
  * nothing of this reply, then by an error (the call fails over, as on any model failure):
  * - a request that sends nothing for llmStallMs() (no response, or a stream that stops);
- * - a refusal with no words and no tool call (its text is never spoken).
+ * - a refusal with no words and no tool call (its text is never spoken);
+ * - a reply OpenAI gives up on because it is busy or over its per-minute limit (24 Dec 2026).
  */
 export async function* streamChat(
   messages: ChatMessage[],
@@ -542,6 +573,12 @@ export async function* streamChat(
           continue;
         }
         throw new Error(`Language model stalled: nothing for ${ms} ms`);
+      }
+      if (err instanceof ProviderBusyError && !yielded && attempt === 1 && !signal.aborted) {
+        // eslint-disable-next-line no-console
+        console.warn(`voice_local_llm_busy_retry model=${model} code=${err.code}`);
+        await waitAbortable(rateLimitWaitMs(err.message) ?? BUSY_RETRY_WAIT_MS, signal);
+        if (!signal.aborted) continue;
       }
       throw err;
     } finally {
@@ -733,9 +770,22 @@ export const TITLE_ABBREVIATIONS = new Set([
 ]);
 
 /**
+ * An initial in a titled name: "Honourable Peter I. Gwom", "Mr. J. B. Dakup". Cut there, the caller heard "is Honourable
+ * Peter I." and never the surname (22 Dec 2026). Only after a title: "You are in Gyel B." (a ward) ends its sentence.
+ */
+const INITIAL_IN_NAME = new RegExp(
+  `(?:^|\\s)(?:${[...TITLE_ABBREVIATIONS].join('|')}|honou?rable|doctor|engineer|mister|professor|barrister|comrade|architect|pharmacist|governor|chief|sir|lady)\\.?\\s` +
+    `(?:\\p{L}[\\p{L}'’-]*\\.?\\s){0,3}\\p{L}$`,
+  'iu',
+);
+
+/** Initials in a place's name: "from D. B. Zang Junction", "through F. S. Atahiru Drive". Not a spelled "dot N G." */
+const INITIAL_IN_PLACE = /(?:\b(?:from|through|to|at|along|by|near|of|on|in|the|and|with)|(?:^|\s)\p{Lu}\.)\s\p{Lu}$/u;
+
+/**
  * Where the first sentence in `buf` ends (the index just past its . ! or ?),
  * when whitespace follows it; -1 when none has ended yet. A full stop after a
- * title is not an end.
+ * title or an initial is not an end.
  */
 export function sentenceEnd(buf: string): number {
   const re = /[.!?](?=\s)/g;
@@ -744,6 +794,7 @@ export function sentenceEnd(buf: string): number {
     if (buf[m.index] === '.') {
       const word = /([\p{L}]+)$/u.exec(buf.slice(0, m.index))?.[1]?.toLowerCase();
       if (word && TITLE_ABBREVIATIONS.has(word)) continue;
+      if (/(?:^|\s)\p{Lu}$/u.test(buf.slice(0, m.index)) && (INITIAL_IN_NAME.test(buf.slice(0, m.index)) || INITIAL_IN_PLACE.test(buf.slice(0, m.index)))) continue;
     }
     return m.index + 1;
   }

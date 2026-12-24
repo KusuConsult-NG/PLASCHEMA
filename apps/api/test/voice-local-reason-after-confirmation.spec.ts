@@ -77,7 +77,8 @@ describe('the reason-for-call question after a returning caller confirms who the
     // 14 Dec 2026, conversation check: "English." then "Yes, I am." — the safeguard counted the caller's turns and
     // stayed out, so "Thank you, Steven." was left in silence.
     const t = await call({ replies: ['Thank you, Steven.'], callerSays: ['English.', 'Yes, I am.'], nameOnFile: true, askLanguage: true });
-    expect(t.heard).toMatch(/Thank you, Steven\. Now, how may Plas-cheh-ma assist you today\?/);
+    // Since 24 Dec 2026 the line answers this "yes" itself, with the script's own words and no wait for the model.
+    expect(t.heard).toBe('Thank you for confirming that. Now, how may Plas-cheh-ma assist you today? Please tell me the reason for your call.');
   });
 
   it('a reply that already asks something gets nothing added', async () => {

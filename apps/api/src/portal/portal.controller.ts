@@ -1,3 +1,4 @@
+import { HELPLINE_NUMBERS } from '../helpline';
 import { BadRequestException, Body, Controller, Get, NotFoundException, Param, Post, Query } from '@nestjs/common';
 import { Throttle } from '@nestjs/throttler';
 import {
@@ -65,7 +66,7 @@ export class PortalController {
 
     return {
       agencyName: org.name,
-      helpline: '0700-700-1111',
+      helpline: HELPLINE_NUMBERS,
       lgas: PLATEAU_LGAS,
       services,
       faqs,

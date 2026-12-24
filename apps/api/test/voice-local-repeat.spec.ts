@@ -14,6 +14,7 @@ import { TtsCache } from '../src/voice-local/tts-cache';
 import { holdAfterMs, repeatOrCheckIn, VoiceSession } from '../src/voice-local/voice-session';
 import { ALL_FILLERS, ALL_HAUSA_FILLERS, ALL_PIDGIN_FILLERS, HAUSA_HOLD_LINES, HOLD_LINES, LOOKUP_LINES, PIDGIN_HOLD_LINES, holdPool, THANKS_LINES } from '../src/voice-local/fillers';
 
+
 jest.setTimeout(30_000);
 
 describe('a repeat is told from new words', () => {
@@ -238,7 +239,7 @@ describe('on a call (after the 30 Nov 2026 revert of #193)', () => {
     }
   }, 60_000);
 
-  it('one filler per reply: no hold line, whatever LOCAL_VOICE_HOLD_AFTER_MS says, and the one filler is a thank-you', async () => {
+  it('one filler per reply: no hold line unless LOCAL_VOICE_HOLD_LINES=on, whatever LOCAL_VOICE_HOLD_AFTER_MS says, and the one filler is a thank-you', async () => {
     const saved = process.env.LOCAL_VOICE_HOLD_AFTER_MS;
     try {
       delete process.env.LOCAL_VOICE_HOLD_AFTER_MS;

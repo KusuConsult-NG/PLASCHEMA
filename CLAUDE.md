@@ -2,7 +2,7 @@
 
 This project is the **PLASCHEMA Helpline**: the AI customer assistant (voice and WhatsApp) for the
 **Plateau State Contributory Healthcare Management Agency** (`https://plaschema.pl.gov.ng`, helpline
-`0700-700-1111`, email `info@plaschema.pl.gov.ng`).
+`0700-700-1111` or `0700-257-4222`, email `info@plaschema.pl.gov.ng`).
 
 It serves PLASCHEMA's **enrollees and prospective enrollees**: enrolment, plans and premiums,
 accredited facilities, ID cards, status checks, and complaints about facilities. It is **not** the
@@ -23,5 +23,6 @@ Read and obey **`AGENTS.md`** in full before making any code, infrastructure, or
 - [ ] **Protect voice invariants:** call ceiling, Spitch punctuation stripping, `SpitchTts` semaphore and circuit breaker, filler rule (see `AGENTS.md` §2).
 - [ ] **Protect Docker builds & secrets:** Never commit `server.env`, `bridge.env`, or credentials.
 - [ ] **Model changes:** never change `LOCAL_VOICE_LLM_MODEL` / `LLM_BASE_URL` / the model key without running `conversation-check.js` against the real model.
+- [ ] **Caller details (24 Dec 2026):** a name, a place or a phone number is saved as heard and NEVER read back, confirmed or spelled. "Where are you calling from?" is one question, word for word. Callbacks go to the number they are calling from, never read out. A woman is "ma", never "madam". See `AGENTS.md` §2.
 - [ ] **Verify before claiming done:** Run `npm --workspace=@ace/api run build` and the Jest suites, and confirm green CI before recommending deployment or live test calls.
 - [ ] **Honest reporting:** Never fabricate test outputs, figures, premiums, facility lists or vendor claims. Separate what was verified from what PLASCHEMA must confirm.

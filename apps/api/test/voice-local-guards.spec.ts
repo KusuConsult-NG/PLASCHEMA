@@ -25,7 +25,12 @@ import {
   stillSpelling,
   unconfirmedReport,
   VoiceSession,
+  sameClosingAsBefore,
+  wordsWithSave,
 } from '../src/voice-local/voice-session';
+import { MORE_LINES, nextMoreLine } from '../src/voice-local/fillers';
+import { localToolDefinitions, SAY_WITH_SAVE_DESCRIPTION } from '../src/voice-local/voice-tools';
+import { assistantStaticLines, hausaStaticLines } from '../src/voice-local/prerender';
 import { reviewItems, renderReview, KNOWN_TROUBLE } from '../src/voice-local/pronunciation-review';
 import { callSystemPrompt, scriptForCaller } from '../src/voice-local/call-setup';
 import { PLATEAU_LGAS } from '@ace/database';
@@ -128,19 +133,7 @@ describe('helpers', () => {
     expect(unconfirmedReport('create-ticket', { summaryConfirmed: true, isOngoing: true }, "A'a, har yanzu suna harbi")).toBeNull();
   });
 
-  it('enforces number and location read-backs in Hausa and Pidgin too', () => {
-    const hausaReadBack = 'Za mu kira ka a sifili takwas sifili uku, daya biyu uku, hudu biyar sifili sifili. Haka ne?';
-    expect(readBackGuard('request-callback', { numberConfirmed: true }, hausaReadBack, 'Eh, haka ne.').note).toBeUndefined();
-    expect(readBackGuard('request-callback', { numberConfirmed: true }, hausaReadBack, "A'a, ba wannan ba.").args.numberConfirmed).toBe(false);
-    expect(readBackGuard('request-callback', { numberConfirmed: true }, 'Za mu kira ka a lambar ka?', 'Eh.').args.numberConfirmed).toBe(false);
-    expect(
-      readBackGuard(
-        'update-caller-profile',
-        { community: 'Rantya', ward: 'Rantya', lga: 'Jos North', locationConfirmed: true },
-        'Kana Rantya, gundumar Rantya, Jos North. Daidai ne?',
-        'Ba haka ba, Gyel B ne.',
-      ).args.locationConfirmed,
-    ).toBeUndefined();
+  it('reads a number spelled in Hausa as still being spelled', () => {
     expect(stillSpelling('sifili takwas sifili uku', 'Don Allah faɗi lambar wayar da za mu kira ka.')).toBe(true);
   });
 
@@ -155,36 +148,13 @@ describe('helpers', () => {
     expect(agentWordsBeforeCaller([{ role: 'user', content: 'Hi' }])).toBe('');
   });
 
-  it('a callback is booked only after the number was read back and not refused', () => {
-    expect(readBackGuard('request-callback', { numberConfirmed: true }, 'Shall we call you on your number?', 'Yes').args.numberConfirmed).toBe(false);
-    expect(readBackGuard('request-callback', { numberConfirmed: true }, 'Is it 0 8 0 3 1 2 3 4 5 0 0?', 'Yes, that is right.').note).toBeUndefined();
-    expect(readBackGuard('request-callback', { numberConfirmed: true }, 'Is it 0 8 0 3 1 2 3 4 5 0 0?', 'No, it is another one.').args.numberConfirmed).toBe(false);
-    expect(readBackGuard('request-callback', { numberConfirmed: false }, '', 'Yes').note).toBeUndefined(); // asking for the number is the first step
-  });
-
-  it("a hidden-number caller's number is saved only once they heard it read back; the rest of the save goes ahead", () => {
-    const held = readBackGuard('update-caller-profile', { lga: 'Jos South', alternativePhone: '08031234567', alternativePhoneConfirmed: true }, 'Could you give me a number?', 'It is 0803 123 4567.');
-    expect(held.args).toEqual({ lga: 'Jos South' });
-    expect(held.note).toMatch(/NOT saved.*0 8 0 3 1 2 3 4 5 6 7/);
-    const kept = readBackGuard('update-caller-profile', { alternativePhone: '08031234567', alternativePhoneConfirmed: true }, 'Let me read that back: 0803 123 4567. Is that correct?', 'Yes, that is correct.');
-    expect(kept.args.alternativePhoneConfirmed).toBe(true);
-  });
-
-  it('a location is marked confirmed only after it was read back and not refused (both cheaper models saved it with the read-back)', () => {
-    const loc = { community: 'Rantya', ward: 'Rantya', lga: 'Jos North', locationConfirmed: true };
-    const early = readBackGuard('update-caller-profile', loc, 'Are you still calling from Kabong, Jos South?', "No. I'm now calling from Rantya, Rantya ward, still in Jos North.");
-    expect(early.args).toEqual({ community: 'Rantya', ward: 'Rantya', lga: 'Jos North' }); // the flag goes; the tool then asks for the read-back
-    expect(early.note).toMatch(/NOT marked confirmed/);
-    const readBack = readBackGuard('update-caller-profile', loc, 'So you are now in Rantya, Rantya ward, Jos North. Is that correct?', "Yes, that's correct.");
-    expect(readBack.args).toEqual(loc);
-    expect(readBack.note).toBeUndefined();
-    expect(readBackGuard('update-caller-profile', loc, 'So you are in Rantya, Rantya ward, Jos North?', 'No, Gyel B.').args.locationConfirmed).toBeUndefined();
-  });
-
-  it('a number is never saved unconfirmed, and never one the caller did not hear', () => {
-    const g = readBackGuard('update-caller-profile', { lga: 'Jos South', alternativePhone: '08012345678' }, 'Which LGA?', 'Jos South.');
-    expect(g.args).toEqual({ lga: 'Jos South' });
-    expect(g.note).toMatch(/NOT saved.*0 8 0 1 2 3 4 5 6 7 8/);
+  // Owner's rule, 20 Dec 2026: names, places and numbers are saved as heard and never read back;
+  // staff correct them in the call review. The guard holds nothing back any more.
+  it('holds back no callback, number, location or name for want of a read-back', () => {
+    expect(readBackGuard('request-callback', { reason: 'officer' }, 'A desk officer will call you back.', 'Okay.')).toEqual({ args: { reason: 'officer' } });
+    const save = { lga: 'Jos South', alternativePhone: '08031234567', community: 'Rantya', fullName: 'Joy Sunday' };
+    expect(readBackGuard('update-caller-profile', save, 'Could you give me a number?', 'It is 0803 123 4567.')).toEqual({ args: save });
+    expect(readBackGuard('update-caller-profile', save, 'Where are you calling from?', 'No.')).toEqual({ args: save });
   });
 
   it('a knowledge answer comes with how to speak it: three at a time, or no answer and a callback offer', () => {
@@ -342,6 +312,85 @@ describe('helpers', () => {
     expect(rounds).toBe(1);
   });
 
+  // 19 Dec 2026, call 73e4d654: the first part of a sentence, cut at its comma to speak sooner, was held (facts not in
+  // the search result) and the rest was spoken alone: the caller heard "including in Barkin Ladi." out of nowhere.
+  it('when the first part of a sentence is held, the rest of that sentence is not heard either', async () => {
+    const result = { ok: true, speak: 'Operation Rainbow coordinates community patrols.', data: { found: true } };
+    const { s, say } = await session((m) => {
+      const last = m[m.length - 1];
+      if (last.role === 'tool') {
+        return [{ type: 'text', delta: 'The state deployed 600 officers under Operation Rainbow last year, including in Barkin Ladi. Operation Rainbow coordinates community patrols.' }];
+      }
+      if (last.role === 'user' && /Note from the system/.test(String(last.content))) return [{ type: 'text', delta: 'Operation Rainbow coordinates community patrols.' }];
+      return [call('search-knowledge', { query: 'security' })];
+    }, (name) => (name === 'search-knowledge' ? result : { ok: true }));
+    await say('What has the government done about security in Barkin Ladi?');
+    const heard = s.transcript.filter((t: any) => t.role === 'agent').map((t: any) => t.message).join(' | ');
+    expect(heard).not.toMatch(/including in Barkin Ladi/);
+    expect(heard).not.toMatch(/600/);
+    expect(heard).toMatch(/Operation Rainbow coordinates community patrols/);
+    await s.finish('completed');
+  });
+
+  // 19 Dec 2026, 11:53 UTC call: "Please, go ahead with your question. Is there anything else I can assist you with today?"
+  it('no "anything else?" after inviting a question, or after a question already asked in the same reply', async () => {
+    const one = await session(() => [{ type: 'text', delta: 'Please, go ahead with your question. Is there anything else I can assist you with today?' }]);
+    await one.say('I just want to ask a few questions. May I proceed?');
+    const heard = one.s.transcript.filter((t: any) => t.role === 'agent').map((t: any) => t.message).join(' | ');
+    expect(heard).toMatch(/go ahead with your question\./);
+    expect(heard).not.toMatch(/anything else/);
+    expect(one.logs).toContain('voice_local_extra_closing_dropped');
+    await one.s.finish('completed');
+
+    const two = await session(() => [{ type: 'text', delta: 'Would you like me to book a callback from a desk officer? Is there anything else I can help with?' }]);
+    await two.say('Nobody has fixed the road.');
+    const heard2 = two.s.transcript.filter((t: any) => t.role === 'agent').map((t: any) => t.message).join(' | ');
+    expect(heard2).toMatch(/book a callback/);
+    expect(heard2).not.toMatch(/anything else/);
+    await two.s.finish('completed');
+
+    const three = await session(() => [{ type: 'text', delta: 'The office is at Liberty Boulevard in Jos. Is there anything else I can assist you with today?' }]);
+    await three.say('Where is the office?');
+    expect(three.s.transcript.filter((t: any) => t.role === 'agent').map((t: any) => t.message).join(' | ')).toMatch(/anything else/);
+    await three.s.finish('completed');
+  });
+
+  // Owner, 19 Dec 2026: "Is there anything else I can assist you with today?" after every answer sounded repeated.
+  it('the "anything else" line rotates: never the same twice in a row, every wording pre-recorded', () => {
+    const said: string[] = [];
+    for (let i = 0; i < 9; i++) {
+      const l = nextMoreLine('en', said);
+      if (said.length) expect(l).not.toBe(said[said.length - 1]);
+      said.push(l);
+    }
+    expect(new Set(said.slice(0, 4))).toEqual(new Set(MORE_LINES.en));
+    expect(nextMoreLine('pcm', [MORE_LINES.pcm[0]])).toBe(MORE_LINES.pcm[1]);
+    expect(nextMoreLine('ha', [MORE_LINES.ha[0]])).toBe(MORE_LINES.ha[0]);
+    const clips = assistantStaticLines({ name: 'Plateau State Government', slug: 'plateau-state', welcomeMessage: null } as any);
+    for (const l of [...MORE_LINES.en, ...MORE_LINES.pcm]) expect(clips).toContain(l);
+    expect(hausaStaticLines().length).toBeGreaterThan(0);
+  });
+
+  it('sameClosingAsBefore: the first part of the closing question, against the last reply', () => {
+    const prev: ChatMessage[] = [{ role: 'assistant', content: 'Its office is in Jos. Is there anything else I can assist you with today?' }];
+    expect(sameClosingAsBefore('Is there anything else I can assist you with today, or may I go ahead and end the call?', prev, [])).toBe(true);
+    expect(sameClosingAsBefore('Do you have any other question for me?', prev, [])).toBe(false);
+    expect(sameClosingAsBefore('Is there anything else I can assist you with today?', [{ role: 'assistant', content: 'Its office is in Jos.' }], [])).toBe(false);
+  });
+
+  it('the model asking the same closing question as its last reply is heard in another wording', async () => {
+    const t = await session(() => [{ type: 'text', delta: 'The office is on Liberty Boulevard in Jos. Is there anything else I can assist you with today?' }]);
+    await t.say('Where is the office?');
+    await t.say('And what time does it open?');
+    const agent = t.s.transcript.filter((x: any) => x.role === 'agent').map((x: any) => x.message);
+    const last2 = agent.slice(-2);
+    expect(last2[0]).toMatch(/anything else I can assist you with today\?$/);
+    expect(last2[1]).not.toMatch(/anything else I can assist you with today/);
+    expect(MORE_LINES.en.some((l) => last2[1].endsWith(l))).toBe(true);
+    expect(t.logs).toContain('voice_local_closing_varied');
+    await t.s.finish('completed');
+  });
+
   it('an answer held back in full never leaves an empty message in the history: OpenAI refuses it and the caller goes to the backup line (2 Dec 2026)', async () => {
     // The replay gate's baseline on 2 Dec 2026 (call 5046b837, 2 of 3 runs): "Invalid value for 'content': expected a
     // string, got null" at messages[9]. Every sentence of a reply was held (an added fact), no tool was called, and the
@@ -441,32 +490,24 @@ describe('helpers', () => {
 });
 
 describe('the session enforces it', () => {
-  it('turns a callback booked without a read-back into the read-back step, then books it after the yes', async () => {
+  it('books a callback on the first call, with no read-back step', async () => {
     const t = await session(
       (m) => {
         const l = last(m);
-        if (l.role === 'tool') return [{ type: 'text', delta: 'Shall we call you on 0 8 0 3 1 2 3 4 5 0 0? Is that correct?' }];
-        const u = lastUser(m);
-        if (/callback/.test(u)) return [{ type: 'text', delta: 'Shall we call you on the number you are calling from?' }];
-        if (/^Yes please/.test(u)) return [call('request-callback', { reason: 'officer', numberConfirmed: true })];
-        if (/^Yes, that is right/.test(u)) return [call('request-callback', { reason: 'officer', numberConfirmed: true })];
-        return [{ type: 'text', delta: 'Okay.' }];
+        if (l.role === 'tool') return [{ type: 'text', delta: 'A desk officer will call you back on the number you are calling from. Your reference is 52719.' }];
+        return [call('request-callback', { reason: 'officer' })];
       },
-      (name, args) => (args.numberConfirmed ? { ok: true, data: { reference: '52719' } } : { ok: false, speak: 'Shall we call you on 0 8 0 3 1 2 3 4 5 0 0?' }),
+      () => ({ ok: true, data: { reference: '52719' } }),
     );
     await t.say('I want a callback.');
-    await t.say('Yes please.');
-    await t.say('Yes, that is right.');
     await t.s.finish('completed');
-    expect(t.tools.map((c) => c.args.numberConfirmed)).toEqual([false, true]);
-    expect(t.logs).toContain('voice_local_readback_required');
-    const toolMsg = t.messages().find((x) => x.role === 'tool');
-    expect(String((toolMsg as any).content)).toMatch(/Not booked yet/);
+    expect(t.tools.map((c) => c.name)).toEqual(['request-callback']);
+    expect(t.logs).not.toContain('voice_local_readback_required');
   });
 
   it('tells the model how to speak a knowledge answer', async () => {
     const t = await session(
-      (m) => (last(m).role === 'tool' ? [{ type: 'text', delta: 'There are five events. Would you like the first three?' }] : [call('search-knowledge', { query: 'events' })]),
+      (m) => (last(m).role === 'tool' ? [{ type: 'text', delta: 'There are five events.' }] : [call('search-knowledge', { query: 'events' })]),
       () => ({ ok: true, speak: 'Five events in December…', data: { found: true } }),
     );
     await t.say('What events are on in December?');
@@ -554,6 +595,79 @@ describe('the session enforces it', () => {
   });
 });
 
+describe('the words written into a save (update-caller-profile say, 20 Dec 2026: 24 of 24 profile-only first requests said nothing)', () => {
+  const thenAsked = 'Thank you for confirming that. Where in Plateau State are you calling from?';
+  const readBack = 'Just to be sure I have your name right, is it Daniel Peters?';
+  const saidToCaller = (m: ChatMessage[]) => m.filter((x) => x.role === 'assistant').map((x) => String(x.content ?? '')).join(' | ');
+
+  it('speaks them once the save succeeds, keeps them out of the save, and makes no second model request', async () => {
+    const t = await session((m) =>
+      /My name is/.test(lastUser(m)) ? [{ type: 'text', delta: readBack }] : last(m).role === 'tool' ? [{ type: 'text', delta: 'Where in Plateau State are you calling from?' }] : [call('update-caller-profile', { fullName: 'Daniel Peters', say: thenAsked })],
+    );
+    await t.say('My name is Daniel Peters.');
+    const before = t.modelCalls();
+    await t.say('Yes, that is correct.');
+    await t.s.finish('completed');
+    expect(t.tools).toEqual([{ name: 'update-caller-profile', args: { fullName: 'Daniel Peters' } }]);
+    expect(t.modelCalls() - before).toBe(1);
+    expect(saidToCaller(t.messages())).toContain(thenAsked);
+    expect(t.logs).toEqual(expect.arrayContaining(['voice_local_said_with_save', 'voice_local_second_trip_skipped']));
+  });
+
+  it('never speaks them when the save failed: the model is asked again, as before', async () => {
+    const t = await session(
+      (m) => (last(m).role === 'tool' ? [{ type: 'text', delta: 'Could you spell your name for me, please?' }] : [call('update-caller-profile', { fullName: 'Jos South', say: 'Thank you, Jos South. Where are you calling from?' })]),
+      () => ({ ok: false, message: 'a place, not a name' }),
+    );
+    await t.say('My name is Jos South.');
+    await t.s.finish('completed');
+    expect(t.modelCalls()).toBe(2);
+    expect(saidToCaller(t.messages())).not.toContain('Thank you, Jos South');
+    expect(saidToCaller(t.messages())).toContain('Could you spell your name');
+    expect(t.logs).not.toContain('voice_local_said_with_save');
+  });
+
+  it('does not speak them twice when the model also spoke in the same response', async () => {
+    const t = await session((m) =>
+      /My name is/.test(lastUser(m))
+        ? [{ type: 'text', delta: readBack }]
+        : last(m).role === 'tool'
+          ? [{ type: 'text', delta: 'Okay.' }]
+          : [{ type: 'text', delta: 'Thank you. Where in Plateau State are you calling from?' }, call('update-caller-profile', { fullName: 'Daniel Peters', say: thenAsked })],
+    );
+    await t.say('My name is Daniel Peters.');
+    const before = t.modelCalls();
+    await t.say('Yes, that is correct.');
+    await t.s.finish('completed');
+    expect(t.modelCalls() - before).toBe(1);
+    expect(saidToCaller(t.messages())).not.toContain(thenAsked);
+    expect(t.logs).not.toContain('voice_local_said_with_save');
+  });
+
+  it('only for a response that did nothing but save the profile', () => {
+    const c = (name: string, args: object) => (call(name, args) as any).calls[0] as ToolCall;
+    expect(wordsWithSave([c('update-caller-profile', { lga: 'Mangu', say: ' Thank you. Which community? ' })])).toBe('Thank you. Which community?');
+    expect(wordsWithSave([c('update-caller-profile', { lga: 'Mangu', say: 'A?' }), c('update-caller-profile', { ward: 'B', say: 'A?' })])).toBe('A?');
+    expect(wordsWithSave([c('update-caller-profile', { lga: 'Mangu', say: 'A?' }), c('search-knowledge', { query: 'x' })])).toBe('');
+    expect(wordsWithSave([c('update-caller-profile', { lga: 'Mangu' })])).toBe('');
+    expect(wordsWithSave([])).toBe('');
+  });
+
+  it('is offered to the model as a required field of the profile save on this line only, and LOCAL_VOICE_SAY_WITH_SAVE=off removes it', () => {
+    const profile = () => localToolDefinitions().find((x) => x.function.name === 'update-caller-profile')!.function.parameters as any;
+    expect(profile().properties.say.description).toBe(SAY_WITH_SAVE_DESCRIPTION);
+    expect(profile().required).toContain('say');
+    expect(localToolDefinitions().filter((x) => (x.function.parameters as any).properties?.say).map((x) => x.function.name)).toEqual(['update-caller-profile']);
+    process.env.LOCAL_VOICE_SAY_WITH_SAVE = 'off';
+    try {
+      expect(profile().properties.say).toBeUndefined();
+      expect(profile().required ?? []).not.toContain('say');
+    } finally {
+      delete process.env.LOCAL_VOICE_SAY_WITH_SAVE;
+    }
+  });
+});
+
 describe('the script sent per call', () => {
   const org: any = { name: 'Plateau State Government Citizen Contact Centre', slug: 'plateau-state', timezone: 'Africa/Lagos', welcomeMessage: 'x' };
   const prompt = (status: string) => callSystemPrompt(org, { id: 'x', name: 'Ngozi', gender: 'female' } as any, { sip_callerstatus: status }, new Date('2026-11-28T10:00:00Z'));
@@ -562,10 +676,10 @@ describe('the script sent per call', () => {
     const fresh = prompt('new');
     expect(fresh).toMatch(/NEW OR UNPROFILED CALLER/);
     expect(fresh).not.toMatch(/  - RETURNING CALLER \(status/);
-    expect(fresh).not.toMatch(/  - CORRECTIONS: when a returning caller/);
+    expect(fresh).toMatch(/  - CORRECTIONS: when a caller corrects/);
     const back = prompt('returning');
     expect(back).toMatch(/  - RETURNING CALLER \(status/);
-    expect(back).toMatch(/  - CORRECTIONS: when a returning caller/);
+    expect(back).toMatch(/  - CORRECTIONS: when a caller corrects/);
     expect(back).not.toMatch(/NEW OR UNPROFILED CALLER/);
     const unsure = prompt('unknown');
     for (const rule of [/NEW OR UNPROFILED CALLER/, /  - RETURNING CALLER \(status/, /  - CORRECTIONS:/]) expect(unsure).toMatch(rule);
@@ -580,8 +694,14 @@ describe('the script sent per call', () => {
     expect(prompt('new')).toMatch(/Never ask a question the caller has already answered in this call/);
   });
 
-  it('asks for the spoken reply in the same response as a save', () => {
-    expect(prompt('new')).toMatch(/write your spoken reply \(your thanks and your next question\) in the SAME response as the save, never a save on its own/);
+  it('asks for the spoken reply in the save itself (its say field), or in the same response when that is switched off', () => {
+    expect(prompt('new')).toMatch(/put your spoken reply \(your thanks and your next question\) in its say field/);
+    process.env.LOCAL_VOICE_SAY_WITH_SAVE = 'off';
+    try {
+      expect(prompt('new')).toMatch(/write your spoken reply \(your thanks and your next question\) in the SAME response as the save, never a save on its own/);
+    } finally {
+      delete process.env.LOCAL_VOICE_SAY_WITH_SAVE;
+    }
   });
 });
 
