@@ -13,7 +13,7 @@ PLASCHEMA stands for the **Plateau State Contributory Healthcare Management Agen
 ## Contact Information
 
 - **Address:** Jos, Plateau State, Nigeria
-- **Helpline (24/7):** 0700-700-1111 | +234 700 700 1111. Calls to the helpline are not free: the caller's network charges for the call.
+- **Helpline (24/7):** 0700-700-1111 or 0700-257-4222 (+234 700 700 1111 or +234 700 257 4222). Calls to the helpline are not free: the caller's network charges for the call.
 - **Email:** info@plaschema.pl.gov.ng
 - **Support Email:** support@plaschema.pl.gov.ng
 - **Website:** https://plaschema.pl.gov.ng
@@ -45,4 +45,4 @@ PLASCHEMA has over **400+ accredited healthcare facilities** across all **17 Loc
 
 ## How to Reach PLASCHEMA for Complaints
 
-Call the **24/7 helpline: 0700-700-1111** or email **info@plaschema.pl.gov.ng**. You can also walk into the PLASCHEMA headquarters in Jos, Plateau State.
+Call the **24/7 helpline: 0700-700-1111 or 0700-257-4222** or email **info@plaschema.pl.gov.ng**. You can also walk into the PLASCHEMA headquarters in Jos, Plateau State.

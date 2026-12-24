@@ -1,4 +1,4 @@
-import { HELPLINE_NUMBER } from '../helpline';
+import { HELPLINE_NUMBERS } from '../helpline';
 import { Injectable, OnModuleDestroy, OnModuleInit } from '@nestjs/common';
 import { Prisma, prisma, withWhatsAppCredentials } from '@ace/database';
 import { WhatsAppCloudClient } from '@ace/whatsapp-sdk';
@@ -223,7 +223,7 @@ export function closingMessage(agencyName: string): string {
     `message any time and we'll pick up where we left off.\n\n` +
     `For more about your health cover, PLASCHEMA is here too:\n` +
     `• Website: plaschema.pl.gov.ng\n` +
-    `• Helpline: ${HELPLINE_NUMBER}\n` +
+    `• Helpline: ${HELPLINE_NUMBERS}\n` +
     `• Email: info@plaschema.pl.gov.ng`
   );
 }

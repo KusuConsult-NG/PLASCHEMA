@@ -1,11 +1,14 @@
 import {
   agentPromptFor,
   firstMessageFor,
+  nameAndPlaceQuestion,
   openingForUnknownCaller,
   renderWelcome,
   type AgentOrganization,
   type TeamPersona,
 } from '../agent-tools/agent-tool-catalog';
+import { FIELD_LABELS, WELCOME_DEFAULT } from '../agent-tools/caller-profile';
+import { sayWithSaveOn } from './voice-tools';
 
 /**
  * What a call on the local line tells the model, and what it says first.
@@ -30,11 +33,11 @@ export function fillVariables(text: string, vars: CallVariables): string {
  * provider's prompt cache serves it.
  */
 /** The script's rules for one kind of caller: kept out of the shared part, which every call must send unchanged. */
-const CALLER_TYPE_LINES = ['  - RETURNING CALLER', '  - NEW OR UNPROFILED CALLER', '  - CORRECTIONS:'] as const;
+const CALLER_TYPE_LINES = ['  - RETURNING CALLER', '  - NEW OR UNPROFILED CALLER'] as const;
 
 /** Where the caller-type rules stood: the same for every call, so the shared part is too. */
 export const CALLER_TYPE_POINTER =
-  '  - THIS CALLER: the rule for this kind of caller (a returning caller with a full profile, a new or unprofiled caller, and corrections to a returning caller\'s location) is under "This caller" in the "This call" part at the end of these instructions. Follow it as one of these rules.';
+  '  - THIS CALLER: the rule for this kind of caller (a returning caller with a full profile, or a new or unprofiled caller) is under "This caller" in the "This call" part at the end of these instructions. Follow it as one of these rules.';
 
 /**
  * The script split for the provider's prompt cache. `shared` is identical for every call: before 15 Dec 2026 the
@@ -43,8 +46,9 @@ export const CALLER_TYPE_POINTER =
  * of 14 Dec 2026). Now the shared part has one fixed pointer in their place, and `thisCaller` holds the rules
  * for this kind of caller, word for word, for the per-call part:
  * - a new caller (or a withheld number): the new-caller steps;
- * - a returning caller: the returning-caller and correction rules;
- * - a caller of any other or unknown status: all three.
+ * - a returning caller: the returning-caller rule;
+ * - a caller of any other or unknown status: both.
+ * The correction rule is for every caller since 24 Dec 2026 (save it as said), so it stays in the shared part.
  * This line never places calls, so the rule for a call WE made is in neither.
  */
 export function scriptParts(template: string, status: string | undefined): { shared: string; thisCaller: string[] } {
@@ -77,7 +81,7 @@ export function scriptForCaller(template: string, status: string | undefined): s
   const drop = (text: string, start: string) => text.split('\n').filter((line) => !line.startsWith(start)).join('\n');
   let out = drop(template, '- WHEN WE CALLED THEM');
   if (status === 'new' || status === 'withheld') {
-    out = drop(drop(out, '  - RETURNING CALLER'), '  - CORRECTIONS:');
+    out = drop(out, '  - RETURNING CALLER');
   } else if (status === 'returning') {
     out = drop(out, '  - NEW OR UNPROFILED CALLER');
   }
@@ -119,7 +123,7 @@ export const LANGUAGE_RULE =
   `In Hausa, keep every reply short, warm, and conversational (2 to 3 short sentences per turn in everyday spoken Jos / Northern Nigerian Hausa — never long essay-like paragraphs or stiff translations from English, never drop raw English acronyms like "AI" into Hausa, say "na'urar taimakon jama'a" instead, and never use em-dashes or colons). ` +
   `In Hausa, an office and the words after it match the office-holder's gender: for a woman say "ita ce", for a man "shi ne" (for example "Shugabar … ita ce …" for a woman and "Shugaban … shi ne …" for a man). Never mix them. ` +
   `In Hausa, ALWAYS address the caller in the singular — NEVER use plural forms ("ku", "muku", "kuke", "kuna", "naku", "sunanku"): use singular masculine ("ka", "maka", "kake", "kana", "naka", "sunanka") by default or when the caller is a man, and singular feminine ("ki", "miki", "kike", "kina", "naki", "sunanki") when the line's note says the caller is a woman or she says so. ` +
-  `In Pidgin, speak warm, respectful, FULL Nigerian Pidgin from start to finish — NEVER mix formal English sentences or copy the English script lines word for word; translate every question, read-back, and closing into natural Nigerian Pidgin (for example: "Abeg, which community for Plateau State you dey call from?", "Dis number wey you take call us, e good make we use am call you back?", "Everything wey I read back so, e correct?"). ` +
+  `In Pidgin, speak warm, respectful, FULL Nigerian Pidgin from start to finish — NEVER mix formal English sentences or copy the English script lines word for word; translate every question, summary and closing into natural Nigerian Pidgin (for example: "Abeg, where you dey call from?", "Everything wey I read back so, e correct?"). ` +
   `Confirmations: in Hausa, "Eh", "I", "Haka ne", "Daidai ne" and "Gaskiya ne" are a clear yes (note: phone ASR often transcribes Hausa "Eh" as "Er?" right after a yes/no question — treat it as "Eh" / yes), and "A'a", "Babu", "Ba haka ba" and "Ba daidai ba" are a no; ` +
   `in Pidgin, "Yes", "Na so", "E correct" and "True" are a clear yes, and "No", "No be so", "E no correct" and "Na lie" are a no, never a yes.\n`;
 
@@ -147,7 +151,7 @@ export function multilingualScript(template: string): string {
  */
 export const CALLER_GENDER_RULE =
   'Whether the caller is a man or a woman: the line works it out from their voice and tells you in a note ("the caller is a man" / "the caller is a woman"). ' +
-  'Follow that note: "sir" or "madam" where a title fits, and the matching forms in Hausa and Pidgin. Until a note says, use no "sir" or "madam". ' +
+  'Follow that note: "sir" or "ma" where a title fits, and the matching forms in Hausa and Pidgin. Until a note says, use no "sir" or "ma", whatever an earlier call says. ' +
   'NEVER ask a caller whether they are a man or a woman, never guess it from their name, and never say how you know. If the caller says otherwise, follow what they say and save it (update-caller-profile gender).';
 
 export type SavedCallLanguage = 'en' | 'ha' | 'pcm';
@@ -189,15 +193,19 @@ export function callSystemPrompt(
     ` Caller status: ${vars.sip_callerstatus || 'unknown'}.` +
     savedNote +
     `\n${CALLER_GENDER_RULE}` +
-    `\nYou are speaking on a telephone line. Sound like a warm, natural Nigerian colleague in a free-flowing conversation — NEVER like a robot or newsreader. Keep each turn short: usually one or two sentences and ONE question, then stop and let the caller answer. Longer turns only for the script's read-backs (a name, a location, the PHASE 6 summary), a reference number, and details the caller asked for (three items at a time, then ask whether to continue). Never use lists, headings, or symbols.` +
+    `\nYou are speaking on a telephone line. Sound like a warm, natural Nigerian colleague in a free-flowing conversation — NEVER like a robot or newsreader. Keep each turn short: usually one or two sentences and ONE question, then stop and let the caller answer. Longer turns only for the script's PHASE 6 summary, a reference number, and details the caller asked for (three items at a time, then ask whether to continue). Never use lists, headings, or symbols.` +
     `\nNEVER say filler phrases like "let me check", "wait a second", "one moment", or "hold on" — this overrides any such expression suggested by the agency's text above. Call any tool silently and answer directly. Never repeat "How may I assist you today?" or repeat a location confirmation question you already asked.` +
     `\nEvery character you write is read aloud. Never write stage directions or notes such as "[Ending the call now.]"; to end the call, say goodbye and call end_call.` +
-    `\nWhen you save a detail with update-caller-profile, write your spoken reply (your thanks and your next question) in the SAME response as the save, never a save on its own: the caller then hears you at once.` +
-    `\nSave each detail the caller confirms with update-caller-profile straight away, in the same reply in which they confirm it. Never say you have updated, saved, registered or noted something unless the tool that does it was called in that reply and succeeded.` +
-    `\nWhen a caller names their community, call update-caller-profile with that community in the SAME reply — do not wait to save it with other details — and read back the community, ward and LGA it returns. Never ask the caller for their ward or postal code. If they name only their Local Government Area, save it as lga and ask which community in it they are calling from. If you are not sure which community or LGA they said, read it back first.` +
-    `\nWhen the caller has just answered your question, you may open your reply with one of the script's own short acknowledgements, word for word and without adding the caller's name to that first sentence: "Okay, thank you.", "Thank you for that information." or "Thank you for confirming that." (the voice has these exact clips ready on disk at 0 ms; if you use the caller's name, put it in the second sentence), then go on in the same reply. Vary them and never use the same one twice in a row. When the caller has asked you something, is upset, or is reporting an emergency, answer them directly instead.` +
+    (sayWithSaveOn()
+      ? `\nWhen you save a detail with update-caller-profile, put your spoken reply (your thanks and your next question) in its say field: the caller hears it as soon as the save succeeds. Do not write it again as text.`
+      : `\nWhen you save a detail with update-caller-profile, write your spoken reply (your thanks and your next question) in the SAME response as the save, never a save on its own: the caller then hears you at once.`) +
+    `\nSave each detail with update-caller-profile as soon as the caller says it, in the same reply, exactly as you heard it — never read a name, place or number back (staff review every call and correct what the line misheard). Never say you have updated, saved, registered or noted something unless the tool that does it was called in that reply and succeeded.` +
+    `\nAsk where the caller is calling from with exactly these words: "Where are you calling from?" — NEVER ask for their ward or Local Government Area. When they answer (such as "Zawan" or "Rantya"), call update-caller-profile immediately with community in the SAME reply, as they said it — the tool works out the ward and LGA itself. Never read the place back. If a caller clearly names their Local Government Area, pass it as lga too.` +
+    (nameAndPlaceQuestion(org.welcomeMessage)
+      ? `\nIn English, a new caller has already been asked for their name and where they are calling from in one question. Save whatever they give in ONE update-caller-profile call (fullName and community). If they gave both, never ask "Where are you calling from?": go to PHASE 3. If they gave only one, ask only for the other.`
+      : '') +
+    `\nWhen the caller has just answered your question (such as their name or where they are calling from), you may open your reply with one of the script's own short acknowledgements, word for word: "Okay, thank you.", "Thank you for that information." or "Thank you for confirming that." (the voice has these ready, so the caller hears you at once), then go on in the same reply. Keep that opening acknowledgement sentence exact and WITHOUT the caller's name so the cached voice clip plays immediately. Vary them and never use the same one twice in a row. When the caller has asked you something, is upset, or is reporting an emergency, answer them directly instead — never open an enquiry response with "Thank you" or any filler.` +
     `\nNever ask a question the caller has already answered in this call (if they said "for two weeks", do not ask when it started); skip that question and ask the next one.` +
-    `\nWhenever you read a caller's location back to them, say ALL of it: community, ward and LGA ("So you are in Rantya, Gyel B ward, Jos South. Is that correct?"), using the value on file for any part they did not just give. Never read back only the part that changed.` +
     `\n${KNOWLEDGE_RULE}` +
     `\nPhone audio can mishear Nigerian names or places (for example hearing "Plateau State" as "Black Estate"). If a phrase sounds garbled or unfamiliar to Plateau State, NEVER repeat it back as fact and NEVER put it in quotation marks to say you have no information about it (never say 'I do not have information on "Pampa"' or 'about "Victor"') — instead, politely ask the caller to repeat or spell what they said.` +
     `\nIf you did not understand what the caller said, say so and ask them to repeat it. Never guess what they meant, and never suggest a topic, office or person they did not mention (1 Dec 2026: a caller's ward, misheard as two unclear words, was answered with a question about an office the caller never mentioned).` +
@@ -226,7 +234,15 @@ export function callOpening(
     : opts.askLanguage
       ? withLanguageQuestion(opening).opening
       : opening;
-  return fillVariables(adjusted, vars);
+  return fillVariables(adjusted, asNewCallerIsAsked(org, vars));
+}
+
+/** A caller the line does not know is asked the agency's own name-and-place question, when its greeting ends with one. */
+function asNewCallerIsAsked(org: AgentOrganization, vars: CallVariables): CallVariables {
+  const own = nameAndPlaceQuestion(org.welcomeMessage);
+  // "full name" alone: their place is on file (caller-profile callerVariablesFor), so only the name is asked.
+  const placeOnFile = vars.sip_callermissing === FIELD_LABELS.fullName;
+  return own && !placeOnFile && (!vars.sip_welcome || vars.sip_welcome === WELCOME_DEFAULT) ? { ...vars, sip_welcome: own } : vars;
 }
 
 /** Strip the closing question (`{{sip_welcome}}` or final `?` sentence) so a saved-language welcome can follow directly. */
@@ -274,5 +290,5 @@ export function withLanguageQuestion(opening: string): { opening: string; welcom
 /** What the opening would have ended with: said after the caller chooses English. */
 export function callWelcome(org: AgentOrganization, persona: TeamPersona, vars: CallVariables, now: Date, override?: string): string {
   const own = withLanguageQuestion(openingTemplate(org, persona, now, override)).welcome;
-  return fillVariables(own ?? '{{sip_welcome}}', vars).trim() || 'How may I help you today?';
+  return fillVariables(own ?? '{{sip_welcome}}', asNewCallerIsAsked(org, vars)).trim() || 'How may I help you today?';
 }

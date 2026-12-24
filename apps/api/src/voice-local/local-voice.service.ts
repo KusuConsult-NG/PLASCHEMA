@@ -25,7 +25,7 @@ import { CALL_RECORDING_BUCKET, storageDriver, uploadObject } from '../common/ob
 import { FRAME_BYTES, FrameReader, KIND, encodeFrame, uuidFromPayload } from './audiosocket';
 import { mulawBufferToSlin, warmResampler } from './pcm';
 import { askLanguageEnabled, callOpening, callSystemPrompt, callWelcome } from './call-setup';
-import { genderFrom } from './voice-gender';
+import { checkedGender } from './voice-gender';
 import { streamChat, voiceModel, warmPromptCache, type OnUsage } from './llm';
 import { llmCostUsd } from './llm-pricing';
 import { createSpitchHausaTranscriber, deepgramStt, spitchHausaSttEnabled, type SttFactory } from './stt';
@@ -159,11 +159,17 @@ export class LocalVoiceService implements OnModuleInit, OnModuleDestroy {
     this.listen();
   }
 
-  onModuleDestroy(): void {
-    for (const s of this.live) void s.finish('fallback');
+  /** The API is being stopped (main.ts asks to be told): calls in progress go to the backup line, and are saved first. */
+  async onModuleDestroy(): Promise<void> {
     this.server?.close();
     this.server = null;
+    await Promise.all([...this.live].map((s) => s.finish('fallback')));
+    // Fly allows 30 s in all (kill_timeout in fly.api.toml).
+    const late = new Promise<void>((r) => setTimeout(r, 20_000).unref());
+    await Promise.race([Promise.allSettled([...this.saving]), late]);
   }
+  /** Calls that have ended and are being saved. */
+  private readonly saving = new Set<Promise<void>>();
 
   // 127.0.0.1 on a plain server; 0.0.0.0 INSIDE a container, whose port is
   // then published on the host's 127.0.0.1 only (deploy/single-server).
@@ -420,8 +426,8 @@ export class LocalVoiceService implements OnModuleInit, OnModuleDestroy {
           })
           .catch(() => null)
       : null;
-    // How the caller was addressed last time (their voice, or their own words); this call's voice may correct it.
-    const callerGender = genderFrom((savedContact?.metadata as Record<string, unknown> | null)?.gender) ?? undefined;
+    // Only what the caller or staff said; an earlier call's reading of a voice is not trusted (22 Dec 2026).
+    const callerGender = checkedGender(savedContact?.metadata) ?? undefined;
     const askLanguage = askLanguageEnabled();
     const photoLinkChannel = await this.tools.photoDeliveryChannel(reg.organizationId).catch(() => 'NONE' as const);
     const systemPrompt = callSystemPrompt(agentOrg, persona, vars, now, { photoLinkChannel });
@@ -432,6 +438,9 @@ export class LocalVoiceService implements OnModuleInit, OnModuleDestroy {
     const assistantVoice = this.spoken(speechEngine);
     const hausaEngine = hausaTtsFromEnv();
     const hausaVoice = hausaEngine ? this.spoken(hausaEngine) : null;
+
+    // They hung up while their record was looked up: an opening would be spoken to nobody.
+    if (socket.destroyed) throw new Error('the caller hung up before the call was set up');
 
     const callerNumber = reg.callerNumber;
     const conversationId = `local-${reg.uuid}`;
@@ -457,7 +466,8 @@ export class LocalVoiceService implements OnModuleInit, OnModuleDestroy {
       {
         systemPrompt,
         opening,
-        personal: [vars.sip_callername].filter(Boolean) as string[],
+        // The words the script gives when there is no name to say are not a name.
+        personal: [/^(?:not )?on file\b/.test(vars.sip_callername ?? '') ? '' : vars.sip_callername].filter(Boolean) as string[],
         nameOnFile: vars.sip_callerstatus === 'returning' || vars.sip_callerstatus === 'partial',
         askLanguage,
         callerGender,
@@ -468,7 +478,8 @@ export class LocalVoiceService implements OnModuleInit, OnModuleDestroy {
     if (!reg.testCall) {
       this.liveMeta.set(`local-${reg.uuid}`, { reg, session });
     }
-    void session.done.then(() => this.after(reg, session));
+    const saved: Promise<void> = session.done.then(() => this.after(reg, session)).finally(() => this.saving.delete(saved));
+    this.saving.add(saved);
     onSession?.(session);
     await session.start();
     return session;
@@ -495,7 +506,7 @@ export class LocalVoiceService implements OnModuleInit, OnModuleDestroy {
     if (this.clipCheck === undefined) this.clipCheck = clipCheckFromEnv();
     return new CachedSpeech(engine, this.cache, this.clipCheck, (text, verdict) =>
       this.log.warn(
-        `voice_local_clip_not_kept ${'extras' in verdict ? `said=${JSON.stringify(verdict.extras)}` : `unchecked=${JSON.stringify(verdict.error)}`} text=${JSON.stringify(text)}`,
+        `voice_local_clip_not_kept ${'extras' in verdict ? `said=${JSON.stringify(verdict.extras)}` : `unchecked=${JSON.stringify(verdict.error)}`} chars=${text.length}`,
       ),
     );
   }
@@ -512,7 +523,9 @@ export class LocalVoiceService implements OnModuleInit, OnModuleDestroy {
     // rules plus a caller saying they were not heard. Rule codes and turns are
     // stored, never the caller's words; the call itself holds those.
     if (!reg.testCall && session.transcript.some((t) => t.role === 'user')) {
-      const flags = callFlags(session.transcript, session.languageSwitches, session.startLanguage, outcome === 'fallback' ? session.failure ?? 'fallback' : null);
+      const flags = callFlags(session.transcript, session.languageSwitches, session.startLanguage, outcome === 'fallback' ? session.failure ?? 'fallback' : null, {
+        callerHungUpAt: outcome === 'caller_hung_up' ? Math.round((Date.now() - session.startedAt) / 1000) : undefined,
+      });
       void recordSystemEvent('call_quality', flags.length ? 'flagged' : 'ok', { callSid: `local-${reg.uuid}`, flags });
       if (flags.length) this.log.warn(`voice_local_call_flagged uuid=${reg.uuid} flags=${flags.map((f) => `${f.code}@${f.turn}`).join(',')}`);
     }
@@ -539,7 +552,7 @@ export class LocalVoiceService implements OnModuleInit, OnModuleDestroy {
       await this.record(reg, session);
     } catch (err: any) {
       this.log.error(`voice_local_record_failed uuid=${reg.uuid} error=${err?.message}`);
-    }
+        }
   }
 
   async record(reg: Registration, session: VoiceSession): Promise<void> {
@@ -608,7 +621,7 @@ export class LocalVoiceService implements OnModuleInit, OnModuleDestroy {
 
   /** One sentence for the call list. Best effort. */
   private async summarise(session: VoiceSession): Promise<string | null> {
-    const req = callSummaryRequest(session.transcript);
+    const req = callSummaryRequest(session.transcript, session.issuedReferences);
     if ('fixed' in req) return req.fixed;
     if (!llmConfig().apiKey) return null;
     const res = await fetch(chatCompletionsUrl(), {
@@ -787,6 +800,8 @@ export const NO_CALLER_SPEECH_SUMMARY = 'No caller speech was received on this c
  */
 export function callSummaryRequest(
   transcript: Array<{ role: string; message: string }>,
+  /** As the tools issued them: spelt from Hausa speech, 89777 became "87977773" (practice caller, 24 Dec 2026). */
+  references: readonly string[] = [],
 ): { fixed: string } | { messages: Array<{ role: 'system' | 'user'; content: string }> } {
   const turns = transcript.filter((t) => t.message?.trim());
   if (!turns.some((t) => t.role === 'user')) return { fixed: NO_CALLER_SPEECH_SUMMARY };
@@ -803,7 +818,7 @@ export function callSummaryRequest(
           'Use ONLY what the transcript says. Never add a request, reference number, status, date or outcome that is not in it; ' +
           'if the caller\'s request is unclear or the call ended before anything was done, say exactly that. No names of the caller.',
       },
-      { role: 'user', content: text },
+      { role: 'user', content: references.length ? `${text}\n\nReference numbers issued on this call, exactly: ${references.join(', ')}. Write them like this, never as spoken.` : text },
     ],
   };
 }

@@ -10,7 +10,8 @@ export interface SttEvents {
   /**
    * A finalised piece; `endOfTurn` when Deepgram judged the caller stopped.
    * `silenceMs`: how much silence after the last word Deepgram had heard when
-   * it judged so (its own audio clock), when it says.
+   * it judged so (its own audio clock), when it says. `confidence`: how sure
+   * recognition was of the words (0–1), when it says.
    */
   onFinal(text: string, endOfTurn: boolean, silenceMs?: number): void;
   /** Deepgram's word-gap detector: the caller has stopped, whatever endpointing said. */

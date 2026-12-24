@@ -48,7 +48,7 @@ export interface ResolvedCommunityLocation {
  *     NIPOST district (Rantya, Gyel B → Gyel district 930104);
  *   - otherwise null: no code is guessed.
  * Bukuru is 930281 on zipcode.com.ng and 930254 on legit.ng; the first is used.
- * The postal code is stored, never spoken; the ward and LGA are read back.
+ * The postal code is stored, never spoken; the ward and LGA are saved, never read back.
  *
  * Wards are INEC's registration areas (the CVR polling-unit locator,
  * cvr.inecnigeria.org/pu, 11 Dec 2026). A community sits in the ward where INEC
@@ -415,4 +415,16 @@ export function resolvePlateauLocation(query: string): ResolvedLocation {
   }
 
   return { lgas: [], community: null, ambiguousJos: false };
+}
+
+/** Whether these words are a community, ward or LGA on PLASCHEMA's map: how a place is known when recognition writes no capitals (Hausa). */
+export function isKnownPlace(words: string): boolean {
+  return resolveCommunityToLocation(words) !== null || resolvePlateauLocation(words).lgas.length === 1;
+}
+
+/** Whether two answers name the same place, whatever small words are around it ("Bukuru", "Bukuru community"). */
+export function samePlace(a: string, b: string): boolean {
+  const bare = (s: string) =>
+    normalizePlace(s).replace(/\b(local government area|local government|lga|ward|community|village|town|area|plateau state|plateau|state)\b/g, ' ').replace(/\s+/g, ' ').trim();
+  return bare(a) === bare(b);
 }

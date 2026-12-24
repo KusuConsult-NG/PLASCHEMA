@@ -17,7 +17,7 @@ const prompt = (status: string, vars: Record<string, string> = {}, at = '2026-12
   callSystemPrompt(org, persona, { sip_callerstatus: status, ...vars } as any, new Date(at));
 const shared = (p: string) => p.slice(0, p.indexOf(HEADING));
 const perCall = (p: string) => p.slice(p.indexOf(HEADING));
-const RULE = /^ {2}- (RETURNING CALLER|NEW OR UNPROFILED CALLER|CORRECTIONS:)/;
+const RULE = /^ {2}- (RETURNING CALLER|NEW OR UNPROFILED CALLER)/;
 const rules = (text: string) => text.split('\n').filter((l) => RULE.test(l));
 
 describe('the shared part of the script', () => {
@@ -54,14 +54,14 @@ describe('the rules for this kind of caller', () => {
     }
   });
 
-  it('a new caller gets the new-caller steps only; a returning caller the returning and correction rules', () => {
+  it('a new caller gets the new-caller steps only; a returning caller the returning rule; corrections are shared, for every caller', () => {
     expect(rules(perCall(prompt('new'))).map((l) => l.slice(4, 20))).toEqual(['NEW OR UNPROFILE']);
-    expect(rules(perCall(prompt('returning'))).map((l) => l.slice(4, 20))).toEqual(['RETURNING CALLER', 'CORRECTIONS: whe']);
+    expect(rules(perCall(prompt('returning'))).map((l) => l.slice(4, 20))).toEqual(['RETURNING CALLER']);
   });
 
   it('scriptParts leaves out the rule for a call this line never places', () => {
     const t = 'a\n  - RETURNING CALLER r\n  - NEW OR UNPROFILED CALLER n\n- WHEN WE CALLED THEM x\n  - CORRECTIONS: c\nb';
-    expect(scriptParts(t, 'returning')).toEqual({ shared: `a\n${CALLER_TYPE_POINTER}\nb`, thisCaller: ['  - RETURNING CALLER r', '  - CORRECTIONS: c'] });
+    expect(scriptParts(t, 'returning')).toEqual({ shared: `a\n${CALLER_TYPE_POINTER}\n  - CORRECTIONS: c\nb`, thisCaller: ['  - RETURNING CALLER r'] });
     expect(scriptParts(t, 'new').thisCaller).toEqual(['  - NEW OR UNPROFILED CALLER n']);
   });
 });

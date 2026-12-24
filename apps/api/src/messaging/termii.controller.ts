@@ -1,3 +1,4 @@
+import { HELPLINE_NUMBERS } from '../helpline';
 import { BadRequestException, Body, Controller, Get, Post, Req, UseGuards } from '@nestjs/common';
 import { prisma } from '@ace/database';
 import { AuthUser } from '@ace/shared-types';
@@ -372,7 +373,7 @@ export class TermiiController {
       .replace(/&/g, '&amp;')
       .replace(/</g, '&lt;')
       .replace(/>/g, '&gt;')
-      .replace(/\n/g, '<br/>')}<hr style="margin-top:24px;border:none;border-top:1px solid #e2e8f0;"/><p style="font-size:12px;color:#64748b;">Plateau State Contributory Healthcare Management Agency (PLASCHEMA) &middot; Helpline: 0800-000-0779 / 0700-700-1111</p></div>`;
+      .replace(/\n/g, '<br/>')}<hr style="margin-top:24px;border:none;border-top:1px solid #e2e8f0;"/><p style="font-size:12px;color:#64748b;">Plateau State Contributory Healthcare Management Agency (PLASCHEMA) &middot; Helpline: ${HELPLINE_NUMBERS}</p></div>`;
 
     let totalSent = 0;
     const errors: string[] = [];

@@ -48,7 +48,8 @@ import {
   welcomeBackMessageFor,
 } from '../src/agent-tools/agent-tool-catalog';
 
-const SCRIPT_FIELDS = ['fullName', 'lga', 'ward', 'community'];
+// Owner's rule, 20 Dec 2026: only the name, and where they are calling from (saved as community).
+const SCRIPT_FIELDS = ['fullName', 'community'];
 
 /**
  * The PLASCHEMA Helpline's greeting and persona, as `scripts/setup-plaschema.js`
@@ -164,8 +165,9 @@ describe('The Contact Centre script on the phone line', () => {
         expect(res.body.data.known).toBe(false);
         expect(res.body.data.missingProfileFields).toEqual(SCRIPT_FIELDS);
         expect(res.body.data.prompt).toMatch(/the name is optional/i);
-        // PHASE 2 asks only the community; the tool maps it to its ward and LGA (11 Dec 2026).
-        expect(res.body.data.prompt).toMatch(/ask ONLY which community in Plateau State they are calling from — never their LGA, ward or postal code/);
+        expect(res.body.data.prompt).toMatch(/ask, word for word, "Where are you calling from\?"/);
+        expect(res.body.data.prompt).toMatch(/NEVER repeat it back or ask them to confirm or spell it/);
+        expect(res.body.data.prompt).toMatch(/Never ask about a phone number/);
         expect(res.body.data.prompt).toMatch(/Never ask for a home address, occupation or preferred language/);
         expect(res.body.speak).toBe('To get started, may I kindly know your full name?');
       });
@@ -196,17 +198,22 @@ describe('The Contact Centre script on the phone line', () => {
         expect(res.body.data.recentCallSummary).toMatch(/Operation Rainbow/);
       });
 
-      it('known by name but not by place: asked only for what is missing', async () => {
+      it('known by name but not by place: asked only "Where are you calling from?"', async () => {
         const number = phone();
-        await prisma.contact.create({
-          data: { organizationId: orgId, phoneNumber: number, fullName: 'Dachung Pam', city: 'Jos North' },
-        });
+        await prisma.contact.create({ data: { organizationId: orgId, phoneNumber: number, fullName: 'Dachung Pam' } });
         const res = await lookup(number);
         expect(res.body.data.known).toBe(true);
         expect(res.body.speak).toContain('Dachung Pam');
-        expect(res.body.data.missingProfileFields).toEqual(['ward', 'community']);
-        expect(res.body.data.prompt).toMatch(/ask ONLY this location question: "Please, which community in Plateau State are you calling from\?" — never a ward or postal code/);
-        expect(res.body.data.prompt).not.toMatch(/^NEW CALLER/);
+        expect(res.body.data.missingProfileFields).toEqual(['community']);
+        expect(res.body.data.prompt).toMatch(/^KNOWN CALLER, NO LOCATION ON FILE.*"Where are you calling from\?"/);
+      });
+
+      it('any place on file is enough: an LGA alone is not followed by a ward or community question', async () => {
+        const number = phone();
+        await prisma.contact.create({ data: { organizationId: orgId, phoneNumber: number, fullName: 'Dachung Pam', city: 'Jos North' } });
+        const res = await lookup(number);
+        expect(res.body.data.missingProfileFields).toEqual([]);
+        expect(res.body.data.prompt).toContain('"Are you still calling from Jos North?"');
       });
 
       it('a returning caller is asked only to confirm where they are calling from', async () => {
@@ -214,8 +221,8 @@ describe('The Contact Centre script on the phone line', () => {
         const res = await lookup(c.phoneNumber);
         expect(res.body.data.profileComplete).toBe(true);
         expect(res.body.data.missingProfileFields).toEqual([]);
-        expect(res.body.data.prompt).toMatch(/KNOWN RETURNING CALLER — do not ask for their name or location again/);
-        expect(res.body.data.prompt).toContain('still calling from Angwan Rogo, Ali Kazaure ward, Jos South');
+        expect(res.body.data.prompt).toMatch(/KNOWN RETURNING CALLER — do not ask for their name again/);
+        expect(res.body.data.prompt).toContain('"Are you still calling from Angwan Rogo?" If they say no, ask "Where are you calling from?"');
         // A saved language changes nothing: the line is English only.
         expect(res.body.speak).toMatch(/It is a pleasure speaking with you again/);
         // Recognised by number, not by an answer: "Welcome back", never "Thank you".
@@ -226,12 +233,40 @@ describe('The Contact Centre script on the phone line', () => {
       });
     });
 
+    describe('update-caller-profile: a name is saved as heard, a doubtful one flagged for a staff check', () => {
+      // Owner's rule, 20 Dec 2026: never refused, never read back; staff correct it in the call review.
+      // 19 Dec 2026, call fbea27ba: "Yusuf Damkor" was heard as "My name is Jos South".
+      it('saves "Jos South" as heard but flags it, and the welcome back leaves it out; a real name is not flagged', async () => {
+        const c = await known({ fullName: 'Ladi Gyang' });
+        const res = await post('update-caller-profile', { phoneNumber: c.phoneNumber, fullName: 'Jos South' });
+        expect(res.body.ok).toBe(true);
+        expect(res.body.data.nameNeedsCheck).toBe(true);
+        let row = await prisma.contact.findUnique({ where: { id: c.id } });
+        expect(row?.fullName).toBe('Jos South');
+        expect(row?.metadata).toMatchObject({ nameNeedsCheck: true, nameSource: 'agent' });
+        const back = await lookup(c.phoneNumber);
+        expect(back.body.speak).toMatch(/^Welcome back\. /);
+        expect(back.body.speak).not.toContain('Jos South');
+        // One word is doubtful too.
+        expect((await post('update-caller-profile', { phoneNumber: c.phoneNumber, fullName: 'Yusuf' })).body.data.nameNeedsCheck).toBe(true);
+        const good = await post('update-caller-profile', { phoneNumber: c.phoneNumber, fullName: 'Yusuf Damkor' });
+        expect(good.body.ok).toBe(true);
+        expect(good.body.data.nameNeedsCheck).toBeUndefined();
+        row = await prisma.contact.findUnique({ where: { id: c.id } });
+        expect(row?.fullName).toBe('Yusuf Damkor');
+        expect(row?.metadata).toMatchObject({ nameNeedsCheck: false });
+        expect((await lookup(c.phoneNumber)).body.speak).toMatch(/^Welcome back, Yusuf Damkor\./);
+      });
+    });
+
     describe('update-caller-profile: how the caller is addressed (from their voice, or their own words)', () => {
       it('keeps what the voice says, and what the caller SAID over what the voice says; lookup tells the agent', async () => {
         const c = await known({ city: 'Jos South', metadata: { ward: 'Kabong', community: 'Rantya', phoneConfirmedForFollowUp: true } });
         expect((await post('update-caller-profile', { phoneNumber: c.phoneNumber, gender: 'female', genderSource: 'voice' })).body.ok).toBe(true);
         let row = await prisma.contact.findUnique({ where: { id: c.id } });
         expect(row?.metadata).toMatchObject({ gender: 'female', genderSource: 'voice', ward: 'Kabong', community: 'Rantya' });
+        // A voice reading is not told on a later call: someone else may be on that phone (22 Dec 2026).
+        expect((await post('lookup-customer', { phoneNumber: c.phoneNumber })).body.data.addressAs).toBeNull();
         // The caller says otherwise: their words win, and a later voice reading does not undo them.
         await post('update-caller-profile', { phoneNumber: c.phoneNumber, gender: 'Malam' });
         await post('update-caller-profile', { phoneNumber: c.phoneNumber, gender: 'female', genderSource: 'voice' });
@@ -239,6 +274,12 @@ describe('The Contact Centre script on the phone line', () => {
         expect(row?.metadata).toMatchObject({ gender: 'male', genderSource: 'caller' });
         const looked = await post('lookup-customer', { phoneNumber: c.phoneNumber });
         expect(looked.body.data.addressAs).toBe('sir');
+        // What staff set on the Call Review page is not undone by a voice either.
+        await prisma.contact.update({ where: { id: c.id }, data: { metadata: { gender: 'female', genderSource: 'staff' } } });
+        await post('update-caller-profile', { phoneNumber: c.phoneNumber, gender: 'male', genderSource: 'voice' });
+        expect((await prisma.contact.findUnique({ where: { id: c.id } }))?.metadata).toMatchObject({ gender: 'female', genderSource: 'staff' });
+        expect((await post('lookup-customer', { phoneNumber: c.phoneNumber })).body.data.addressAs).toBe('ma');
+        await post('update-caller-profile', { phoneNumber: c.phoneNumber, gender: 'male' });
         // Anything that is not a man or a woman is not saved.
         await post('update-caller-profile', { phoneNumber: c.phoneNumber, gender: 'unsure' });
         expect((await prisma.contact.findUnique({ where: { id: c.id } }))?.metadata).toMatchObject({ gender: 'male' });
@@ -246,54 +287,40 @@ describe('The Contact Centre script on the phone line', () => {
     });
 
     describe('update-caller-profile: changing a location already on file', () => {
-      // 26 Nov 2026: a returning caller in Rantya, Kabong ward, Jos South said
-      // "I am in Gyel B" (heard as "Galby"). The agent saved "Galby, Kabong
-      // ward" — a ward the caller never said — without reading it back; on the
-      // next call it saved the caller's garbled correction the same way. A
-      // location on file is what the next call greets them with, so changing it
-      // takes a read-back of the WHOLE location and a yes.
+      // Owner's rule, 20 Dec 2026: "Are you still calling from X?" — on a no, the new place is saved as the
+      // caller says it, never read back. The whole old location is replaced (no ward from the old place is
+      // kept, the 26 Nov 2026 "Galby, Kabong ward" mistake) and kept as previousLocation for the staff.
       const onFile = { city: 'Jos South', metadata: { ward: 'Kabong', community: 'Rantya', phoneConfirmedForFollowUp: true } };
 
-      it('saves nothing, and hands back the whole location to read, when a saved place would change unconfirmed', async () => {
+      it('saves a new place as heard, drops the old ward and LGA, and keeps the old place as history', async () => {
         const c = await known(onFile);
-        const res = await post('update-caller-profile', { phoneNumber: c.phoneNumber, community: 'Galby' });
-        expect(res.body.ok).toBe(false);
-        expect(res.body.speak).toBe('');
-        expect(res.body.data.saved).toBe(false);
-        // The ward the caller did not restate is in the read-back, so they can correct it.
-        expect(res.body.data.locationToConfirm).toBe('Galby, Kabong ward, Jos South');
-        expect(res.body.data.instruction).toMatch(/Read this whole location back/);
-        expect(res.body.data.instruction).toMatch(/locationConfirmed=true/);
-        const row = await prisma.contact.findUnique({ where: { id: c.id } });
-        expect(row?.metadata).toMatchObject({ community: 'Rantya', ward: 'Kabong' });
-      });
-
-      it('saves the change once the caller has confirmed the read-back', async () => {
-        const c = await known(onFile);
-        const res = await post('update-caller-profile', { phoneNumber: c.phoneNumber, community: 'Rantya', ward: 'Gyel B', lga: 'Jos South', locationConfirmed: true });
+        const res = await post('update-caller-profile', { phoneNumber: c.phoneNumber, community: 'Kpakpakpa Village' });
         expect(res.body.ok).toBe(true);
         const row = await prisma.contact.findUnique({ where: { id: c.id } });
-        expect(row?.metadata).toMatchObject({ community: 'Rantya', ward: 'Gyel B' });
-        expect(row?.city).toBe('Jos South');
+        expect(row?.metadata).toMatchObject({ community: 'Kpakpakpa Village', ward: null, previousLocation: { community: 'Rantya', ward: 'Kabong', lga: 'Jos South' } });
+        expect(row?.city).toBeNull();
+        expect((await lookup(c.phoneNumber)).body.data.prompt).toMatch(/still calling from Kpakpakpa Village\?/);
+        // "Galby", what recognition writes for "Gyel B", is put right: its own ward, never Kabong.
+        const g = await known(onFile);
+        await post('update-caller-profile', { phoneNumber: g.phoneNumber, community: 'Galby' });
+        expect((await prisma.contact.findUnique({ where: { id: g.id } }))?.metadata).toMatchObject({ ward: 'Gyel B', previousLocation: { ward: 'Kabong' } });
       });
 
-      it('an LGA change counts too, compared in the State\'s spelling', async () => {
+      it('a new place the State knows is saved with its own ward and LGA', async () => {
         const c = await known(onFile);
-        // "jos south" is the same LGA: nothing to confirm.
-        expect((await post('update-caller-profile', { phoneNumber: c.phoneNumber, lga: 'jos south' })).body.ok).toBe(true);
-        const moved = await post('update-caller-profile', { phoneNumber: c.phoneNumber, lga: 'Bokkos' });
-        expect(moved.body.ok).toBe(false);
-        expect(moved.body.data.locationToConfirm).toBe('Rantya, Kabong ward, Bokkos');
-        expect((await prisma.contact.findUnique({ where: { id: c.id } }))?.city).toBe('Jos South');
+        expect((await post('update-caller-profile', { phoneNumber: c.phoneNumber, community: 'Angwan Rogo' })).body.ok).toBe(true);
+        const row = await prisma.contact.findUnique({ where: { id: c.id } });
+        expect(row?.metadata).toMatchObject({ community: 'Angwan Rogo', previousLocation: { community: 'Rantya' } });
+        expect(row?.metadata).not.toMatchObject({ ward: 'Kabong' });
       });
 
-      it('restating the place on file, or filling a part that was empty, needs no read-back', async () => {
+      it('restating the place on file changes nothing and keeps no history', async () => {
         const c = await known(onFile);
         expect((await post('update-caller-profile', { phoneNumber: c.phoneNumber, community: 'rantya', ward: 'Kabong' })).body.ok).toBe(true);
-        const partial = await known({ city: 'Jos South', metadata: {} });
-        const res = await post('update-caller-profile', { phoneNumber: partial.phoneNumber, ward: 'Gyel B', community: 'Rantya' });
-        expect(res.body.ok).toBe(true);
-        expect((await prisma.contact.findUnique({ where: { id: partial.id } }))?.metadata).toMatchObject({ ward: 'Gyel B', community: 'Rantya' });
+        const row = await prisma.contact.findUnique({ where: { id: c.id } });
+        expect(row?.metadata).toMatchObject({ community: 'rantya', ward: 'Kabong' });
+        expect((row?.metadata as any).previousLocation).toBeUndefined();
+        expect(row?.city).toBe('Jos South');
       });
     });
 
@@ -333,17 +360,10 @@ describe('The Contact Centre script on the phone line', () => {
         expect(row?.metadata).toMatchObject({ occupation: 'Farmer' });
       });
 
-      it('with the location complete, asks about the follow-up number next — nothing else', async () => {
-        const res = await post('update-caller-profile', {
-          phoneNumber: phone(),
-          fullName: 'Pam Dung',
-          lga: 'Riyom',
-          ward: 'Riyom',
-          community: 'Rim',
-        });
-        expect(res.body.speak).toBe('');
-        expect(res.body.data.instruction).toMatch(/Next: Ask whether they are comfortable with us using the number they are calling from/);
-        expect(res.body.data.instruction).not.toMatch(/occupation|language/i);
+      it('with a name and a place, hands over to the reason for the call — no phone question', async () => {
+        const res = await post('update-caller-profile', { phoneNumber: phone(), fullName: 'Pam Dung', community: 'Rim' });
+        expect(res.body.speak).toMatch(/how may PLASCHEMA assist you today\?/);
+        expect(res.body.data.instruction).toBeUndefined();
       });
 
       it('works without a name — the script says the name is optional', async () => {
@@ -364,33 +384,33 @@ describe('The Contact Centre script on the phone line', () => {
         expect(row?.city).toBe('Pankshin');
       });
 
-      it('does not move on to the reason for the call while the location is incomplete', async () => {
-        const res = await post('update-caller-profile', { phoneNumber: phone(), fullName: 'Ladi Gyang', lga: 'Bokkos' });
+      it('with only a name, asks "Where are you calling from?" next, word for word', async () => {
+        const res = await post('update-caller-profile', { phoneNumber: phone(), fullName: 'Ladi Gyang' });
         expect(res.body.speak).toBe('');
-        // The community next — never the ward, which the community maps to.
-        expect(res.body.data.instruction).toMatch(/Next: Ask which community in Bokkos they are calling from/);
-        expect(res.body.data.instruction).toMatch(/never ask for postal code or ward/);
+        expect(res.body.data.instruction).toMatch(/Next: Ask, word for word: "Where are you calling from\?"/);
+        expect(res.body.data.instruction).not.toMatch(/number/i);
       });
 
-      it('a community alone is mapped to its ward and LGA, saved, and read back', async () => {
+      it('a community alone is mapped to its ward and LGA, saved, and never read back', async () => {
         const number = phone();
         const res = await post('update-caller-profile', { phoneNumber: number, fullName: 'Ladi Gyang', community: 'Rantya' });
         expect(res.body.ok).toBe(true);
         expect(res.body.data).toMatchObject({ lga: 'Jos South', ward: 'Gyel B', community: 'Rantya' });
-        expect(res.body.data.instruction).toMatch(/Mapped Rantya to Gyel B ward, Jos South\. Repeat the community, ward, and LGA/);
+        expect(res.body.data.instruction).toBeUndefined();
+        expect(res.body.speak).not.toMatch(/Ladi|Rantya|Gyel|Jos/);
         const row = await prisma.contact.findFirst({ where: { organizationId: orgId, phoneNumber: number } });
         expect(row?.city).toBe('Jos South');
         expect(row?.metadata).toMatchObject({ community: 'Rantya', ward: 'Gyel B', postalCode: '930104' });
       });
 
-      it('"Jos South" given as a community is the LGA — never Jos North, never saved as a community', async () => {
+      it('"Jos South" given as the place is the LGA — never Jos North, never saved as a community, and enough', async () => {
         // 11 Dec 2026: the bare key "jos" matched inside "Jos South" and "Jos East"
         // and put those callers in Jos North, "Jos Central" ward.
         for (const said of ['Jos South', 'I live in Jos East']) {
           const number = phone();
           const res = await post('update-caller-profile', { phoneNumber: number, fullName: 'Ladi Gyang', community: said });
           const lga = said.includes('East') ? 'Jos East' : 'Jos South';
-          expect(res.body.data.instruction).toMatch(new RegExp(`Next: Ask which community in ${lga} they are calling from`));
+          expect(res.body.data.instruction).toBeUndefined();
           const row = await prisma.contact.findFirst({ where: { organizationId: orgId, phoneNumber: number } });
           expect(row?.city).toBe(lga);
           expect((row?.metadata as any)?.community).toBeUndefined();
@@ -398,7 +418,7 @@ describe('The Contact Centre script on the phone line', () => {
         }
       });
 
-      it('a returning caller who moves is read back the new ward and LGA, and that is what is saved', async () => {
+      it('a returning caller who moves: saved at once, the old ward and LGA replaced and kept as the previous place', async () => {
         const number = phone();
         await prisma.contact.create({
           data: {
@@ -409,52 +429,40 @@ describe('The Contact Centre script on the phone line', () => {
             metadata: { community: 'Angwan Rogo', ward: 'Ali Kazaure', phoneConfirmedForFollowUp: true },
           },
         });
-        const asked = await post('update-caller-profile', { phoneNumber: number, community: 'Bukuru' });
-        expect(asked.body.ok).toBe(false);
-        expect(asked.body.data.locationToConfirm).toBe('Bukuru, Bukuru ward, Jos South');
-        let row = await prisma.contact.findFirst({ where: { organizationId: orgId, phoneNumber: number } });
-        expect(row?.city).toBe('Jos North');
-
-        const saved = await post('update-caller-profile', { phoneNumber: number, community: 'Bukuru', locationConfirmed: true });
+        const saved = await post('update-caller-profile', { phoneNumber: number, community: 'Bukuru' });
         expect(saved.body.ok).toBe(true);
-        row = await prisma.contact.findFirst({ where: { organizationId: orgId, phoneNumber: number } });
+        let row = await prisma.contact.findFirst({ where: { organizationId: orgId, phoneNumber: number } });
         // Not the old ward and LGA under the new community.
         expect(row?.city).toBe('Jos South');
-        expect(row?.metadata).toMatchObject({ community: 'Bukuru', ward: 'Bukuru', postalCode: '930281' });
+        expect(row?.metadata).toMatchObject({
+          community: 'Bukuru', ward: 'Bukuru', postalCode: '930281',
+          previousLocation: { community: 'Angwan Rogo', ward: 'Ali Kazaure', lga: 'Jos North' },
+        });
+        // A place the map does not know leaves no old ward or LGA behind; an LGA alone replaces the community too.
+        await post('update-caller-profile', { phoneNumber: number, community: 'Zzyzx' });
+        row = await prisma.contact.findFirst({ where: { organizationId: orgId, phoneNumber: number } });
+        expect(row?.city).toBeNull();
+        expect(row?.metadata).toMatchObject({ community: 'Zzyzx', ward: null, postalCode: null });
+        // The LGA they add next belongs to that place: the community they named is kept.
+        await post('update-caller-profile', { phoneNumber: number, community: 'Jos East' });
+        row = await prisma.contact.findFirst({ where: { organizationId: orgId, phoneNumber: number } });
+        expect(row?.city).toBe('Jos East');
+        expect(row?.metadata).toMatchObject({ community: 'Zzyzx' });
+        await post('update-caller-profile', { phoneNumber: number, community: 'Mangu LGA' });
+        row = await prisma.contact.findFirst({ where: { organizationId: orgId, phoneNumber: number } });
+        expect(row?.city).toBe('Mangu');
+        expect(row?.metadata).toMatchObject({ community: null, previousLocation: { community: 'Zzyzx', lga: 'Jos East' } });
       });
 
-      it('a community in another LGA than the one on file is read back before anything is saved', async () => {
+      it('the calling number is the call-back number without asking; another number is saved as heard', async () => {
         const number = phone();
-        await prisma.contact.create({
-          data: { organizationId: orgId, phoneNumber: number, fullName: 'Dachung Pam', city: 'Jos North' },
-        });
-        const res = await post('update-caller-profile', { phoneNumber: number, community: 'Bukuru' });
-        expect(res.body.ok).toBe(false);
-        expect(res.body.data.locationToConfirm).toBe('Bukuru, Bukuru ward, Jos South');
-        const row = await prisma.contact.findFirst({ where: { organizationId: orgId, phoneNumber: number } });
-        expect(row?.city).toBe('Jos North');
-        expect((row?.metadata as any)?.community).toBeUndefined();
-      });
-
-      it('saves another follow-up number only after it was read back and confirmed', async () => {
-        const number = phone();
-        const unconfirmed = await post('update-caller-profile', {
-          phoneNumber: number,
-          fullName: 'Kaneng Bot',
-          alternativePhone: '0803 123 4567',
-        });
-        expect(unconfirmed.body.ok).toBe(false);
-        expect(unconfirmed.body.data.numberToConfirm).toBe('+2348031234567');
-        expect(await prisma.contact.findFirst({ where: { organizationId: orgId, phoneNumber: number } })).toBeNull();
-
-        await post('update-caller-profile', {
-          phoneNumber: number,
-          fullName: 'Kaneng Bot',
-          alternativePhone: '0803 123 4567',
-          alternativePhoneConfirmed: true,
-        });
-        const row = await prisma.contact.findFirst({ where: { organizationId: orgId, phoneNumber: number } });
-        expect(row?.metadata).toMatchObject({ alternativePhone: '+2348031234567', phoneConfirmedForFollowUp: false });
+        await post('update-caller-profile', { phoneNumber: number, fullName: 'Kaneng Bot' });
+        let row = await prisma.contact.findFirst({ where: { organizationId: orgId, phoneNumber: number } });
+        expect(row?.metadata).toMatchObject({ phoneConfirmedForFollowUp: true });
+        const res = await post('update-caller-profile', { phoneNumber: number, alternativePhone: '0803 123 4567' });
+        expect(res.body.ok).toBe(true);
+        row = await prisma.contact.findFirst({ where: { organizationId: orgId, phoneNumber: number } });
+        expect(row?.metadata).toMatchObject({ alternativePhone: '+2348031234567' });
       });
     });
 
@@ -478,7 +486,7 @@ describe('The Contact Centre script on the phone line', () => {
         expect(res.body.data).toMatchObject({ known: false, numberShown: false });
         expect(res.body.data.prompt).toMatch(/^NUMBER NOT SHOWN/);
         expect(res.body.data.prompt).toMatch(/Could you please give me a telephone number we can reach you on/);
-        expect(res.body.data.prompt).toMatch(/do not ask whether we may use the number they are calling from/);
+        expect(res.body.data.prompt).toMatch(/Never read it back/);
         expect(JSON.stringify(res.body)).not.toContain('Someone Earlier');
       });
 
@@ -489,11 +497,8 @@ describe('The Contact Centre script on the phone line', () => {
         expect(await prisma.contact.count({ where: { organizationId: orgId, fullName: 'Nanret Davou', city: 'Bokkos' } })).toBe(0);
       });
 
-      it('saves the details against the number they gave, once read back — never against our own line', async () => {
+      it('saves the details against the number they gave, as heard — never against our own line', async () => {
         const given = phone();
-        const unconfirmed = await post('update-caller-profile', { phoneNumber: TOLL_FREE, fullName: 'Pam Dung', alternativePhone: given });
-        expect(unconfirmed.body.data.numberToConfirm).toBe(given);
-
         const res = await post('update-caller-profile', {
           phoneNumber: TOLL_FREE,
           fullName: 'Pam Dung',
@@ -501,7 +506,6 @@ describe('The Contact Centre script on the phone line', () => {
           ward: 'Riyom',
           community: 'Rim',
           alternativePhone: given,
-          alternativePhoneConfirmed: true,
         });
         expect(res.body.ok).toBe(true);
         const row = await prisma.contact.findFirstOrThrow({ where: { organizationId: orgId, phoneNumber: given } });
@@ -536,7 +540,6 @@ describe('The Contact Centre script on the phone line', () => {
           summary: 'A broken borehole at Rim.',
           summaryConfirmed: true,
           alternativePhone: given,
-          alternativePhoneConfirmed: true,
         });
         expect(res.body.ok).toBe(true);
         const c = await prisma.ticket.findUniqueOrThrow({ where: { ticketNumber: res.body.data.ticketNumber }, include: { contact: true } });
@@ -544,8 +547,9 @@ describe('The Contact Centre script on the phone line', () => {
         expect(c.description).toMatch(new RegExp(`calling number not shown; reachable on \\${given}`));
       });
 
-      it('the prompt asks the consent question only if caller ID is available, as the document does', () => {
-        expect(SYSTEM_PROMPT).toMatch(/only if caller ID is available \(caller status is not withheld\)/);
+      it('the prompt never asks about the calling number; a withheld caller is asked once for one', () => {
+        expect(SYSTEM_PROMPT).toMatch(/Never ask about a phone number: we call back on the number they are calling from/);
+        expect(SYSTEM_PROMPT).toMatch(/Only when their number is not shown \(caller status withheld\), ask once/);
         expect(SYSTEM_PROMPT).toMatch(/- \*\*withheld\*\* — the number this call comes from is hidden, or is one of our own lines/);
       });
     });
@@ -598,7 +602,7 @@ describe('The Contact Centre script on the phone line', () => {
         expect(res.body.speak).not.toMatch(/directed to|routed to|marked for|attention of|Ministry/);
         // Phase 10, then the question main added so nobody is hung up on.
         expect(res.body.speak).toContain(
-          `Once again, thank you, Nanret Davou, for contacting the PLASCHEMA Helpline. ` +
+          `Once again, thank you for contacting the PLASCHEMA Helpline. ` +
             `Your complaint has been recorded under reference number ${spoken},`
         );
         expect(res.body.speak).toMatch(/our team will follow it up/);
@@ -762,7 +766,7 @@ describe('The Contact Centre script on the phone line', () => {
           organization_name: 'Profiling Test Centre',
           sip_callerstatus: 'new',
           sip_callername: 'not on file',
-          sip_callermissing: 'full name, LGA, ward, community',
+          sip_callermissing: 'full name, where they are calling from',
         });
         // This agency's greeting asks for no time of day, so there is nothing to override.
         expect(res.body.conversation_config_override).toBeUndefined();
@@ -783,22 +787,20 @@ describe('The Contact Centre script on the phone line', () => {
           sip_callername: 'Hauwa Musa',
           sip_callermissing: 'none',
         });
-        expect(res.body.dynamic_variables.sip_callerprofile).toMatch(/ward: Ali Kazaure; community: Angwan Rogo; follow-up number: calling number/);
+        expect(res.body.dynamic_variables.sip_callerprofile).toMatch(/ward: Ali Kazaure; community: Angwan Rogo; call-back number: the number they are calling from/);
         expect(res.body.dynamic_variables.sip_callerprofile).not.toMatch(/occupation|language/);
         const first = res.body.conversation_config_override.agent.first_message;
         expect(first).toMatch(
           /^Good (morning|afternoon|evening), Hauwa Musa, welcome back\. To help us resolve your issue and follow up with you, this call is being recorded and your personal details will be logged into our enrollee support system\. Are you still calling from/
         );
-        expect(first).toMatch(/Are you still calling from Angwan Rogo, Ali Kazaure ward, Jos South\?$/);
+        expect(first).toMatch(/Are you still calling from Angwan Rogo\?$/);
         expect(first).not.toMatch(/how (can|may) I (help|assist)/i);
       });
 
-      it('a caller known by name but not by LGA is asked for the LGA, in the script\'s words', async () => {
-        const c = await known({ city: null });
+      it('a caller known by name but with no place on file is asked "Where are you calling from?"', async () => {
+        const c = await known({ city: null, metadata: {} });
         const res = await callStarts(c.phoneNumber).expect(200);
-        expect(res.body.conversation_config_override.agent.first_message).toMatch(
-          /Please, which Local Government Area of Plateau State are you calling from\?$/
-        );
+        expect(res.body.conversation_config_override.agent.first_message).toMatch(/Hauwa Musa, welcome back\..* Where are you calling from\?$/);
       });
 
       it('a caller who never gave an occupation or language is still a returning caller', async () => {
@@ -807,12 +809,10 @@ describe('The Contact Centre script on the phone line', () => {
         expect(res.body.dynamic_variables).toMatchObject({ sip_callerstatus: 'returning', sip_callermissing: 'none' });
       });
 
-      it('known by name and LGA only: asked for their community, never the ward', async () => {
+      it('known by name and LGA only: asked whether they are still calling from it, never for a ward', async () => {
         const c = await known({ metadata: {} });
         const res = await callStarts(c.phoneNumber).expect(200);
-        const first = res.body.conversation_config_override.agent.first_message;
-        expect(first).toMatch(/Please, which community in Plateau State are you calling from\?$/);
-        expect(first).not.toMatch(/\bward\b/i);
+        expect(res.body.conversation_config_override.agent.first_message).toMatch(/Are you still calling from Jos South\?$/);
       });
 
       it('finds a returning caller whatever shape the carrier sends the number in', async () => {
@@ -956,7 +956,7 @@ describe('The Contact Centre script on the phone line', () => {
         const second = await callStarts(number).expect(200);
         expect(second.body.dynamic_variables).toMatchObject({ sip_callerstatus: 'returning', sip_callername: 'Nanret Davou' });
         expect(second.body.conversation_config_override.agent.first_message).toMatch(
-          /Nanret Davou, welcome back\. To help us resolve your issue and follow up with you, this call is being recorded and your personal details will be logged into our enrollee support system\. Are you still calling from Mushere Central, Mushere ward, Bokkos\?$/
+          /Nanret Davou, welcome back\. To help us resolve your issue and follow up with you, this call is being recorded and your personal details will be logged into our enrollee support system\. Are you still calling from Mushere Central\?$/
         );
 
         const tool = await lookup(number);
@@ -1029,7 +1029,7 @@ describe('The Contact Centre script on the phone line', () => {
         status: 'returning', name: 'Hauwa Musa', missing: [], followUp: null,
         values: { fullName: 'Hauwa Musa', lga: 'Jos South', ward: 'Vom', community: 'Vom Junction' },
       } as any, new Date('2026-11-13T07:00:00Z'));
-      expect(back).toBe(`Good morning, Hauwa Musa, welcome back. ${NDPA_NOTICE} Are you still calling from Vom Junction, Vom ward, Jos South?`);
+      expect(back).toBe(`Good morning, Hauwa Musa, welcome back. ${NDPA_NOTICE} Are you still calling from Vom Junction?`);
       expect(words(back.split('.')[0])).toBeLessThanOrEqual(6);
     });
 
@@ -1143,13 +1143,15 @@ describe('The Contact Centre script on the phone line', () => {
       }
     });
 
-    it('the name is not a required parameter of update-caller-profile; create-ticket carries the read-back', () => {
+    it('the name is not a required parameter of update-caller-profile; nothing asks for a number read-back; create-ticket carries the summary read-back', () => {
       const catalog = agentToolCatalog({ baseUrl: 'https://api.example.test', authorization: 'Bearer test-key' }) as any;
       const schema = (n: string) => catalog[n].toolConfig.apiSchema.requestBodySchema;
       expect(schema('update-caller-profile').required).not.toContain('fullName');
       expect(Object.keys(schema('update-caller-profile').properties)).toEqual(
-        expect.arrayContaining(['alternativePhone', 'alternativePhoneConfirmed', 'phoneConfirmedForFollowUp'])
+        expect.arrayContaining(['alternativePhone', 'phoneConfirmedForFollowUp'])
       );
+      expect(Object.keys(schema('update-caller-profile').properties)).not.toContain('alternativePhoneConfirmed');
+      expect(Object.keys(schema('update-caller-profile').properties)).not.toContain('locationConfirmed');
       // Not REQUIRED, because an emergency still happening is filed without
       // one; the tool refuses every other unconfirmed report (tested above).
       expect(schema('create-ticket').required).not.toContain('summaryConfirmed');

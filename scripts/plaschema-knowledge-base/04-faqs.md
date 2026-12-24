@@ -126,7 +126,7 @@ A: Yes, but changes are typically allowed at enrollment renewal or under special
 
 **Q: How do I file a complaint?**
 A:
-- **Call (24/7):** 0700-700-1111
+- **Call (24/7):** 0700-700-1111 or 0700-257-4222
 - **Email:** info@plaschema.pl.gov.ng or support@plaschema.pl.gov.ng
 - **Visit:** PLASCHEMA Headquarters, Jos, Plateau State
 - **Online:** Via the PLASCHEMA website contact form
@@ -152,6 +152,6 @@ A: Contact your HR department first to confirm your enrollment form was submitte
 ## For More Information
 
 - **Website:** https://plaschema.pl.gov.ng
-- **Phone:** 0700-700-1111 (24/7; calls are not free)
+- **Phone:** 0700-700-1111 or 0700-257-4222 (24/7; calls are not free)
 - **Email:** info@plaschema.pl.gov.ng
 - **Enrollment Portal:** https://enrollments.plaschema.app

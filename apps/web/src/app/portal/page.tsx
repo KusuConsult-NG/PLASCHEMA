@@ -370,7 +370,7 @@ export default function CitizenPortalPage() {
           <div className="flex items-center gap-4 text-xs">
             <span className="inline-flex items-center gap-1.5 text-[#dcebe8]">
               <Phone className="w-3.5 h-3.5 text-white" />
-              24/7 Helpline: <strong>0700-700-1111</strong>
+              24/7 Helpline: <strong>0700-700-1111 or 0700-257-4222</strong>
             </span>
             <Link
               href="/login"
@@ -1328,7 +1328,7 @@ export default function CitizenPortalPage() {
       </main>
 
       <footer className="border-t border-paper-300 mt-12 py-6 text-center text-xs text-[#556b6d]">
-        Plateau State Contributory Healthcare Management Agency (PLASCHEMA) · 24/7 Helpline: 0700-700-1111
+        Plateau State Contributory Healthcare Management Agency (PLASCHEMA) · 24/7 Helpline: 0700-700-1111 or 0700-257-4222
       </footer>
     </div>
   );

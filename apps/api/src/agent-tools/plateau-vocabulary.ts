@@ -62,13 +62,75 @@ export const PLATEAU_ORG_WORDS: readonly string[] = ['Plateau', 'Jos', 'PLASCHEM
  * caller the line was noisy — and no setting heard "Gyel B" or "Kabong" right
  * anyway. Keeping the boost list short (only the 17 LGAs, core PLASCHEMA scheme
  * terms, and the call languages) avoids false insertions while catching key terms.
- * A misheard community is caught by the read-back instead (update-caller-profile).
+ * A misheard community is corrected by staff instead (owner, 20 Dec 2026).
  */
 export function localLineRecognitionTerms(): string[] {
-  return [...new Set([...PLATEAU_LGAS, 'Plateau', 'PLASCHEMA', 'BHCPF', 'TISHIP', 'Equity', 'Hausa', 'Pidgin'])];
+  const lgas = lgaRecognitionTermsOn() ? PLATEAU_LGAS : [];
+  return [...new Set([...lgas, 'Plateau', 'PLASCHEMA', 'BHCPF', 'TISHIP', 'Equity', 'Hausa', 'Pidgin'])];
+}
+
+/**
+ * Whether the line's recognition is told to expect the 17 LGA names. On by
+ * default (26 Nov 2026 measurement). 19 Dec 2026, call fbea27ba: they were
+ * written into speech where nobody said them ("Yusuf Damkor" as "My name is
+ * Jos South", "I was" as "I'm calling from Bokkos"). LOCAL_VOICE_STT_LGA_TERMS=off
+ * stops it; compare both on a recording first: replay.js <slug> --hear <callSid>.
+ */
+export function lgaRecognitionTermsOn(): boolean {
+  return !/^(0|off|false|no)$/i.test(process.env.LOCAL_VOICE_STT_LGA_TERMS?.trim() ?? '');
 }
 
 /** Every place a caller may name: the 17 LGAs and the communities and wards above, once each. */
 export function plateauPlaceWords(): string[] {
   return [...new Set([...PLATEAU_LGAS, ...PLATEAU_PLACES])];
+}
+
+/**
+ * The place a "name" really is, or null. Phone recognition is told to expect
+ * the LGA names (localLineRecognitionTerms), and fits a caller's name to the
+ * nearest one: 19 Dec 2026, call fbea27ba, "Yusuf Damkor" was heard as "My
+ * name is Jos South" twice, read back, and saved as the caller's name. A name
+ * that IS an LGA, or holds a two-word LGA ("Jos South") or the words "Local
+ * Government" or "Plateau State", is a place. A surname that is also a place
+ * ("Joel Du", "Pam") is a name.
+ */
+export function placeNotName(name: string): string | null {
+  const said = name.toLowerCase().replace(/[^\p{L}\s']/gu, ' ').replace(/\s+/g, ' ').trim();
+  if (!said) return null;
+  for (const lga of PLATEAU_LGAS) {
+    const l = lga.toLowerCase();
+    if (said === l) return lga;
+    if (l.includes(' ') && ` ${said} `.includes(` ${l} `)) return lga;
+  }
+  const phrase = /\b(local government|plateau state)\b/.exec(said);
+  return phrase ? phrase[1] : null;
+}
+
+/** A word that only keeps the talk going ("Yeah", "Okay", "6"), heard where a name or a place was asked for. */
+export const FILLER_INPUT =
+  /^(?:yeah|yes|yep|yup|no|nope|ok|okay|alright|hello|hi|hey|what|huh|go ahead|go on|english|nothing|none|\d+)(?:[\s?!.,]+(?:yeah|yes|yep|no|ok|okay|what|go ahead|go on|\d+))*[?!.,\s]*$/i;
+
+/**
+ * "Jos" as phone recognition writes it: "Jaws", "Joe's", "Joss" (22 Dec 2026: saved so, a caller was asked "Are you
+ * still calling from Jaws?"). None of them is a place in Plateau State. Only the whole answer, alone or with
+ * North, South or East, or "Jaws"/"Joss" as a word in a longer place; any other place is kept as heard, for staff to check (owner, 20 Dec 2026).
+ */
+export function heardPlace(place: string): string {
+  const m = /^(?:jaws|joe's|joes|joss)(?:\s+(north|south|east))?$/i.exec(place.trim().replace(/[.,!?]+$/, '').replace(/’/g, "'"));
+  if (m) return `Jos${m[1] ? ` ${m[1][0].toUpperCase()}${m[1].slice(1).toLowerCase()}` : ''}`;
+  // What recognition writes for the ward "Gyel B" (26 Nov 2026). Nothing is read back, so it is put right here.
+  if (/^(?:galby|(?:gal|gail|gyle|gel|jel)\s?b)$/i.test(place.trim().replace(/[.,!?]+$/, ''))) return 'Gyel B';
+  // "Rayfield Joss" (22 Dec 2026). Not "Joe's" there: "Joe's compound" is a place.
+  return place.replace(/\b(?:jaws|joss)\b/gi, 'Jos');
+}
+
+/**
+ * A saved name that a person should check before the line says it (owner, 20 Dec 2026: names are saved as
+ * heard, never read back, and corrected by staff in the call review): a place (placeNotName), one word, a word with no capital, or the Governor's surname.
+ */
+export function nameLooksWrong(name: string): boolean {
+  const words = name.replace(/[^\p{L}\s'-]/gu, ' ').trim().split(/\s+/).filter((w) => w.length >= 2);
+  // Written without a capital, recognition heard words and not a name ("status double"); and the Governor's name is one it
+  // is told to expect, so it writes it for others (both saved as callers' names, 22 Dec 2026).
+  return words.length < 2 || placeNotName(name) !== null || words.some((w) => /^\p{Ll}/u.test(w)) || /\b(?:mutfwang|jos)\b/i.test(name);
 }

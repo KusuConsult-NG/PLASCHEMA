@@ -6,6 +6,7 @@
  * using verified facts from scripts/plaschema-knowledge-base/*.md.
  */
 
+import { HELPLINE_NUMBERS } from '../helpline';
 import { normalizePlaschemaAsrQuery } from './plaschema-asr-normalizer';
 
 export interface PlaschemaInfoFastPathResult {
@@ -81,7 +82,7 @@ const INFO_ENTRIES: readonly InfoEntry[] = [
     topic: 'contact_and_hours',
     matchRe: /\b(office\s+hours|opening\s+hours|when\s+are\s+you\s+open|helpline\s+number|phone\s+number|headquarters|office\s+address|email\s+address|website|how\s+to\s+contact\s+plaschema)\b/i,
     speak:
-      'PLASCHEMA headquarters is in Jos, Plateau State, with office hours Monday to Friday from 8:00 AM to 4:00 PM West Africa Time. The helpline (not free to call) is 0700-700-1111, open 24 hours a day, seven days a week. You can also email info@plaschema.pl.gov.ng, visit plaschema.pl.gov.ng, or enrol online at enrollments.plaschema.app.',
+      `PLASCHEMA headquarters is in Jos, Plateau State, with office hours Monday to Friday from 8:00 AM to 4:00 PM West Africa Time. The helpline (not free to call) is ${HELPLINE_NUMBERS}, open 24 hours a day, seven days a week. You can also email info@plaschema.pl.gov.ng, visit plaschema.pl.gov.ng, or enrol online at enrollments.plaschema.app.`,
   },
 ];
 

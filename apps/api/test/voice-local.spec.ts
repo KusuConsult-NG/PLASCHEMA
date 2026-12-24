@@ -436,7 +436,9 @@ describe('voice-local: a whole call over AudioSocket', () => {
       const cache = (voice as any).cache as TtsCache;
       await cache.flush();
       expect(speech.peek(text)).toBeNull();
-      expect(warned.some((l) => l.startsWith('voice_local_clip_not_kept said=["full stop"]') && l.includes(text))).toBe(true);
+      expect(warned.some((l) => l.startsWith('voice_local_clip_not_kept said=["full stop"]'))).toBe(true);
+      // The sentence itself stays out of the log: it can be about the caller.
+      expect(warned.some((l) => l.includes(text))).toBe(false);
     } finally {
       (voice as any).clipCheck = keep;
       spy.mockRestore();
@@ -614,7 +616,7 @@ describe('voice-local: a whole call over AudioSocket', () => {
     }
   }, 30_000);
 
-  it('the language question: Hausa and Pidgin switch the call in code, English gets the welcome at once, and a caller who skips it is answered', async () => {
+  it('the language question: Hausa and Pidgin switch the call in code, English gets the welcome at once, and a caller who skips it is asked again', async () => {
     const logged: string[] = [];
     const spy = jest.spyOn((voice as any).log, 'log').mockImplementation((m: any) => void logged.push(String(m)));
     const savedStt = voice.stt;
@@ -726,10 +728,17 @@ describe('voice-local: a whole call over AudioSocket', () => {
       expect(savedHeard.split('\n')[0]).toContain('Which language would you prefer: English, Hausa, or Pidgin?');
 
       await call('+2348031110054', 'I want to report a broken pipe in my street near the school.', async () => {
+        // Not a choice: nothing moves on until they choose (owner, 22 Dec 2026).
+        await until(() => logged.some((l) => l.startsWith('voice_local_language_answer')), 5_000);
+        await new Promise((r) => setTimeout(r, 1_500));
+        expect(calls).toHaveLength(0);
+        // Once they have, the model has what they said first.
+        stt.events!.onFinal('English.', true);
+        await new Promise((r) => setTimeout(r, 1_500));
+        expect(calls).toHaveLength(0);
+        stt.events!.onFinal('My name is Joy Sunday.', true);
         await until(() => calls.length === 1, 5_000);
-        // Not a choice: answered as the caller's first words, in English, with no note.
-        expect(lastUser(calls[0]).slice(-1)).toEqual(['I want to report a broken pipe in my street near the school.']);
-        expect(lastUser(calls[0]).some((t) => t.startsWith('[The caller chose'))).toBe(false);
+        expect(lastUser(calls[0]).slice(-3)).toEqual(['I want to report a broken pipe in my street near the school.', 'English.', 'My name is Joy Sunday.']);
         expect(sttLanguages).toEqual(['en']);
       });
     } finally {
@@ -1231,7 +1240,7 @@ describe('voice-local: parts', () => {
     for (const q of SCRIPT_QUOTES) expect(SYSTEM_PROMPT).toContain(`"${q}"`);
     const lines = scriptLines();
     // Respelled as a reply is (Plateau → Platoe), never the written form.
-    expect(lines).toContain('Please, which community in Platoe State are you calling from?');
+    expect(lines).toContain('Where are you calling from?');
     expect(lines.some((t) => /\bPlateau\b/.test(t))).toBe(false);
     // A sentence with a blank to fill differs per call: left out. The rest of its quote is kept.
     expect(lines.some((t) => /[[\]{}]|\d/.test(t))).toBe(false);

@@ -1,3 +1,4 @@
+import { HELPLINE_NUMBERS } from '../helpline';
 import {
   BadRequestException,
   Injectable,
@@ -640,7 +641,7 @@ export class PaymentsService {
       `Amount Paid: ₦${details.amountNaira.toLocaleString()}`,
       `Reference: ${details.reference}`,
       ...(details.enrolleeId ? [`Enrollee ID: ${details.enrolleeId}`] : []),
-      `Thank you for contributing to the Plateau State Contributory Healthcare Scheme. Helpline: 0700-700-1111.`,
+      `Thank you for contributing to the Plateau State Contributory Healthcare Scheme. Helpline: ${HELPLINE_NUMBERS}.`,
     ];
 
     const rawConfig = await prisma.whatsAppConfig.findFirst({ where: { organizationId } });

@@ -47,6 +47,22 @@ describe('the local line (Deepgram)', () => {
     expect(terms).not.toContain('SEMA');
   });
 
+  // 19 Dec 2026, call fbea27ba: the LGA names were written where nobody said them ("My name is Jos South").
+  it('LOCAL_VOICE_STT_LGA_TERMS=off: no LGA name is expected; the agency, its plans and the languages still are', () => {
+    const was = process.env.LOCAL_VOICE_STT_LGA_TERMS;
+    try {
+      process.env.LOCAL_VOICE_STT_LGA_TERMS = 'off';
+      const terms = local().getAll('keyterm');
+      for (const lga of PLATEAU_LGAS) expect(terms).not.toContain(lga);
+      for (const w of ['Plateau', 'PLASCHEMA', 'BHCPF', 'TISHIP', 'Hausa', 'Pidgin']) expect(terms).toContain(w);
+      process.env.LOCAL_VOICE_STT_LGA_TERMS = 'on';
+      expect(local().getAll('keyterm')).toContain('Jos South');
+    } finally {
+      if (was === undefined) delete process.env.LOCAL_VOICE_STT_LGA_TERMS;
+      else process.env.LOCAL_VOICE_STT_LGA_TERMS = was;
+    }
+  });
+
   it('is NOT told the community and ward names: boosted, they were heard in ordinary speech', () => {
     const terms = local().getAll('keyterm');
     for (const place of PLATEAU_PLACES) expect(terms).not.toContain(place);

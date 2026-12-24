@@ -73,7 +73,7 @@ function turns(): Turn[] {
   const out: Turn[] = [
     {
       what: 'create-ticket: report registered (Phase 8 + Phase 10)',
-      seconds: estimateSpokenSeconds(reportRegisteredReply(REFERENCE, NAME), speed),
+      seconds: estimateSpokenSeconds(reportRegisteredReply(REFERENCE), speed),
       afterTool: true,
     },
     ...(['security', 'fire', 'disaster', 'medical'] as IncidentKind[]).map((kind) => ({

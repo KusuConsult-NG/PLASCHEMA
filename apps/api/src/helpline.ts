@@ -29,6 +29,12 @@ export const HELPLINE_NAME = 'PLASCHEMA Helpline';
 /** The number callers are told to ring (scripts/plaschema-knowledge-base/01-about-plaschema.md). */
 export const HELPLINE_NUMBER = '0700-700-1111';
 
+/** The second number (owner, 24 Dec 2026). */
+export const HELPLINE_NUMBER_2 = '0700-257-4222';
+
+/** Both, wherever contact details are listed. A sentence that only says "call us to…" gives the first alone. */
+export const HELPLINE_NUMBERS = `${HELPLINE_NUMBER} or ${HELPLINE_NUMBER_2}`;
+
 /** The goodbye said when a call ends, in each call language. */
 export const HELPLINE_FAREWELL: Record<HelplineLanguage, string> = {
   en: `Thank you for calling the ${HELPLINE_NAME}. Take good care of yourself. Goodbye.`,
@@ -53,12 +59,12 @@ export const QUEUE_HOLD_TEXT =
 
 /**
  * The closing after a complaint is registered (PHASE 10), with the reference.
- * `reference` is already in spoken form.
+ * `reference` is already in spoken form. Without the caller's name: a name is
+ * never said back (owner, 24 Dec 2026).
  */
-export function complaintClosing(reference: string, callerDisplayName?: string | null): string {
-  const thanks = callerDisplayName ? `Once again, thank you, ${callerDisplayName}, for` : 'Once again, thank you for';
+export function complaintClosing(reference: string): string {
   return (
-    `${thanks} contacting the ${HELPLINE_NAME}. Your complaint has been recorded under reference number ${reference}, ` +
+    `Once again, thank you for contacting the ${HELPLINE_NAME}. Your complaint has been recorded under reference number ${reference}, ` +
     'and our team will follow it up. You have every right to the care your plan covers, and by reporting this you help us hold ' +
     'every accredited facility to that standard. Is there anything else I can assist you with today, or may I go ahead and end the call?'
   );
@@ -66,7 +72,7 @@ export function complaintClosing(reference: string, callerDisplayName?: string |
 
 /** The same closing as a script line, with placeholders, for the prompt and the pre-rendered clips. */
 export const COMPLAINT_CLOSING_TEMPLATE =
-  "Once again, thank you, [Caller's Name], for contacting the PLASCHEMA Helpline. Your complaint has been recorded under " +
+  "Once again, thank you for contacting the PLASCHEMA Helpline. Your complaint has been recorded under " +
   'reference number [REFERENCE NUMBER], and our team will follow it up. You have every right to the care your plan covers, ' +
   'and by reporting this you help us hold every accredited facility to that standard. Is there anything else I can assist you ' +
   'with today, or may I go ahead and end the call?';

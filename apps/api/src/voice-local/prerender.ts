@@ -16,6 +16,7 @@
 import * as path from 'path';
 import {
   TEAM_PERSONAS,
+  nameAndPlaceQuestion,
   openingForUnknownCaller,
   personaFor,
   renderWelcome,
@@ -30,7 +31,7 @@ import { LANGUAGE_QUESTION } from './call-setup';
 import { pronounced } from './pronounce';
 import { COMPLAINT_CLOSING_TEMPLATE, HELPLINE_FAREWELL } from '../helpline';
 import { hausaWelcomeRecording } from './hausa-welcome';
-import { CHECK_IN_LINES, FOLLOW_UP_LINES, REPEAT_LINES } from './fillers';
+import { BEFORE_YOU_GO_LINES, CHECK_IN_LINES, FOLLOW_UP_LINES, MORE_LINES, REPEAT_LINES } from './fillers';
 import { ALL_FILLERS, ALL_HAUSA_FILLERS, ALL_PIDGIN_FILLERS, clipSentences, farewellFor, openingSegments, openingSentences, spokenParts, welcomeClipsFor } from './voice-session';
 import { SentenceSplitter } from './llm';
 
@@ -68,19 +69,23 @@ export function assistantStaticLines(org: AgentOrganization): string[] {
     ...new Set([
       ...shared,
       WELCOME_DEFAULT,
+      ...[nameAndPlaceQuestion(org.welcomeMessage)].filter((q): q is string => !!q),
       LANGUAGE_QUESTION,
       ...welcomeClipsFor('pcm'),
       ...clipSentences(farewellFor('pcm')),
       ...ALL_FILLERS,
       'Sorry about that.',
+      ...CAN_HEAR_LINES,
       CHECK_IN_LINES.en,
       CHECK_IN_LINES.pcm,
       REPEAT_LINES.en,
       REPEAT_LINES.pcm,
+      ...clipSentences(BEFORE_YOU_GO_LINES.en),
+      ...clipSentences(BEFORE_YOU_GO_LINES.pcm),
       FOLLOW_UP_LINES.name.en,
-      FOLLOW_UP_LINES.more.en,
+      ...MORE_LINES.en,
       FOLLOW_UP_LINES.name.pcm,
-      FOLLOW_UP_LINES.more.pcm,
+      ...MORE_LINES.pcm,
       ...ALL_PIDGIN_FILLERS,
     ]),
   ];
@@ -98,11 +103,23 @@ export function hausaStaticLines(recorded = hausaWelcomeRecording() !== null): s
       ...ALL_HAUSA_FILLERS,
       CHECK_IN_LINES.ha,
       REPEAT_LINES.ha,
+      ...clipSentences(BEFORE_YOU_GO_LINES.ha),
       FOLLOW_UP_LINES.name.ha,
-      FOLLOW_UP_LINES.more.ha,
+      ...MORE_LINES.ha,
     ].map((l) => pronounced(l, undefined, 'ha'))),
   ];
 }
+
+/**
+ * What the model says to a caller asking whether they are heard, as it said it on live calls. The voice takes
+ * 0.6 to 2.8 s to make a sentence, and this caller already doubts the line; from disk it starts at once.
+ */
+export const CAN_HEAR_LINES = ['', ', ma', ', sir'].flatMap((t) => [
+  `Yes, I can hear you clearly${t}.`,
+  `I can hear you clearly${t}.`,
+  `Please go ahead${t}.`,
+  `Please go ahead${t}. I'm listening.`,
+]).flatMap((l) => clipSentences(l));
 
 /**
  * The call script's own words (agent-tool-catalog SYSTEM_PROMPT), quoted
@@ -113,11 +130,11 @@ export const SCRIPT_QUOTES = [
   'Yes, I can hear you clearly.',
   'Thank you for sharing that — I am ready to assist you. To get started, may I kindly know your full name?',
   'That is perfectly fine. We can proceed with your report. However, providing your name may help us with subsequent communication and follow-up.',
-  'Please, which community in Plateau State are you calling from?',
+  'Where are you calling from?',
   'Thank you for that information.',
-  'Are you comfortable with us using the telephone number you are calling from for subsequent communication?',
-  'Could you please give me a telephone number we can reach you on for subsequent communication?',
+  'Could you please give me a telephone number we can reach you on?',
   'Thank you for providing those details. Now, how may PLASCHEMA assist you today? Please tell me the reason for your call.',
+  'Please, go ahead with your question.',
   'Thank you for telling us about this. I am sorry you have had this experience. I would like to ask you a few questions so that our team can follow it up properly with the facility.',
   'Which hospital, clinic or pharmacy is involved, and where is it?',
   'Could you explain what happened?',

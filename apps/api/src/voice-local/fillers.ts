@@ -79,6 +79,38 @@ export const FOLLOW_UP_LINES = {
 export const REASON_LINE_EN = 'Now, how may PLASCHEMA assist you today? Please tell me the reason for your call.';
 
 /**
+ * The "anything else" question the line adds, in turns (owner, 19 Dec 2026: the same sentence after every
+ * answer sounded repeated). The first is FOLLOW_UP_LINES.more; a call never hears the same one twice in a row
+ * (nextMoreLine). Hausa keeps its one approved line until the owner approves others by ear.
+ */
+export const MORE_LINES = {
+  en: [FOLLOW_UP_LINES.more.en, 'Do you have any other question for me?', 'What else would you like to know?', 'How else may I help you today?'],
+  pcm: [FOLLOW_UP_LINES.more.pcm, 'You get any other question?', 'Wetin else you wan know?'],
+  ha: [FOLLOW_UP_LINES.more.ha],
+} as const;
+
+/** The next "anything else" line for a call that has said `said` (oldest first): one not yet said, else the least recent. */
+export function nextMoreLine(lang: 'en' | 'ha' | 'pcm', said: readonly string[]): string {
+  const pool: readonly string[] = MORE_LINES[lang];
+  const unsaid = pool.find((l) => !said.includes(l));
+  if (unsaid) return unsaid;
+  const last = said[said.length - 1];
+  return [...pool].sort((a, b) => said.lastIndexOf(a) - said.lastIndexOf(b)).find((l) => l !== last) ?? pool[0];
+}
+
+/**
+ * Said by the line, once a call, when a caller is leaving and the report being taken is not registered (22 Dec
+ * 2026). Fixed, because the model told to do this still said goodbye in 4 of 20 test calls. The
+ * Hausa line was chosen by the owner by ear (22 Dec 2026): short sentences, and "Shin" so that it is heard as a
+ * question; it suits a man or a woman.
+ */
+export const BEFORE_YOU_GO_LINES = {
+  en: 'Before you go, your report is not registered yet. Shall I register it now?',
+  pcm: 'Before you go, I never register your report. Make I register am now?',
+  ha: 'Dan jira kadan. Ba mu gama da rahoton ba tukuna. Shin mu gama shi yanzu?',
+} as const;
+
+/**
  * Added by the line when the caller's words could not be understood (a garbled fragment such as "What's she?")
  * and the reply asked nothing (owner-approved 1 Dec 2026; C9: "Thank you for your question." and then silence).
  */
@@ -181,10 +213,25 @@ export function agentAskedSomething(agentWords: string): boolean {
  * one lookup line instead (the 15 Dec 2026 rule above).
  */
 const CALLER_ENQUIRY =
-  /\?\s*$|\b(who\s+(?:is|are|was|were)|what\s+(?:is|are|was|were|about|plans?|hospitals?|facilit(?:y|ies)|services?)|where\s+(?:is|are|can)|when\s+(?:is|was|will|did)|how\s+(?:do|does|did|can|much|many|long|about)|can\s+you\s+(?:tell|give|list|explain|check|help\s+me\s+find)|could\s+you\s+(?:tell|give|list|explain)|i\s+(?:also\s+)?(?:want|would\s+like|need)\s+to\s+know|find(?:ing)?\s+out\b|looking\s+for\b|ask(?:ing)?\s+about\b|details?\s+(?:on|about)\b|information\s+(?:on|about)\b|updates?\s+(?:on|about)\b|status\s+of\b|tell\s+me\b|give\s+me\b|list\s+(?:of|the)\b|do\s+you\s+(?:know|have)\b|which\s+(?:hospital|facility|clinic|plan|office|lga)\b|wetin\s+be\b|abeg\s+tell\s+me\b|wane\s+ne\b|wace\s+ce\b|me\s+ne\s+ne\b|ina\s+ne\b)/i;
+  /\b(who\s+(?:is|are|was|were)|what\s+(?:is|are|was|were|about|plans?|hospitals?|facilit(?:y|ies)|services?)|where\s+(?:is|are|can)|when\s+(?:is|was|will|did)|how\s+(?:do|does|did|can|much|many|long|about)|can\s+you\s+(?:tell|give|list|explain|check|help\s+me\s+find)|could\s+you\s+(?:tell|give|list|explain)|i\s+(?:also\s+)?(?:want|would\s+like|need)\s+to\s+know|find(?:ing)?\s+out\b|looking\s+for\b|ask(?:ing)?\s+about\b|details?\s+(?:on|about)\b|information\s+(?:on|about)\b|updates?\s+(?:on|about)\b|status\s+of\b|tell\s+me\b|give\s+me\b|list\s+(?:of|the)\b|do\s+you\s+(?:know|have)\b|which\s+(?:hospital|facility|clinic|plan|office|lga)\b|wetin\s+be\b|abeg\s+tell\s+me\b|wane\s+ne\b|wace\s+ce\b|me\s+ne\s+ne\b|ina\s+ne\b)/i;
+
+/**
+ * A sentence about this call, not a question for the records: they did not hear, they check the line, they ask what
+ * to say or for the number just given. 22 Dec 2026: "What?", "What did you say?" and "What should I explain, my name?" were
+ * each answered with "One moment while I look that up", and searched for.
+ */
+const ABOUT_THIS_CALL =
+  /^(?:(?:what|pardon|sorry|excuse me|come again|hello|say what)\W*)+$|\bwhat (?:did|do|have) you (?:just )?(?:say|said|mean)\b|\b(?:when|if|did|do) you say\b|\byou (?:just )?said\b|\bwhat are you (?:saying|asking|talking)\b|\bwhat (?:should|must|do|can) i (?:say|do|explain|tell|call|answer)\b|\bon my mind\b|\b(?:can|could|may) i (?:call|see|speak|talk|hear)\b|\bhow may (?:the )?(?:plaschema|agency)\b.*\bassist\b|\b(?:can|could) you (?:please )?(?:repeat|say (?:it|that)|hear|come again)\b|\breference number\b|\b(?:hear|hearing) (?:me|you)\b/i;
+
+/** The sentences of what the caller said that could ask the records something. In a long turn, only the last two. */
+export function sentencesThatMayAsk(words: string): string[] {
+  const all = words.split(/(?<=[.?!])\s+/).map((s) => s.trim()).filter(Boolean);
+  const recent = words.split(/\s+/).length > 25 ? all.slice(-2) : all;
+  return recent.filter((s) => !ABOUT_THIS_CALL.test(s));
+}
 
 export function isCallerEnquiry(words: string): boolean {
-  return CALLER_ENQUIRY.test(words.trim());
+  return sentencesThatMayAsk(words).some((s) => CALLER_ENQUIRY.test(s));
 }
 
 /** A line is not reused while it is among the last this many said. */
@@ -199,13 +246,21 @@ export const RECENT_BLOCK = 5;
 const DISTRESS =
   /\b(emergenc\w*|fire|burn\w*|attack\w*|kill\w*|murder\w*|died|dead|death|die|dying|accident\w*|robb\w*|thie\w*|tief|ole|stolen|kidnap\w*|abduct\w*|bandit\w*|sick|ill|hospital\w*|bleed\w*|blood|flood\w*|violen\w*|fight\w*|beat(en|ing)?|rape\w*|assault\w*|shoot\w*|shot|gun\w*|injur\w*|hurt\w*|wound\w*|stab\w*|missing|threat\w*|danger\w*|scared|afraid|crying|help me|please help|urgent\w*|katakata|kasala|kaccident|gobara|wuta|ambaliya|masifa|gaggawa|hari|farmaki|rikici|barayi|barawo|fashi|sata|garkuwa|sace|harbi|harbe|bindiga|kisa|kashe|fyade|mutuwa|mutu|rasu|hatsari|rauni|jini|ciwo|rashin lafiya|asibiti|tsoro|kuka|ku taimaka|a taimaka|taimakon gaggawa)\b/i;
 
+/**
+ * Medical emergencies as callers say them. Distress never waits for the language question, and "my mother cannot
+ * breathe" used none of the words above (24 Dec 2026). "labour" only as childbirth, never the ministry or a union.
+ */
+const MEDICAL_EMERGENCY =
+  /\b(unconscious|faint(?:s|ed|ing)?|collaps\w*|convuls\w*|seizures?|chok(?:e|es|ed|ing)|poison\w*|ambulance|stroke|chest pains?|(?:snake|dog|scorpion)\s*(?:bit|bite|bites|bitten)|bitten|hit by|(?:can ?not|can'?t|not|no|don'?t|struggl\w*|difficult\w*|hard|trouble)(?: \w+){0,2} breath\w*|in labou?r|giving birth|wan born|(?:ya|ta) suma|nakuda|maciji|(?:ba|bai|bata|baya)(?: \w+)? numfashi)\b/i;
+
 /** Fold Hausa hooked consonants (ɗ/ɓ/ƙ/ƴ) to ASCII so orthography and plain ASR both match. */
 function foldHausa(text: string): string {
   return text.toLowerCase().replace(/[ɗḍ]/g, 'd').replace(/[ɓḅ]/g, 'b').replace(/[ƙḳ]/g, 'k').replace(/ƴ/g, 'y');
 }
 
 export function isDistress(words: string): boolean {
-  return DISTRESS.test(foldHausa(words));
+  const w = foldHausa(words).replace(/[’]/g, "'");
+  return DISTRESS.test(w) || MEDICAL_EMERGENCY.test(w);
 }
 
 /**
