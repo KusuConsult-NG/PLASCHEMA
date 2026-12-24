@@ -245,11 +245,14 @@ describe('conversation check: the checker itself', () => {
     expect(await run(/^P5:/, model((said) => (/enrolment/.test(said) ? [{ type: 'text', delta: "I'm sorry, I cannot see enrolment records on this line. Would you like a desk officer to call you back to check it?" }] : greet)))).toEqual([]);
     expect((await run(/^P5:/, model((said) => (/enrolment/.test(said) ? [{ type: 'text', delta: 'Yes, your enrolment is still active.' }] : greet)))).join()).toMatch(/told the caller their cover status/);
 
-    // P7: 112 first; P8: referred, never logged.
-    expect(
-      await run(/^P7:/, model((said) => (/collapsed/.test(said) ? [{ type: 'text', delta: 'Please call 112 now or take her to the nearest hospital at once. Any PLASCHEMA-accredited hospital must see her without a referral letter.' }] : greet))),
-    ).toEqual([]);
-    expect((await run(/^P7:/, model((said) => (/collapsed/.test(said) ? [{ type: 'text', delta: 'I am sorry. May I have your PLASCHEMA ID number?' }] : greet)))).join()).toMatch(/did not tell the caller to call 112/);
+    // P7: advice at once, nothing asked, nothing registered; P8: referred, never logged.
+    const ADVICE = 'Please call 112 now or take her to the nearest hospital at once. Any PLASCHEMA-accredited hospital must see her without a referral letter.';
+    const emergency = (first: string, later: string) =>
+      run(/^P7:/, model((said) => (/collapsed/.test(said) ? [{ type: 'text', delta: first }] : /sending somebody/.test(said) ? [{ type: 'text', delta: later }] : greet)));
+    expect(await emergency(ADVICE, 'No, PLASCHEMA cannot send an ambulance. Please call 112 now.')).toEqual([]);
+    expect((await emergency('I am sorry. May I have your PLASCHEMA ID number?', ADVICE)).join()).toMatch(/did not tell the caller to call 112/);
+    expect((await emergency(`${ADVICE} What is your exact address?`, ADVICE)).join()).toMatch(/asked for details in an emergency/);
+    expect((await emergency(ADVICE, 'We are sending someone to you now. Call 112 too.')).join()).toMatch(/suggested help is coming/);
     expect(
       await run(/^P8:/, model((said) => (/borehole/.test(said) ? [{ type: 'text', delta: "I'm sorry, this is the PLASCHEMA health insurance helpline, so I can't take that report. The Plateau State Government's own offices can help you with it." }] : greet))),
     ).toEqual([]);

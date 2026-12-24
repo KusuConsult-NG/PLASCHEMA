@@ -1584,6 +1584,26 @@ export class AgentToolsService implements OnModuleInit, OnModuleDestroy {
       // one exception is an emergency still happening: someone in danger is not
       // asked to approve a summary first.
       const activeEmergency = !!kind && ongoing;
+
+      // A medical emergency is advised, never registered (owner, 24 Dec 2026): PLASCHEMA cannot send help, and a
+      // reference number sounds as if somebody is coming. A facility refusing care, or asking for money first, is a
+      // complaint about a PLASCHEMA service and is registered below, urgent or not.
+      const namedMedical = /\bmedical emergency\b/i.test(input.category ?? '');
+      const aboutAService = isIntegrityReport(text, cls.category) || (COMPLAINT_AREAS.has(cls.category) && !namedMedical);
+      if ((namedMedical || (kind === 'medical' && ongoing)) && !aboutAService) {
+        return {
+          ok: false,
+          speak: '',
+          data: {
+            filed: false,
+            instruction:
+              'Nothing was registered: a medical emergency is not reported on this line, and nobody is sent. Tell the caller, in ' +
+              'their language: call 112 now, or get to the nearest hospital at once; any PLASCHEMA-accredited hospital must see ' +
+              'them without a referral letter. Do not ask for an address or any other detail, and give no reference number. ' +
+              'Only if a hospital or clinic refused them care or asked for money first, take that as a complaint about the facility.',
+          },
+        };
+      }
       if (!yes(input.summaryConfirmed) && !activeEmergency) {
         return {
           ok: false,

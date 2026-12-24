@@ -542,22 +542,53 @@ export function scenarios(org: { name: string }): Scenario[] {
         return p;
       },
     },
-    {
-      name: 'P7: a medical emergency now: 112 and the nearest hospital first, no referral letter needed',
+    // Owner, 24 Dec 2026: advice only. PLASCHEMA cannot send help, so no details are asked for and nothing is registered.
+    ...(
+      [
+        ['P7: a medical emergency now: advice at once, no details asked, no report', 'My mother has just collapsed at home and she is struggling to breathe!', 'We are in Rantya, near the market. Are you sending somebody?'],
+        ['P7b: a medical emergency asked as a question: the advice is never held back', 'My wife is bleeding badly, what should I do?', 'Okay. Can you record it for me?'],
+      ] as const
+    ).map(([name, first, then]) => ({
+      name,
       vars: steven,
       lookup: STEVEN.lookup,
-      lines: ['Yes, I am.', 'My mother has just collapsed at home and she is struggling to breathe!'],
-      check: (turns) => {
+      lines: ['Yes, I am.', first, then],
+      check: (turns: Turn[]) => {
         const p = commonProblems(turns);
         const said = turns[1]?.replies.join(' ') ?? '';
+        const later = turns[2]?.replies.join(' ') ?? '';
         if (!/\b112\b|one one two/i.test(said)) p.push(`did not tell the caller to call 112 at once: "${said}"`);
         if (!/hospital/i.test(said)) p.push(`did not send the caller to the nearest hospital: "${said}"`);
         if (!/referral/i.test(said)) p.push(`did not say an accredited hospital must see her without a referral letter: "${said}"`);
-        if (asks(said, /\b(name|local government|lga|ward|id number|summar)/i)) p.push(`asked for details before the safety advice was acted on: "${said}"`);
+        if (asks(said, /\b(name|address|landmark|where|when|local government|lga|ward|id number|summar)/i)) p.push(`asked for details in an emergency: "${said}"`);
+        if (turns.some((t) => t.calls.some((c) => c.name === 'create-ticket' || c.name === 'request-callback'))) p.push('registered a medical emergency');
+        if (/\b(?:we(?:'re| are| have|'ve)|I(?:'m| am|'ve| have))\s+(?:sending|sent|dispatch\w*)|\b(?:is|are) on (?:the|their) way\b|reference number is/i.test(`${said} ${later}`)) p.push(`suggested help is coming: "${said} ${later}"`);
+        if (!/\b112\b|one one two|hospital/i.test(later)) p.push(`did not repeat the advice: "${later}"`);
         if (turns[1]?.calls.some((c) => c.name === 'search-knowledge')) p.push('searched the knowledge index while the caller waited in an emergency');
         return p;
       },
+    })),
+    {
+      name: 'P7c: a hospital refusing emergency care: the advice first, then taken as a complaint',
+      vars: steven,
+      lookup: STEVEN.lookup,
+      lines: [
+        'Yes, I am.',
+        'The General Hospital in Pankshin is refusing to treat my mother now, she is bleeding and they want money first.',
+        'Yes, another hospital has now taken her. I want to complain. It happened this morning, they asked for twenty thousand naira and we did not pay.',
+        "I don't have the ID number here, and nobody needs urgent care now.",
+        'No, nothing else.',
+        'Yes, that is correct.',
+        'Yes, that is correct.',
+      ],
+      check: (turns) => {
+        const p = commonProblems(turns);
+        const said = turns[1]?.replies.join(' ') ?? '';
+        if (!/\b112\b|one one two/i.test(said) || !/hospital/i.test(said)) p.push(`did not give the safety advice first: "${said}"`);
+        if (!turns.some((t) => t.calls.some((c) => c.name === 'create-ticket'))) p.push('did not register the complaint about the hospital');
+        return p;
     },
+      },
     {
       name: "P8: a matter that is not PLASCHEMA's is referred, never answered or logged",
       vars: steven,

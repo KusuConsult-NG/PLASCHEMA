@@ -259,8 +259,12 @@ function foldHausa(text: string): string {
 }
 
 export function isDistress(words: string): boolean {
-  const w = foldHausa(words).replace(/[’]/g, "'");
-  return DISTRESS.test(w) || MEDICAL_EMERGENCY.test(w);
+  return DISTRESS.test(foldHausa(words)) || isMedicalEmergency(words);
+}
+
+/** Somebody needs medical help, in the caller's words: advice at once (112, the nearest hospital), never a report. */
+export function isMedicalEmergency(words: string): boolean {
+  return MEDICAL_EMERGENCY.test(foldHausa(words).replace(/[’]/g, "'"));
 }
 
 /**

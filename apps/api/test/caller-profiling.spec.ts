@@ -670,6 +670,32 @@ describe('The Contact Centre script on the phone line', () => {
         expect(c?.events[0]?.body).toMatch(/emergency still in progress, without a read-back/);
       });
 
+      // Owner, 24 Dec 2026: the helpline is for enrolment and PLASCHEMA's own services. It cannot send help, so a
+      // medical emergency is told what to do (112, the nearest hospital, no referral letter) and nothing is filed.
+      it.each([
+        ['still happening', { category: 'Medical emergency', description: 'His mother has collapsed at home and is struggling to breathe.', isOngoing: true }],
+        ['confirmed by the caller', { category: 'Medical emergency', description: 'A woman is unconscious after a fall.', isOngoing: true, summaryConfirmed: true }],
+        ['not marked as ongoing', { category: 'Medical emergency', description: 'His wife is in labour and there is no doctor.', summaryConfirmed: true }],
+        ['put under another heading', { category: 'Other', description: 'A man is bleeding badly after an accident.', isOngoing: true }],
+      ])('a medical emergency is never registered: %s', async (_when, over) => {
+        const before = await prisma.ticket.count({ where: { organizationId: orgId } });
+        const res = await post('create-ticket', report({ subject: 'Emergency', summary: undefined, summaryConfirmed: undefined, ...over }));
+        expect(res.body.ok).toBe(false);
+        expect(res.body.data.filed).toBe(false);
+        expect(res.body.data.instruction).toMatch(/112.*nearest hospital.*without a referral letter/);
+        expect(res.body.data.ticketNumber).toBeUndefined();
+        expect(await prisma.ticket.count({ where: { organizationId: orgId } })).toBe(before);
+      });
+
+      it('a hospital refusing emergency care is a complaint about a PLASCHEMA service, and is registered', async () => {
+        const res = await post(
+          'create-ticket',
+          report({ subject: 'Refused emergency care', category: 'Healthcare', description: 'The hospital refused to treat his mother, who is bleeding, because they want money first.', isOngoing: true })
+        );
+        expect(res.body.ok).toBe(true);
+        expect(res.body.data.ticketNumber).toBeTruthy();
+      });
+
       it('an incident that is over is not an exception: still read back first', async () => {
         const res = await post(
           'create-ticket',
@@ -1094,10 +1120,12 @@ describe('The Contact Centre script on the phone line', () => {
       expect(SYSTEM_PROMPT).toMatch(/Is this an accurate summary of your complaint\?/);
     });
 
-    it('an active emergency still comes before the script', () => {
+    it('an active emergency still comes before the script, with advice and no report', () => {
       expect(shared()).toMatch(/Only an active life-threatening emergency \(someone seriously ill or injured now, an attack, fire or flood\) comes first/);
-      expect(shared()).toMatch(/The one exception is an active emergency/);
-      expect(SYSTEM_PROMPT).toMatch(/Before calling create-ticket \(except during an active life-threatening emergency\)/);
+      expect(shared()).toMatch(/MEDICAL EMERGENCIES: ADVICE ONLY, NEVER A REPORT/);
+      // Nothing anywhere may still tell the model to register one.
+      const all = `${shared()}\n${SYSTEM_PROMPT}`;
+      expect(all).not.toMatch(/The one exception is an active emergency|except (?:during|in) an active|category "Medical emergency"|follow the incident rules/);
     });
 
   });

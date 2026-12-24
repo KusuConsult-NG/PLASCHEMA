@@ -96,6 +96,12 @@ it('nobody in a fire is asked their full name', async () => {
   expect(heard).not.toMatch(/full name/);
 });
 
+it('nobody in a medical emergency is asked their full name, though nothing is registered', async () => {
+  const heard = await call('My mother has collapsed and she cannot breathe!', ['I am so sorry. Call 112 now, or get her to the nearest hospital at once.'], 'search-knowledge', { ok: true, data: { found: false } });
+  expect(heard).toMatch(/nearest hospital/);
+  expect(heard).not.toMatch(/full name|anything else/i);
+});
+
 it('a reference the reply left out is given by the line', async () => {
   const result = { ok: true, speak: 'Your unique complaint reference number is 1 9 5 0 4.', data: { ticketNumber: '19504' } };
   const heard = await call('Yes, that is correct.', ['Your report is registered. Keep your photos handy.'], 'create-ticket', result);

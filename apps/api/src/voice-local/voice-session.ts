@@ -1,6 +1,6 @@
 import { FRAME_BYTES, FRAME_MS } from './audiosocket';
 import { CallRecorder, forPlayback, rms, silence, StreamingPlaybackEdges, toFrames } from './pcm';
-import { MORE_LINES, nextMoreLine, sentencesThatMayAsk, BEFORE_YOU_GO_LINES, agentAskedSomething, ALL_FILLERS, ALL_HAUSA_FILLERS, ALL_PIDGIN_FILLERS, CHECK_IN_LINES, FOLLOW_UP_LINES, isCallerEnquiry, isDistress, LOOKUP_TOOLS, lookupPool, pickFiller, REASON_LINE_EN, REPEAT_LINES, thanksPool, withoutEchoedAck } from './fillers';
+import { MORE_LINES, nextMoreLine, sentencesThatMayAsk, BEFORE_YOU_GO_LINES, agentAskedSomething, ALL_FILLERS, ALL_HAUSA_FILLERS, ALL_PIDGIN_FILLERS, CHECK_IN_LINES, FOLLOW_UP_LINES, isCallerEnquiry, isDistress, isMedicalEmergency, LOOKUP_TOOLS, lookupPool, pickFiller, REASON_LINE_EN, REPEAT_LINES, thanksPool, withoutEchoedAck } from './fillers';
 import { type ChatMessage, type LlmEvent, type LlmUsage, type OnUsage, SentenceSplitter, TITLE_ABBREVIATIONS, type ToolCall } from './llm';
 import type { CachedSpeech, SpitchTiming } from './tts';
 import type { HausaTurnTranscriber, SttEvents, SttFactory, SttLanguage, SttStream } from './stt';
@@ -1702,7 +1702,7 @@ export class VoiceSession {
    * on this call (and they did not decline), otherwise "anything else". Null when the answer already asked something.
    */
   followUpAfterAnswer(told: string): string | null {
-    if (!told.trim() || /\?/.test(told) || this.emergencyReported()) return null;
+    if (!told.trim() || /\?/.test(told) || SAYS_112.test(told) || this.inEmergency()) return null;
     const lang = this.activeLanguage;
     if (this.nameStillNeeded()) return FOLLOW_UP_LINES.name[lang];
     const line = nextMoreLine(lang, this.moreLinesSaid);
@@ -1712,9 +1712,15 @@ export class VoiceSession {
   /** The "anything else" lines this call has heard, oldest first (MORE_LINES). */
   private moreLinesSaid: string[] = [];
 
-  /** An emergency was registered on this call: nothing but the danger is spoken of by the line itself. */
-  private emergencyReported(): boolean {
-    return /"incidentKind":"/.test(issuedText(this.messages));
+  /**
+   * An emergency on this call: nothing but the danger is spoken of by the line itself. A medical one is advised, never
+   * registered (owner, 24 Dec 2026), so it is known by what was said: the caller's words, or the agent giving 112.
+   */
+  private inEmergency(): boolean {
+    if (/"incidentKind":"/.test(issuedText(this.messages))) return true;
+    if (this.messages.some((m) => m.role === 'assistant' && SAYS_112.test(String(m.content ?? '')))) return true;
+    const now = lastCallerWords(this.messages);
+    return isMedicalEmergency(now) && !timeAlreadyGiven(now);
   }
 
   /**
@@ -1733,7 +1739,7 @@ export class VoiceSession {
   /** No name on file, none saved on this call, and the caller has not declined to give one. */
   private nameStillNeeded(): boolean {
     // Nor in an emergency: a caller running from a fire was asked their full name (practice caller, 24 Dec 2026).
-    return !this.setup.nameOnFile && !this.nameSaved && !this.emergencyReported() && !nameAskedEnough(this.messages) && !declinedName(callerWordsInCall(this.messages));
+    return !this.setup.nameOnFile && !this.nameSaved && !this.inEmergency() && !nameAskedEnough(this.messages) && !declinedName(callerWordsInCall(this.messages));
   }
 
   /** What the agent last said to the caller. */
@@ -1864,7 +1870,8 @@ export class VoiceSession {
       const answering = grew || (!searched && this.messages[this.messages.length - 1]?.role === 'user');
       if (answering && prefetchSearchEnabled()) {
         const words = lastCallerWords(this.messages);
-        if (asksForInformation(words)) {
+        // Nobody waits for a search in a medical emergency ("she cannot breathe, what should I do?").
+        if (asksForInformation(words) && !isMedicalEmergency(words)) {
           const started = this.now();
           const prefetchPromise = this.deps.runTool('search-knowledge', { query: words }).catch(() => null);
           this.inFlightPrefetch = { query: words, promise: prefetchPromise };
@@ -3027,7 +3034,9 @@ export function unbackedFacts(sentence: string, result: string, earlier: string)
     }),
   );
   const known = (w: string) => res.includes(w) || said.includes(w) || spelledOut.has(w);
-  const unbackedNumbers = numbers.filter((d) => !resDigits.replace(/\s/g, '').includes(d) && !saidDigits.replace(/\s/g, '').includes(d));
+  // 112 is the national emergency number, never a fact from the records: held, a caller whose mother could not breathe was
+  // left without it whenever a search had run in the same turn (24 Dec 2026).
+  const unbackedNumbers = numbers.filter((d) => d !== '112' && !resDigits.replace(/\s/g, '').includes(d) && !saidDigits.replace(/\s/g, '').includes(d));
   const unbackedNames = names.filter((w) => !known(w));
   const namesResult = names.some((w) => res.includes(w));
   if (unbackedNumbers.length) return [...unbackedNumbers, ...unbackedNames];
@@ -4034,6 +4043,9 @@ export function lgaNamed(text: string, lgas: readonly string[]): string | null {
   const hits = lgas.filter((l) => new RegExp(`(^|[^a-z])${l.replace(/[.*+?^${}()|[\]\\]/g, '\\$&')}([^a-z]|$)`, 'i').test(text));
   return hits.length === 1 ? hits[0] : null;
 }
+
+/** The agent gave the emergency number: "112", "1 1 2", "one one two". */
+const SAYS_112 = /(?<!\d ?)\b1 ?1 ?2\b(?! ?\d)|\bone[ -]one[ -]two\b/i;
 
 export function unconfirmedReport(tool: string, args: Record<string, any>, callerSaid: string): Record<string, unknown> | null {
   if (tool !== 'create-ticket') return null;
