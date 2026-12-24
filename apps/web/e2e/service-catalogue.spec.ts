@@ -46,6 +46,9 @@ async function open(page: Page) {
   await page.waitForLoadState('networkidle');
 }
 
+// In order, never side by side: the first test adds a service the last one would count.
+test.describe.configure({ mode: 'default' });
+
 test('adds a service and then removes it again', async ({ page }) => {
   await open(page);
   const name = `E2E Service ${randomBytes(3).toString('hex')}`;
