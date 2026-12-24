@@ -172,7 +172,7 @@ async function main() {
       console.log('  timezone       : ' + (existing.timezone === 'Africa/Lagos' ? 'same' : 'DIFFERENT (live ' + existing.timezone + ')'));
       console.log('  Knowledge docs : ' + existing._count.knowledgeDocuments + ' live');
       console.log('  Would overwrite: aiPersonaPrompt, welcomeMessage, timezone');
-      console.log('  Would sync     : the ElevenLabs agent and its post-call webhook');
+      if (process.env.ELEVENLABS_API_KEY) console.log('  Would sync     : the ElevenLabs agent and its post-call webhook');
       console.log('  Would load     : ' + wantedDocuments().length + ' knowledge document(s), and bring the search index up to date');
       const found = await liveDifferences(prisma, existing.id);
       console.log('\n  What callers are told now that is not what this release says:');
