@@ -1132,7 +1132,7 @@ function GovernanceRow({ doc, onChanged }: { doc: any; onChanged: (d: any) => vo
         <button className="underline text-slate-600 dark:text-slate-300" disabled={busy}
           onClick={() => { const reason = window.prompt('Why withdraw this? It stops answering enrollees at once.'); if (reason) call(`${API_URL}/api/knowledge/documents/${doc.id}/withdraw`, 'POST', { reason }); }}>Withdraw</button>
       )}
-      <button className="underline text-slate-600 dark:text-slate-300" disabled={busy}
+      <button className="whitespace-nowrap underline text-slate-600 dark:text-slate-300" disabled={busy}
         onClick={() => {
           const sourceUrl = window.prompt('Official source link (leave as is to keep):', doc.sourceUrl ?? '');
           if (sourceUrl === null) return;

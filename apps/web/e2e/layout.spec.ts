@@ -119,6 +119,9 @@ for (const [name, viewport] of [['laptop', { width: 1280, height: 720 }], ['phon
       await page.goto(route, { waitUntil: 'networkidle' });
       await page.waitForTimeout(500);
       for (const f of await page.evaluate(MEASURE)) found.push(`  ${route}  ${f}`);
+      // Each device has its own font, and some are wider than this one ("Import CSV" broke on CI's only).
+      await page.addStyleTag({ content: '*{letter-spacing:.08em!important}' });
+      for (const f of await page.evaluate(MEASURE)) if (/^button on|wider than the screen/.test(f)) found.push(`  ${route}  (wider font) ${f}`);
     }
     expect(found.length, `Does not fit a ${name}:\n${found.join('\n')}`).toBe(0);
   });
