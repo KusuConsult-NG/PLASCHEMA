@@ -108,6 +108,10 @@ describe('a facility refusing care to someone in pain (Hausa caller, 24 Dec 2026
     expect(rules).toMatch(/never tell them to call back/i);
     expect(rules).not.toMatch(/repeat the advice in a few words/);
   });
+  it('every phase the emergency rule names is in the script', () => {
+    const rule = /- MEDICAL EMERGENCIES: [^\n]*/.exec(rules)![0];
+    for (const [phase] of rule.matchAll(/PHASE \d+/g)) expect(SYSTEM_PROMPT).toContain(`### ${phase} `);
+  });
 });
 
 describe('the line does not hold back what it knows', () => {
