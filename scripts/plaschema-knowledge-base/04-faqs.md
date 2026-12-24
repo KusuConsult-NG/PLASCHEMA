@@ -16,6 +16,12 @@ A: No. Any resident living and working in Plateau State can enroll, regardless o
 **Q: How do I know if my enrollment is active?**
 A: Call the helpline **0700-700-1111**, visit the PLASCHEMA website at https://plaschema.pl.gov.ng, or check the PLASCHEMABeneficiary+ portal online. You can also visit any PLASCHEMA office.
 
+**Q: How many people are enrolled in PLASCHEMA?**
+A: The figures this helpline was given show 327,998 people: 149,923 in the Formal Sector, 12,030 in the Informal Sector, 138,946 under BHCPF and 27,099 in the Equity Program. They carry no date, so the number today is likely higher.
+
+**Q: How does a hospital, clinic or pharmacy become an accredited provider?**
+A: Contact PLASCHEMA headquarters (0700-700-1111 or info@plaschema.pl.gov.ng) and submit an accreditation application with the required documents. The facility is then inspected and assessed, and is listed in the provider directory once approved.
+
 ---
 
 ## ENROLLMENT QUESTIONS
@@ -24,14 +30,14 @@ A: Call the helpline **0700-700-1111**, visit the PLASCHEMA website at https://p
 A:
 1. Choose the plan that fits your situation (Formal, Informal, BHCPF, or Equity)
 2. Fill out the enrollment form — online at https://enrollments.plaschema.app or at any PLASCHEMA office
-3. Submit required documents: passport photograph, valid ID card, NIN (National Identification Number), birth certificates for children
+3. Submit required documents: passport photograph, valid ID card, NIN (National Identification Number), proof of residence, birth certificates for children
 4. Make payment where applicable (Informal Sector: ₦12,000/individual or ₦50,000/family annually)
 5. Biometric capture (fingerprints and photograph) at an enrollment centre
 6. Receive your PLASCHEMA ID card
 7. Select your Primary Healthcare Facility (PHCP)
 
 **Q: What documents do I need to enroll?**
-A: Passport photograph, a valid government-issued ID card (NIN slip, voter's card, driver's license, or international passport), National Identification Number (NIN), and birth certificates for children under 18.
+A: Passport photograph, a valid government-issued ID card (NIN slip, voter's card, driver's license, or international passport), National Identification Number (NIN), proof of residence, and birth certificates for children under 18.
 
 **Q: How long does enrollment take?**
 A: The process typically takes 1–3 working days after submission of all required documents and payment (where applicable).
@@ -95,6 +101,9 @@ A: Payment is annual (once a year). Renew before your expiry date to avoid a gap
 **Q: How do formal sector employees pay?**
 A: Contributions are deducted automatically from your salary — 1.75% from your pay and 3.25% from your employer, totalling 5% of your basic salary monthly.
 
+**Q: How do I renew my plan?**
+A: The Informal Sector plan is renewed once a year, before it expires: ₦12,000 for an individual or ₦50,000 for a family of 6. Pay online at https://enrollments.plaschema.app/pay/informal. Formal Sector contributions are deducted from your salary every month.
+
 **Q: What happens if I miss my informal sector renewal?**
 A: Your coverage will lapse until you renew. You will not be able to access PLASCHEMA services at facilities until your premium is renewed and your enrollment reactivated. Call 0700-700-1111 for guidance.
 
@@ -117,7 +126,7 @@ A: Ask the doctor to issue a prescription. Take that prescription and a photocop
 **Q: I lost my PLASCHEMA ID card. What do I do?**
 A: Call the PLASCHEMA helpline, 0700-700-1111, to request a replacement card on the call. You are asked your full name, your date of birth and your PLASCHEMA enrolment number or NIN, which are checked against your enrolment records; you do not need to visit an office. A PLASCHEMA officer then contacts you about your new card.
 
-**Q: Can I change my Primary Healthcare Facility?**
+**Q: Can I change my Primary Healthcare Facility, the hospital or clinic I am registered with?**
 A: Yes, but changes are typically allowed at enrollment renewal or under special circumstances. Contact PLASCHEMA at 0700-700-1111 to initiate a change of PHCP.
 
 ---

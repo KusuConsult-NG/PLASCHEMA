@@ -2,7 +2,7 @@
 
 ## Overview
 
-PLASCHEMA maintains a network of **400+ accredited healthcare providers** across all **17 Local Government Areas (LGAs)** of Plateau State. The network includes:
+PLASCHEMA maintains a network of accredited healthcare providers across all **17 Local Government Areas (LGAs)** of Plateau State. The register this helpline uses lists 181 of them. The network includes:
 
 - **Primary Healthcare Centres (PHCs)** — First point of contact for all enrollees
 - **Secondary Hospitals** — For referrals and moderate-complexity care

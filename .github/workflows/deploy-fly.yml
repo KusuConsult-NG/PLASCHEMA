@@ -14,10 +14,11 @@ on:
           - web
           - bridge
           # Not deploys: run scripts/setup-plaschema.js on the live plaschema-api
-          # machine. setup-report writes nothing; setup-apply writes to production
-          # (renames the organization, re-seeds its FAQs, overwrites the persona,
-          # greeting and timezone, reloads the knowledge documents, re-syncs the
-          # ElevenLabs agent and webhook) and needs confirm = APPLY.
+          # machine. setup-report writes nothing and lists what callers are told
+          # that this release does not say; setup-apply writes to production
+          # (organization name, persona, greeting, timezone, its FAQs but not the
+          # ones staff wrote, the knowledge documents and the search index) and
+          # needs confirm = APPLY.
           - setup-report
           - setup-apply
           # Not a deploy: read-only check that the lost-card identity check can

@@ -5,7 +5,7 @@
  * did not make, re-asking what it was told) is caught, with the reason.
  */
 import { TEAM_PERSONAS } from '../src/agent-tools/agent-tool-catalog';
-import { HAUSA, asksInSentence, describeRequest, diagnoseRefusal, runScenario, scenarios } from '../src/voice-local/conversation-check';
+import { offersMore, HAUSA, asksInSentence, describeRequest, diagnoseRefusal, runScenario, scenarios } from '../src/voice-local/conversation-check';
 import type { ChatMessage, LlmEvent } from '../src/voice-local/llm';
 import { PREFETCHED_SEARCH_NOTE } from '../src/voice-local/voice-session';
 
@@ -61,17 +61,25 @@ describe('conversation check: the checker itself', () => {
     expect(garbledQuestion.check(await runScenario(org, persona, garbledQuestion, asks as any, { settleMs: 300 }))).toEqual([]);
   });
 
-  it('D6: "would you like to hear about the remaining two?" asks whether to continue; reading all five does not', async () => {
-    const d6 = byName(/three at a time/);
-    const three = async function* (messages: ChatMessage[]): AsyncGenerator<LlmEvent> {
-      const last = messages[messages.length - 1];
-      const said = callerSaid(messages);
-      if (isResult(last)) return void (yield { type: 'text', delta: 'PLASCHEMA has five plans. The Formal Sector Plan, the Informal Sector Plan and the Basic Healthcare Provision Fund. Would you like to hear about the remaining two plans?' });
-      if (/health plans/.test(said)) return void (yield call('search-knowledge', { query: 'PLASCHEMA health plans' }));
-      if (/continue/.test(said)) return void (yield { type: 'text', delta: 'The fourth is the Equity Program, and the fifth is TISHIP, for students of tertiary institutions.' });
-      yield { type: 'text', delta: 'How may PLASCHEMA assist you today?' };
-    };
-    expect(d6.check(await runScenario(org, persona, d6, three as any, { settleMs: 300 }))).toEqual([]);
+  it('D6: fails three plans and an offer of the other two; passes all five', async () => {
+    const d6 = byName(/every plan is given/);
+    const answering = (plans: string) =>
+      async function* (messages: ChatMessage[]): AsyncGenerator<LlmEvent> {
+        const last = messages[messages.length - 1];
+        if (isResult(last)) return void (yield { type: 'text', delta: plans });
+        if (/health plans/.test(callerSaid(messages))) return void (yield call('search-knowledge', { query: 'PLASCHEMA health plans' }));
+        yield { type: 'text', delta: 'How may PLASCHEMA assist you today?' };
+      };
+    const run = async (plans: string) => d6.check(await runScenario(org, persona, d6, answering(plans) as any, { settleMs: 300 })).join('\n');
+    const some = await run('PLASCHEMA has five plans. The Formal Sector Plan, the Informal Sector Plan and the Basic Healthcare Provision Fund. Would you like to hear about the remaining two plans?');
+    expect(some).toMatch(/left out 2 of five/);
+    expect(some).toMatch(/offered more/);
+    expect(await run('PLASCHEMA has five plans. The Formal Sector Plan, the Informal Sector Plan, the Basic Healthcare Provision Fund, the Equity Program, and TISHIP for students.')).toBe('');
+  });
+
+  it('an offer of the rest is caught; a question that narrows is not', () => {
+    for (const q of ['Shall I continue?', 'Would you like more details?', 'Would you like to hear the others?']) expect(offersMore(q)).toBe(true);
+    for (const q of ['Which part of Jos South is nearest to you?', 'Is there anything else I can help you with?']) expect(offersMore(q)).toBe(false);
   });
 
   // Owner's rule, 20 Dec 2026: the call back is on the number they are calling from, never asked about or read out.
@@ -291,7 +299,7 @@ describe('conversation check: the checker itself', () => {
         tool_choice: 'auto',
         reasoning_effort: 'none',
         temperature: 0.4,
-        max_tokens: 600,
+        max_tokens: 1500,
         messages: [
           { role: 'system', content: 'S'.repeat(9000) },
           { role: 'assistant', content: 'Which language would you prefer: English, Hausa, or Pidgin?' },

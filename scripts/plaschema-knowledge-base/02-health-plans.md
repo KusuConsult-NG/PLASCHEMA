@@ -2,7 +2,7 @@
 
 ## Overview
 
-PLASCHEMA offers four distinct healthcare plans to cover all segments of the Plateau State population. Each plan is tailored to different employment or socio-economic circumstances.
+PLASCHEMA offers five health plans: the Formal Sector Plan, the Informal Sector Plan, the Basic Healthcare Provision Fund (BHCPF), the Equity Program, and TISHIP for students of tertiary institutions. Each is for people in different circumstances.
 
 ---
 
@@ -17,7 +17,7 @@ Employees in the formal sector — civil servants, state and local government wo
 - Total combined contribution: **5% of basic salary** per month
 
 **Key Benefits:**
-- Access to 400+ accredited healthcare facilities across all 17 LGAs
+- Access to accredited healthcare facilities across all 17 LGAs
 - Comprehensive outpatient services (consultations, minor procedures)
 - Full inpatient care coverage (admissions, surgeries)
 - Maternal and child health services (antenatal, delivery, postnatal, immunization)
@@ -45,7 +45,7 @@ Traders, artisans, farmers, transport workers, market vendors, self-employed ind
 Pay online via the **PLASCHEMA Pay** digital platform at **https://enrollments.plaschema.app/pay/informal**
 
 **Key Benefits:**
-- Access to 400+ accredited healthcare providers across Plateau State
+- Access to accredited healthcare providers across Plateau State
 - Comprehensive outpatient services
 - Full inpatient care coverage
 - Maternal and child health services (antenatal, delivery, postnatal)
@@ -57,7 +57,7 @@ Pay online via the **PLASCHEMA Pay** digital platform at **https://enrollments.p
 1. Visit https://enrollments.plaschema.app/pay/informal
 2. Fill out the enrollment form
 3. Make payment (₦12,000 per person or ₦50,000 for a family)
-4. Provide: passport photograph, valid ID card, NIN (National Identification Number), birth certificates for children
+4. Provide: passport photograph, valid ID card, NIN (National Identification Number), proof of residence, birth certificates for children
 5. Biometric data (fingerprints and photograph) will be captured
 6. Receive your PLASCHEMA ID card
 7. Choose your Primary Healthcare Facility (PHCP) from the network
@@ -101,7 +101,7 @@ The poorest and most vulnerable groups in Plateau State, specifically:
 **Cost:** **Free** — fully funded by Plateau State Government and development partners
 
 **Key Benefits:**
-- Access to 400+ healthcare facilities across all 17 LGAs
+- Access to accredited healthcare facilities across all 17 LGAs
 - Basic and essential healthcare services
 - Essential medicines at no cost
 - Maternal and child health services (enhanced focus)
@@ -122,7 +122,7 @@ Eligibility is determined by community-based targeting. Contact the PLASCHEMA he
 | **Maternal Services** | Full Coverage | Full Coverage | Enhanced | Enhanced |
 | **Pharmaceutical** | Comprehensive | Comprehensive | Essential Only | Essential Only |
 | **Diagnostic Services** | Comprehensive | Comprehensive | Limited | Limited |
-| **Provider Network** | 400+ facilities | 400+ facilities | Designated PHCs | 400+ facilities |
+| **Provider Network** | Accredited facilities in all 17 LGAs | Accredited facilities in all 17 LGAs | Designated PHCs | Accredited facilities in all 17 LGAs |
 | **Annual Cost** | 5% of basic salary | ₦12,000/individual or ₦50,000/family | Free | Free |
 
 ---
@@ -130,7 +130,7 @@ Eligibility is determined by community-based targeting. Contact the PLASCHEMA he
 ## How to Enroll (General Steps)
 
 1. **Choose Your Plan** — Select the plan that fits your situation
-2. **Complete Registration** — Fill the enrollment form with required documents (passport photo, valid ID, NIN, birth certificate for minors)
+2. **Complete Registration** — Fill the enrollment form with required documents (passport photo, valid ID, NIN, proof of residence, birth certificates for children)
 3. **Payment** — Pay your premium where applicable via the PLASCHEMA digital platform
 4. **Biometric Capture** — Visit any PLASCHEMA enrollment centre for fingerprint and photo capture
 5. **Receive ID Card** — Your PLASCHEMA ID card is issued after processing
@@ -146,7 +146,7 @@ Eligibility is determined by community-based targeting. Contact the PLASCHEMA he
 
 ---
 
-## TISHIP — Tertiary Institutions Social Health Insurance Programme
+## 5. TISHIP — Tertiary Institutions Social Health Insurance Programme
 
 **Who is it for?** Students in accredited tertiary institutions in Plateau State (universities, polytechnics, colleges of education).
 
