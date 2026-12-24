@@ -8,6 +8,7 @@ import {
   type TeamPersona,
 } from '../agent-tools/agent-tool-catalog';
 import { FIELD_LABELS, WELCOME_DEFAULT } from '../agent-tools/caller-profile';
+import { HELPLINE_NAME } from '../helpline';
 import { sayWithSaveOn } from './voice-tools';
 
 /**
@@ -108,8 +109,51 @@ export const KNOWLEDGE_RULE =
 /** The question the opening asks in place of "How may I help you today?" (wording approved by the owner, 28 Nov 2026). */
 export const LANGUAGE_QUESTION = 'Which language would you prefer: English, Hausa, or Pidgin?';
 
-/** Said at the start of every call we place: the full notice is for people who rang us. */
+/** Said at the start of every call we place, and to a returning caller: the full NDPA notice is for a caller's first call. */
 export const SHORT_RECORDING_NOTICE = 'This call is recorded.';
+
+/** Whether a caller the line knows by name gets the short opening (LOCAL_VOICE_SHORT_RETURNING_OPENING=off: the full one). */
+export function shortReturningOpeningEnabled(): boolean {
+  return !/^(0|off|false|no)$/i.test(process.env.LOCAL_VOICE_SHORT_RETURNING_OPENING?.trim() ?? '');
+}
+
+/** The first sentence of a returning caller's opening: the same on every call, so it is played from disk. */
+export const RETURNING_GREETING = `Welcome back to the ${HELPLINE_NAME}.`;
+
+/**
+ * "Welcome back, <name>." followed by what the welcome goes on to say
+ * (caller-profile welcomeLineFor, and voice-session welcomeBackFor in Hausa
+ * and Pidgin). Matched on what follows, so a name with a full stop in it
+ * ("Dr. Ada Musa") is kept whole.
+ */
+const WELCOME_BACK =
+  /^(?:Welcome back|Barka da sake dawowa), (.+?)\.\s+(?=Are you still calling|Where are you calling from|How may I help|You still dey|Abeg|Har yanzu|Daga ina)/;
+
+/** "Welcome back, Steven. Are you still calling from …?" → "Steven"; null for any other welcome. */
+export function welcomedName(welcome: string | undefined): string | null {
+  const m = WELCOME_BACK.exec((welcome ?? '').trim());
+  return m && /^Welcome back/.test(m[0]) ? m[1].trim() : null;
+}
+
+/** A welcome without its "Welcome back, <name>." (or the Hausa of it): for a caller already greeted by name. */
+export function withoutWelcomeBack(text: string): string {
+  const rest = text.trim().replace(WELCOME_BACK, '').trim();
+  return rest || text.trim();
+}
+
+/**
+ * The opening for a caller the line knows by name (the customer-care line's
+ * rule of 17 Dec 2026, brought here 24 Dec 2026): welcomed back first, told in
+ * one short sentence that the call is recorded, and asked their language. The
+ * first sentence names nobody, so it plays from disk while the one with their
+ * name is made. Null when the caller is not known by name: the full opening.
+ */
+export function returningOpening(persona: Pick<TeamPersona, 'name'>, welcome: string | undefined, opts: { askLanguage?: boolean } = {}): string | null {
+  const name = welcomedName(welcome);
+  if (!name) return null;
+  const question = opts.askLanguage ? LANGUAGE_QUESTION : withoutWelcomeBack(welcome ?? '');
+  return `${RETURNING_GREETING} It's good to hear from you again, ${name}. I'm ${persona.name}. ${SHORT_RECORDING_NOTICE} ${question}`;
+}
 
 /** Whether the local line asks the caller's language (LOCAL_VOICE_ASK_LANGUAGE=0 turns it off). */
 export function askLanguageEnabled(): boolean {

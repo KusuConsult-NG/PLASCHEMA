@@ -1,7 +1,8 @@
 import { FRAME_BYTES, FRAME_MS } from './audiosocket';
 import { FULL_ANSWER_NOTE } from '../agent-tools/full-answers';
+import { BARGE_IN_RMS, CALLER_VOICE_RMS, NoiseFloor, noiseLimitsMode } from './noise';
 import { CallRecorder, forPlayback, rms, silence, StreamingPlaybackEdges, toFrames } from './pcm';
-import { MORE_LINES, nextMoreLine, sentencesThatMayAsk, BEFORE_YOU_GO_LINES, agentAskedSomething, ALL_FILLERS, ALL_HAUSA_FILLERS, ALL_PIDGIN_FILLERS, CHECK_IN_LINES, FOLLOW_UP_LINES, isCallerEnquiry, isDistress, isMedicalEmergency, LOOKUP_TOOLS, lookupPool, pickFiller, REASON_LINE_EN, REPEAT_LINES, thanksPool, withoutEchoedAck } from './fillers';
+import { MORE_LINES, holdLinesInOrder, holdNeeded, replyIsComing, nextMoreLine, sentencesThatMayAsk, BEFORE_YOU_GO_LINES, agentAskedSomething, ALL_FILLERS, ALL_HAUSA_FILLERS, ALL_PIDGIN_FILLERS, CHECK_IN_LINES, FOLLOW_UP_LINES, isCallerEnquiry, isDistress, isMedicalEmergency, LOOKUP_TOOLS, lookupPool, pickFiller, REASON_LINE_EN, REPEAT_LINES, thanksPool, withoutEchoedAck } from './fillers';
 import { type ChatMessage, type LlmEvent, type LlmUsage, type OnUsage, SentenceSplitter, TITLE_ABBREVIATIONS, type ToolCall } from './llm';
 import type { CachedSpeech, SpitchTiming } from './tts';
 import type { HausaTurnTranscriber, SttEvents, SttFactory, SttLanguage, SttStream } from './stt';
@@ -10,7 +11,8 @@ import type { OpenAiTool } from './voice-tools';
 export type CallLanguage = 'en' | 'ha' | 'pcm';
 import { pronounced } from './pronounce';
 import { callerGenderNote, VoiceGender, type CallerGender } from './voice-gender';
-import { LANGUAGE_QUESTION } from './call-setup';
+import { LANGUAGE_QUESTION, withoutWelcomeBack } from './call-setup';
+import { smartTurnMode, smartTurnQuietMs, smartTurnThreshold, type SmartTurnJudge } from './smart-turn';
 import { nameLooksWrong } from '../agent-tools/plateau-vocabulary';
 import { isKnownPlace, samePlace } from '../agent-tools/plaschema-locations';
 import { PLATEAU_LGAS } from '@ace/database';
@@ -64,7 +66,17 @@ export interface SessionDeps {
   runTool(name: string, args: Record<string, any>): Promise<unknown>;
   log(event: string, detail?: Record<string, unknown>): void;
   now?: () => number;
+  /** Smart Turn (smart-turn.ts): judges from the caller's sound whether they have finished. Null or absent: turns end as before. */
+  smartTurn?: SmartTurnJudge | null;
 }
+
+/** How a caller's turn was judged over: Deepgram's silence detector, its word-gap fallback, or Smart Turn (LOCAL_VOICE_SMART_TURN=on). */
+type TurnEndSignal = { by: 'speech_final' | 'utterance_end' | 'smart_turn'; silenceMs?: number };
+
+/** Smart Turn reads the caller's last 8 s: 400 frames of 20 ms. */
+const SMART_TURN_FRAMES = 400;
+/** Voice after a "finished" judgement that shows the caller went on: 10 frames, 200 ms. */
+const WENT_ON_FRAMES = 10;
 
 export interface SessionSetup {
   systemPrompt: string;
@@ -80,6 +92,8 @@ export interface SessionSetup {
   initialLanguage?: CallLanguage;
   /** Said once the caller chooses English: what the opening would have ended with ("How may I help you today?"). */
   welcome?: string;
+  /** The opening already welcomed the caller back by name (call-setup returningOpening): the welcome after their language choice leaves out "Welcome back, <name>." */
+  greetedByName?: boolean;
   /** The caller's name is on file (a returning or partly known caller): the follow-up after an answer is never the name question. */
   nameOnFile?: boolean;
   /** We placed this call (outgoingSetup): what we rang to say. About one citizen, so never written to the speech cache. */
@@ -341,13 +355,25 @@ export function lookupLinesEnabled(): boolean {
   const raw = process.env.LOCAL_VOICE_LOOKUP_LINES?.trim().toLowerCase();
   return !(raw === 'off' || raw === '0' || raw === 'false');
 }
-/** Strict per-call cap on fillers (thank-you + lookup combined); LOCAL_VOICE_MAX_FILLERS overrides. */
-export const MAX_FILLERS_PER_CALL = 2;
+/**
+ * The thank-you filler after a caller answers the agent's question: OFF since 19 Dec 2026 (owner). It played
+ * while callers paused mid-sentence and talked over them (call fbea27ba: "Alright, thank you." half a second
+ * before the caller went on). Lookup lines stay. LOCAL_VOICE_THANKS_FILLER=on brings it back.
+ */
+export function thanksFillerOn(): boolean {
+  return /^(1|on|true|yes)$/i.test(process.env.LOCAL_VOICE_THANKS_FILLER?.trim() ?? '');
+}
+/**
+ * At most 4 fillers across an entire call (owner, 23 Dec 2026; 2 since 16 Dec): a caller who had heard both waited in
+ * silence through every later search and asked "Are you still with me?" (call 25e65ffb). Each language has at least
+ * four different lookup lines, so none repeats.
+ */
+export const MAX_FILLERS_PER_CALL = 4;
 export function maxFillersPerCall(): number {
-  const raw = process.env.LOCAL_VOICE_MAX_FILLERS?.trim().toLowerCase();
+  const raw = process.env.LOCAL_VOICE_MAX_FILLERS?.trim();
   if (raw === '0' || raw === 'off' || raw === 'false') return 0;
   const n = Number(raw);
-  return Number.isFinite(n) && n >= 0 ? Math.floor(n) : MAX_FILLERS_PER_CALL;
+  return Number.isFinite(n) && n >= 0 && n <= 20 ? Math.round(n) : MAX_FILLERS_PER_CALL;
 }
 // The lines themselves, and how each is chosen: fillers.ts.
 export { ALL_FILLERS, ALL_HAUSA_FILLERS, ALL_PIDGIN_FILLERS } from './fillers';
@@ -429,10 +455,8 @@ export function replyDeadlineMs(): number {
   return Number.isFinite(n) && n >= 0 && n <= 8_000 ? Math.round(n) : REPLY_DEADLINE_MS;
 }
 const MAX_TOOL_ROUNDS = 6;
-/** Caller audio louder than this, with words recognised, while we talk = barge-in. */
-const BARGE_IN_RMS = 900;
-/** A caller frame louder than this is someone speaking; a phone line's own noise stays well below it. */
-export const CALLER_VOICE_RMS = 300;
+/** The fixed limits, and the ones raised above a call's background noise: noise.ts. */
+export { BARGE_IN_RMS, CALLER_VOICE_RMS };
 /** Caller loudness counts for a barge-in this long after it was heard: recognition's words arrive after the sound. */
 export const BARGE_IN_LOUD_WINDOW_MS = 1_000;
 /**
@@ -544,6 +568,18 @@ export class VoiceSession {
   private callerVoiceFrames = 0;
   /** Frames loud enough to be speech since the last caller turn was taken (words without voice are not a turn). */
   private voiceFramesSinceTurn = 0;
+  /** The background on this call, and the limits raised above it (noise.ts). In `shadow` they are only logged. */
+  private readonly noise = new NoiseFloor();
+  private readonly noiseMode = noiseLimitsMode();
+  /**
+   * The levels behind voiceFramesSinceTurn. Judged against the background when the turn ends: in a call's
+   * first second it is not known yet, and noise counted then would stand for the caller's voice.
+   */
+  private levelsSinceTurn: number[] = [];
+  /** As lastLoudAt, with the raised limit. */
+  private lastOverNoiseAt = 0;
+  /** How sure recognition was of this turn's least certain words (0–1). */
+  private turnConfidence: number | null = null;
   /** When the last turn was committed, and how much voice it had: late words follow a voiced turn (isLateWords). */
   private lastCommitAt = 0;
   private lastCommitVoiced = 0;
@@ -573,14 +609,14 @@ export class VoiceSession {
   private pump: NodeJS.Timeout | null = null;
   private watchdog: NodeJS.Timeout | null = null;
   private heard: string[] = [];
-  /** Words recognition has heard of the current segment, not yet finalised: the end of what the caller is saying. */
-  private lastInterim = '';
   private turnAbort: AbortController | null = null;
   private responding = false;
   /** The model ended the call on an unregistered report and was stopped; only once a call. */
   private endCallHeld = false;
   private pendingTurn = false;
   private queuedUser: string[] = [];
+  /** The call-record line of the newest queued words: it becomes the turn's line when they are answered. */
+  private queuedUserTranscript = -1;
   private lastCallerSpeech: number;
   /** When recognition last returned the caller's words during this turn (0: none since the last turn began). */
   private lastWordsAt = 0;
@@ -603,17 +639,30 @@ export class VoiceSession {
   private turnPrebuffer: Array<{ audio: Buffer; text: string; cached: boolean; clause: boolean }> = [];
   private turnPrebufferMs = 0;
   private prebufferTimer: NodeJS.Timeout | null = null;
-  /** In-flight speculative search-knowledge prefetch reused if the LLM invokes search-knowledge after timeout. */
-  private inFlightPrefetch: { query: string; promise: Promise<any> } | null = null;
   private turnStartedAt = 0;
   private turnFirstText = 0;
   /** When the reply's first sentence was handed to the voice, and when its audio came back. */
   private turnFirstSentence = 0;
   private turnFirstClip = 0;
   /** How recognition ended the turn now being answered, and the silence it had heard. */
-  private committedBy: { by: 'speech_final' | 'utterance_end'; silenceMs?: number } | null = null;
-  private turnEndedBy: { by: 'speech_final' | 'utterance_end'; silenceMs?: number } | null = null;
-  private endSignal: { by: 'speech_final' | 'utterance_end'; silenceMs?: number } | null = null;
+  private committedBy: TurnEndSignal | null = null;
+  private turnEndedBy: TurnEndSignal | null = null;
+  private endSignal: TurnEndSignal | null = null;
+  /** Smart Turn: the caller's last 8 s, when they last made a sound, and this turn's judgements. */
+  private readonly smartMode = smartTurnMode();
+  private recentCaller: Buffer[] = [];
+  private lastVoiceAt = 0;
+  private judgeTimer: ReturnType<typeof setTimeout> | null = null;
+  private judging = false;
+  private judgedPause = -1;
+  private turnJudgements: Array<{ p: number; at: number; pauseAt: number; voiced: number }> = [];
+  /** When the line asked recognition to finalise because Smart Turn heard a finished turn (mode on); 0 when not waiting. */
+  private finalizeAsked = 0;
+  /** Words recognition has heard of the current segment, not yet finalised: the end of what the caller is saying. */
+  private lastInterim = '';
+  /** A knowledge search started at the caller's pause, before recognition ended the turn (earlySearchEnabled). */
+  private earlySearch: { query: string; promise: Promise<any>; startedAt: number } | null = null;
+  private earlySearchesThisTurn = 0;
   /** The caller's loudness: when last above the barge-in level, and since when without a break. */
   private lastLoudAt = 0;
   private loudSince = 0;
@@ -621,11 +670,16 @@ export class VoiceSession {
   private ackTimer: NodeJS.Timeout | null = null;
   /** When this turn's filler started playing, and which kind it was (for the turn log). */
   private turnFillerAt = 0;
-  private turnFillerKind: 'thanks' | 'lookup' | null = null;
+  private turnFillerKind: 'thanks' | 'lookup' | 'hold' | null = null;
   /** The first reply clip's Spitch timing this turn, when it was not from disk. */
   private turnSpitchTiming: SpitchTiming | null = null;
   private ackPlayedThisTurn = false;
+  private thanksPlayedInCall = false;
   private holdTimer: NodeJS.Timeout | null = null;
+  /** When a waiting caller was judged to need a word for this reply (heard only with LOCAL_VOICE_HOLD_LINES=on). */
+  private turnHoldAt = 0;
+  /** Smart Turn's last score for the turn being answered; null when it gave none. */
+  private turnFinishedScore: number | null = null;
   private lookupLinePlayedThisTurn = false;
   /** The caller turns whose place has been saved, or was asked for again (saveGivenPlace). */
   private readonly placesSettled = new WeakSet<ChatMessage>();
@@ -637,8 +691,6 @@ export class VoiceSession {
   private fillerAwaitingAnswer = false;
   /** Every filler said in this call, in order: none is repeated (fillers.ts). */
   private fillersSaid: string[] = [];
-  /** Number of thank-you fillers played in this call (capped at 1 per call). */
-  private thanksPlayedInCall = 0;
   /** False once the caller has mentioned distress: from then on, plain acknowledgements only. */
   private calm = true;
   /** Where the caller's words for the turn being answered sit (message and transcript), or -1 for a silence check. */
@@ -677,11 +729,19 @@ export class VoiceSession {
   readonly issuedReferences: string[] = [];
   /** A report's reference the caller has not been told yet: the line says it if the reply does not (24 Dec 2026). */
   private referenceOwed: string | null = null;
+  /** In-flight prefetch search that outlasted PREFETCH_MAX_MS, reused if the model calls search-knowledge next. */
+  private pendingPrefetch: { query: string; promise: Promise<any> } | null = null;
   /** Buffered 20 ms caller PCM frames for the current Hausa turn (sent to Spitch on end-of-turn). */
   private turnAudio: Buffer[] = [];
   private transcribing = false;
   private transferring = false;
   private sttAbort: AbortController | null = null;
+  /**
+   * Aborted when the call ends. The opening's clips are all requested at
+   * once; a caller who hangs up during the opening left the rest of them,
+   * and their retries, holding Spitch slots that the next callers waited for.
+   */
+  private readonly callAbort = new AbortController();
   private finishing: Promise<void> | null = null;
   private resolveDone!: () => void;
   readonly done = new Promise<void>((r) => (this.resolveDone = r));
@@ -717,7 +777,7 @@ export class VoiceSession {
   private sttEvents(): SttEvents {
     return {
       onInterim: (text) => this.onInterim(text),
-      onFinal: (text, end, silenceMs) => this.onFinal(text, end, silenceMs),
+      onFinal: (text, end, silenceMs, fromFinalize, confidence) => this.onFinal(text, end, silenceMs, fromFinalize, confidence),
       onUtteranceEnd: (silenceMs) => this.turnEnded({ by: 'utterance_end', silenceMs }),
       onError: (err) => this.fail(`speech recognition: ${err.message}`),
     };
@@ -834,7 +894,8 @@ export class VoiceSession {
         } else {
           const parts = back.general ? welcomeClipsFor(this.activeLanguage) : clipSentences(back.text);
           for (let i = 0; i < parts.length; i++) {
-            const r = await this.activeVoice().speak(pronounced(parts[i], undefined, this.activeLanguage), { personal: this.setup.personal });
+            if (this.outcome) break;
+            const r = await this.activeVoice().speak(pronounced(parts[i], undefined, this.activeLanguage), { personal: this.setup.personal, signal: this.callAbort.signal });
             if (this.outcome) break;
             if (i > 0) this.enqueue(silence(this.sentenceGapMs()));
             this.enqueue(forPlayback(r.audio));
@@ -842,8 +903,11 @@ export class VoiceSession {
         }
       }
     } catch (err: any) {
+      // A call that ended during the opening is not a failed opening.
+      if (this.outcome) return;
       return this.fail(`opening: ${err?.message ?? err}`);
     }
+    if (this.outcome) return;
     // Fillers are only useful if they are instant, so they are only ever
     // PLAYED from disk. The prerender puts them all there; one still missing
     // is made here, ONE per call, so a fresh server does not queue a dozen
@@ -894,18 +958,33 @@ export class VoiceSession {
     const level = rms(frame);
     this.callerFrames++;
     this.lastCallerFrameAt = this.now();
-    if (level > CALLER_VOICE_RMS) {
+    if (this.noiseMode !== 'off') this.noise.add(level);
+    const raised = this.noise.limits();
+    const limits = this.noiseMode === 'on' ? raised : { voice: CALLER_VOICE_RMS, loud: BARGE_IN_RMS };
+    if (this.noiseMode !== 'off' && level > CALLER_VOICE_RMS) this.levelsSinceTurn.push(level);
+    if (level > raised.loud) this.lastOverNoiseAt = this.now();
+    if (level > limits.voice) {
       this.callerVoiceFrames++;
       this.voiceFramesSinceTurn++;
     }
     if (level > this.callerPeak) this.callerPeak = level;
     this.recentLevel = this.recentLevel * 0.7 + level * 0.3;
-    if (level > BARGE_IN_RMS) {
+    if (level > limits.loud) {
       const t = this.now();
       if (!this.lastLoudAt || t - this.lastLoudAt > 300) this.loudSince = t;
       this.lastLoudAt = t;
     }
-    this.listenForGender(frame, level);
+    this.listenForGender(frame, level, limits.voice);
+    if (this.deps.smartTurn) {
+      if (this.recentCaller.length >= SMART_TURN_FRAMES) this.recentCaller.shift();
+      this.recentCaller.push(Buffer.from(frame));
+    }
+    if (level > limits.voice) {
+      this.lastVoiceAt = this.now();
+      // They went on: whatever was asked of recognition, the turn is not over.
+      this.finalizeAsked = 0;
+      if (this.deps.smartTurn || earlySearchEnabled()) this.armPauseCheck();
+    }
     if (this.activeLanguage === 'ha' && this.deps.hausaStt && !this.inGreeting() && this.playQueue.length === 0) {
       if (this.turnAudio.length >= 1_250) this.turnAudio.shift();
       this.turnAudio.push(Buffer.from(frame));
@@ -919,9 +998,9 @@ export class VoiceSession {
    * next reply, and the caller's record keeps it for the next call. Once per
    * call; the caller's own words ("I am a woman") still win, through the model.
    */
-  private listenForGender(frame: Buffer, level: number): void {
+  private listenForGender(frame: Buffer, level: number, voiceLimit: number): void {
     if (this.genderDecided) return;
-    if (level <= CALLER_VOICE_RMS || this.playQueue.length > 0) {
+    if (level <= voiceLimit || this.playQueue.length > 0) {
       this.voiceGender.gap();
       return;
     }
@@ -1012,7 +1091,8 @@ export class VoiceSession {
       this.lastInterim = text;
       this.interims++;
       this.lastWordsAt = this.now();
-      this.warmVoice('speech');
+      // Open the voice TCP/TLS connection while the caller is still speaking so the reply doesn't pay for it.
+      if (!this.inGreeting()) this.warmVoice('speech');
     }
     this.lastCallerSpeech = this.now();
     this.lastActivity = this.now();
@@ -1064,22 +1144,149 @@ export class VoiceSession {
     }
   }
 
-  private onFinal(text: string, endOfTurn: boolean, silenceMs?: number): void {
+  private onFinal(text: string, endOfTurn: boolean, silenceMs?: number, fromFinalize?: boolean, confidence?: number): void {
     if (text && this.calm && isDistress(text)) this.calm = false;
     if (text) {
       this.lastInterim = '';
       this.finals++;
       this.heard.push(text);
+      if (confidence != null) this.turnConfidence = Math.min(this.turnConfidence ?? 1, confidence);
       // The end-of-turn result comes AFTER recognition's own silence wait, so
-      // it is not when the caller stopped; segments within the turn are.
-      if (!endOfTurn) this.lastWordsAt = this.now();
+      // it is not when the caller stopped; segments within the turn are. A
+      // finalised one (Smart Turn) comes after the line's own wait: the caller
+      // stopped when their sound did.
+      if (fromFinalize && this.lastVoiceAt) this.lastWordsAt = Math.max(this.lastWordsAt, this.lastVoiceAt);
+      else if (!endOfTurn) this.lastWordsAt = this.now();
       // Hausa recognition often sends no words before the end of the turn, so the last words timed were from an
       // earlier turn (30 Nov 2026: endpoint_ms 11381 for a 1.5 s wait). The caller stopped silenceMs ago.
       else if (silenceMs != null && this.now() - this.lastWordsAt > silenceMs + STALE_WORDS_MS) this.lastWordsAt = this.now() - silenceMs;
       this.lastCallerSpeech = this.now();
       this.lastActivity = this.now();
     }
-    if (endOfTurn) this.turnEnded({ by: 'speech_final', silenceMs });
+    if (endOfTurn) {
+      this.finalizeAsked = 0;
+      this.turnEnded({ by: 'speech_final', silenceMs });
+    } else if (fromFinalize && this.finalizeAsked) {
+      this.finalizeAsked = 0;
+      this.turnEnded({ by: 'smart_turn' });
+    }
+  }
+
+  /**
+   * Once the caller has been quiet for smartTurnQuietMs(): judge the turn
+   * (Smart Turn) and start the knowledge search early. A timer, because some
+   * carriers send no audio while the caller is silent.
+   */
+  private armPauseCheck(): void {
+    if (this.judgeTimer) return;
+    const wait = smartTurnQuietMs();
+    const tick = () => {
+      this.judgeTimer = null;
+      if (this.outcome) return;
+      const quiet = this.now() - this.lastVoiceAt;
+      if (quiet < wait - 5) {
+        this.judgeTimer = setTimeout(tick, wait - quiet);
+        this.judgeTimer.unref?.();
+        return;
+      }
+      this.startEarlySearch();
+      void this.judgeTurn();
+    };
+    this.judgeTimer = setTimeout(tick, wait);
+    this.judgeTimer.unref?.();
+  }
+
+  /**
+   * The caller has paused after what sounds like a question for the records:
+   * search with the words heard so far, while recognition is still waiting to
+   * be sure the turn is over (0.8–1.5 s). On 17 Dec 2026 the search the line
+   * makes before asking the model (respond, PREFETCH) started only after that
+   * wait, and replies that needed one took 6.6 s of silence against 3.7 s.
+   * The result is used only if the caller's final words are the same question
+   * (sameQuestion); otherwise the line searches again, as before.
+   */
+  private startEarlySearch(): void {
+    if (!earlySearchEnabled() || !prefetchSearchEnabled() || this.outcome) return;
+    if (this.activeLanguage === 'ha' || this.inGreeting() || this.awaitingLanguage || this.responding) return;
+    if (this.earlySearchesThisTurn >= 3) return;
+    const words = [...this.heard, this.lastInterim].join(' ').replace(/\s+/g, ' ').trim();
+    if (!words || !asksForInformation(words) || isMedicalEmergency(words) || words === this.earlySearch?.query) return;
+    this.earlySearchesThisTurn++;
+    this.earlySearch = { query: words, promise: this.deps.runTool('search-knowledge', { query: words }).catch(() => null), startedAt: this.now() };
+  }
+
+  /** The early search, if it was for the question the caller ended up asking; cleared either way. */
+  private takeEarlySearch(finalWords: string): { promise: Promise<any>; startedAt: number } | null {
+    const early = this.earlySearch;
+    this.earlySearch = null;
+    if (!early) return null;
+    if (!sameQuestion(early.query, finalWords)) {
+      this.deps.log('voice_local_early_search_unused');
+      return null;
+    }
+    return early;
+  }
+
+  /**
+   * Has the caller finished? Smart Turn's answer is kept for the turn's log
+   * line (voice_local_smart_turn). With LOCAL_VOICE_SMART_TURN=on, a sure
+   * "finished" asks recognition to finalise the words now; the turn then ends
+   * when they come back, through the same checks as any other end (a number
+   * being read out, a sentence that sounds unfinished). Never in Hausa, which
+   * the model does not know, nor while the line itself is talking.
+   */
+  private async judgeTurn(): Promise<void> {
+    const judge = this.deps.smartTurn;
+    if (!judge || this.judging || this.outcome) return;
+    if (this.activeLanguage === 'ha' || this.inGreeting() || this.responding || this.playQueue.length > 0) return;
+    if (this.voiceFramesSinceTurn < MIN_VOICE_FRAMES) return;
+    const pauseAt = this.lastVoiceAt;
+    if (pauseAt === this.judgedPause) return;
+    this.judgedPause = pauseAt;
+    const voiced = this.voiceFramesSinceTurn;
+    this.judging = true;
+    let p: number;
+    try {
+      p = await judge.judge(Buffer.concat(this.recentCaller));
+    } catch {
+      return;
+    } finally {
+      this.judging = false;
+    }
+    if (this.outcome) return;
+    this.turnJudgements.push({ p, at: this.now(), pauseAt, voiced });
+    if (this.smartMode !== 'on' || p < smartTurnThreshold()) return;
+    // They went on while it was judged, or the line is already answering.
+    if (this.lastVoiceAt !== pauseAt || this.responding || !this.stt?.finalize) return;
+    this.finalizeAsked = this.now();
+    this.stt.finalize();
+  }
+
+  /**
+   * One line per caller turn Smart Turn judged: how sure it was at the last
+   * pause, how often it called a pause finished when the caller went on (each
+   * one a caller it would have cut off), and how much sooner it could have
+   * answered than the line did. No words of the caller's.
+   */
+  private logSmartTurn(signal: TurnEndSignal | null, voiced: number): void {
+    const js = this.turnJudgements;
+    this.turnJudgements = [];
+    this.turnFinishedScore = js.length ? js[js.length - 1].p : null;
+    this.finalizeAsked = 0;
+    if (!js.length) return;
+    const thr = smartTurnThreshold();
+    const last = js[js.length - 1];
+    const lastHeld = voiced - last.voiced < WENT_ON_FRAMES;
+    this.deps.log('voice_local_smart_turn', {
+      mode: this.smartMode,
+      ended_by: signal?.by ?? null,
+      checks: js.length,
+      false_finish: js.filter((j) => j.p >= thr && voiced - j.voiced >= WENT_ON_FRAMES).length,
+      last_p: Math.round(last.p * 100) / 100,
+      judged_ms: last.at - last.pauseAt,
+      saved_ms: last.p >= thr && lastHeld ? Math.max(0, this.now() - last.at) : null,
+      language: this.activeLanguage,
+    });
   }
 
   /**
@@ -1088,7 +1295,7 @@ export class VoiceSession {
    * is not the end (the ElevenLabs line had spellingPatience for this): the
    * turn is held until they have been quiet for spellingPatienceMs().
    */
-  private turnEnded(signal: { by: 'speech_final' | 'utterance_end'; silenceMs?: number }): void {
+  private turnEnded(signal: TurnEndSignal): void {
     this.endSignal = signal;
     const heard = this.heard.join(' ');
     const wait = spellingPatienceMs();
@@ -1148,26 +1355,50 @@ export class VoiceSession {
     if (!said || this.outcome) return;
     // Words, but no voice behind them: the line's audio arrived and none of it since the last turn was
     // loud enough to be speech. Recognition wrote them from noise or silence; they are not the caller's.
-    const voiced = this.voiceFramesSinceTurn;
+    const voiceLimit = this.noise.limits().voice;
+    const overNoise = this.levelsSinceTurn.filter((l) => l > voiceLimit).length;
+    this.levelsSinceTurn = [];
+    const voiced = this.noiseMode === 'on' ? overNoise : this.voiceFramesSinceTurn;
     this.voiceFramesSinceTurn = 0;
+    const confidence = this.turnConfidence;
+    this.turnConfidence = null;
     // Recognition can finalise the last words of a turn after the turn has ended: their voice was
     // counted in that turn, not this one. 19 Dec 2026, call 73e4d654: "Okay, my name is Daniel" ended
     // the turn and "Peters" came 4.6 s later with 60 ms of voice; dropped, the agent asked for the
     // surname the caller had already given. Words that close behind a voiced turn are the caller's.
     const lateWords = voiced < MIN_VOICE_FRAMES && isLateWords(this.now() - this.lastCommitAt, this.lastCommitVoiced);
     if (lateWords) this.deps.log('voice_local_late_words', { words: said.split(/\s+/).length, after_ms: this.now() - this.lastCommitAt });
+    // Counts and levels only, never the caller's words (turn-latency.py reads these).
+    if (this.noiseMode !== 'off') {
+      this.deps.log('voice_local_noise_check', {
+        mode: this.noiseMode,
+        background: Math.round(this.noise.level),
+        voice_limit: Math.round(voiceLimit),
+        words: said.split(/\s+/).length,
+        voiced_ms: voiced * FRAME_MS,
+        over_noise_ms: overNoise * FRAME_MS,
+        // Dropped by the raised limits as words with no voice behind them.
+        would_drop: requireVoiceForWords() && !lateWords && this.callerFrames >= MIN_AUDIO_FRAMES_TO_JUDGE && overNoise < MIN_VOICE_FRAMES,
+        confidence: confidence === null ? null : Math.round(confidence * 100) / 100,
+      });
+    }
     if (requireVoiceForWords() && !lateWords && this.callerFrames >= MIN_AUDIO_FRAMES_TO_JUDGE && voiced < MIN_VOICE_FRAMES) {
       this.heard = [];
-      this.lastInterim = '';
       this.turnAudio = [];
+      this.turnJudgements = [];
+      this.lastInterim = '';
+      this.earlySearch = null;
+      this.earlySearchesThisTurn = 0;
       this.deps.log('voice_local_words_without_voice', { words: said.split(/\s+/).length, voiced_ms: voiced * FRAME_MS });
       return;
     }
     this.committedBy = signal;
     this.lastCommitAt = this.now();
     this.lastCommitVoiced = lateWords ? 0 : voiced;
+    this.logSmartTurn(signal, voiced);
     this.heard = [];
     this.lastInterim = '';
+    this.earlySearchesThisTurn = 0;
     this.nudges = 0;
     if (this.inGreeting()) {
       // Before the opening has asked its question. Answered now, "Good." (from
@@ -1212,6 +1443,7 @@ export class VoiceSession {
       this.turnAudio = [];
       this.transcript.push({ role: 'user', message: said, atSecs: this.secs() });
       this.queuedUser.push(said);
+      this.queuedUserTranscript = this.transcript.length - 1;
       this.pendingTurn = true;
       return;
     }
@@ -1246,6 +1478,7 @@ export class VoiceSession {
       this.turnAudio = [];
       this.transcript.push({ role: 'user', message: said, atSecs: this.secs() });
       this.queuedUser.push(said);
+      this.queuedUserTranscript = this.transcript.length - 1;
       this.interrupt(said);
       this.pendingTurn = true;
       return;
@@ -1426,8 +1659,10 @@ export class VoiceSession {
     const switching = lang !== 'en' ? this.switchCallLanguage(lang) : null;
     // A returning caller is welcomed back by name, with the location check, in the language they
     // chose (welcomeBackFor); anyone else gets the general welcome in it.
-    const back = lang === 'en' ? null : welcomeBackFor(this.setup.welcome, lang);
-    const welcome = back ? back.text : welcomeFor(lang, this.setup.welcome);
+    const backFull = lang === 'en' ? null : welcomeBackFor(this.setup.welcome, lang);
+    const greeted = (t: string) => (this.setup.greetedByName ? withoutWelcomeBack(t) : t);
+    const back = backFull ? { ...backFull, text: backFull.general ? backFull.text : greeted(backFull.text) } : null;
+    const welcome = back ? back.text : greeted(welcomeFor(lang, this.setup.welcome));
     if (lang !== 'en') {
       this.messages.push({ role: 'user', content: `[The caller chose ${name} for this call. Reply only in ${name} from now on.]` });
     }
@@ -1441,20 +1676,21 @@ export class VoiceSession {
       if (switching) await switching;
       return;
     }
+    this.warmVoice('turn');
     try {
-      this.warmVoice('turn');
-      const parts = back && !back.general ? clipSentences(back.text) : welcomeClipsFor(lang, this.setup.welcome);
-      const rendered = await Promise.all(
-        parts.map((part) =>
-          this.activeVoice().speak(pronounced(part, undefined, lang), {
-            personal: this.setup.outgoingMessage ? [pronounced(part, undefined, lang)] : this.setup.personal,
-          }),
-        ),
+      const parts = back && !back.general ? clipSentences(back.text) : lang === 'en' && this.setup.greetedByName ? clipSentences(welcome) : welcomeClipsFor(lang, this.setup.welcome);
+      const pending = parts.map((p, i) =>
+        this.activeVoice().speak(pronounced(p, undefined, lang), {
+          personal: this.setup.outgoingMessage ? [pronounced(p, undefined, lang)] : this.setup.personal,
+          urgent: i === 0,
+        }),
       );
-      for (let i = 0; i < rendered.length; i++) {
+      for (const p of pending) p.catch(() => undefined);
+      for (let i = 0; i < pending.length; i++) {
+        const r = await pending[i];
         if (this.outcome) break;
         if (i > 0) this.enqueue(silence(this.sentenceGapMs()));
-        this.enqueue(forPlayback(rendered[i].audio));
+        this.enqueue(forPlayback(r.audio));
       }
     } catch (err: any) {
       this.fail(`speech: ${err?.message ?? err}`);
@@ -1528,12 +1764,12 @@ export class VoiceSession {
     this.turnSpitchTiming = null;
     // Connect to the voice while the model thinks, so the first sentence does not pay for it (tts.ts SpitchTts.warm).
     this.warmVoice('turn');
-    if (this.holdTimer) clearTimeout(this.holdTimer);
-    // No hold line (owner, 2 Dec 2026). One filler per reply (fillers.ts): a thank-you or a lookup line.
+    this.turnHoldAt = 0;
+    this.armHoldCheck();
+    // Max MAX_FILLERS_PER_CALL per call, and at most 1 thank-you (owner, 16 and 23 Dec 2026).
     if (this.ackTimer) clearTimeout(this.ackTimer);
     const delay = ackAfterMs();
-    if (delay <= 0) return;
-    if (this.fillersSaid.length >= maxFillersPerCall()) return;
+    if (delay <= 0 || this.fillersSaid.length >= maxFillersPerCall()) return;
     const callerWords = lastCallerWords(this.messages);
     // Never on words of distress (owner, 2 Dec 2026).
     if (isDistress(callerWords)) return;
@@ -1548,19 +1784,18 @@ export class VoiceSession {
       this.ackTimer.unref?.();
       return;
     }
-    if (this.thanksPlayedInCall >= 1) return;
-    if (!agentAskedSomething(agentWordsBeforeCaller(this.messages))) return;
+    if (!thanksFillerOn() || this.thanksPlayedInCall || !agentAskedSomething(agentWordsBeforeCaller(this.messages))) return;
     this.ackTimer = setTimeout(() => {
       this.ackTimer = null;
       if (this.turnFirstAudio || this.outcome || this.playQueue.length || this.ackPlayedThisTurn || this.fillerAwaitingAnswer) return;
-      if (this.thanksPlayedInCall >= 1 || this.fillersSaid.length >= maxFillersPerCall()) return;
+      if (this.thanksPlayedInCall || this.fillersSaid.length >= maxFillersPerCall()) return;
       if (this.inGreeting()) return;
       // Still making sound: they have not finished, and a filler now talks over them.
       if (this.lastLoudAt && this.now() - this.lastLoudAt < ACK_QUIET_MS) return;
       const text = this.playFiller(thanksPool(this.activeLanguage));
       if (!text) return;
       this.ackPlayedThisTurn = true;
-      this.thanksPlayedInCall++;
+      this.thanksPlayedInCall = true;
       this.turnFillerAt = this.now();
       this.turnFillerKind = 'thanks';
       this.deps.log('voice_local_ack', { text, ms: this.now() - this.turnStartedAt });
@@ -1572,18 +1807,19 @@ export class VoiceSession {
    * One lookup line (fillers.ts LOOKUP_LINES), when the reply has not started:
    * `enquiry` at LOCAL_VOICE_ACK_AFTER_MS after a caller's question, `tool` as
    * a lookup tool starts. Owner, 15 Dec 2026. At most one filler per reply,
-   * none on distress, never the same line twice in a call, and only lines
-   * already on disk (they are prerendered), so it plays at once.
+   * at most MAX_FILLERS_PER_CALL per call, none on distress,
+   * never the same line twice in a call, and only lines already on disk.
    */
   private playLookupLine(trigger: 'enquiry' | 'tool'): void {
-    if (!lookupLinesEnabled() || ackAfterMs() <= 0) return;
-    if (this.fillersSaid.length >= maxFillersPerCall()) return;
+    if (!lookupLinesEnabled() || ackAfterMs() <= 0 || this.fillersSaid.length >= maxFillersPerCall()) return;
     if (!this.turnStartedAt || this.turnFirstAudio || this.outcome || this.playQueue.length) return;
     if (this.ackPlayedThisTurn || this.lookupLinePlayedThisTurn || this.fillerAwaitingAnswer) return;
     if (this.inGreeting()) return;
     if (isDistress(lastCallerWords(this.messages))) return;
     // Still making sound: they have not finished, and a filler now talks over them.
     if (this.lastLoudAt && this.now() - this.lastLoudAt < ACK_QUIET_MS) return;
+    // The answer is moments away: nothing to cover (owner, 22 Dec 2026). In trial, played as before.
+    if (holdLinesMode() === 'on' && replyIsComing(this.sinceReplySign())) return;
     const unsaid = lookupPool(this.activeLanguage).filter((t) => !this.fillersSaid.includes(t));
     const text = this.playFiller(unsaid);
     if (!text) return;
@@ -1595,8 +1831,66 @@ export class VoiceSession {
     this.deps.log('voice_local_lookup_line', { text, trigger, ms: this.now() - this.turnStartedAt });
   }
 
+  /** Since the reply last showed it was coming: its first words written, or its first sentence sent to the voice. */
+  private sinceReplySign(): number | null {
+    const at = Math.max(this.turnFirstText, this.turnFirstSentence);
+    return at ? this.now() - at : null;
+  }
+
+  /**
+   * "I'm still with you" (owner, 22 Dec 2026): once the caller has been in
+   * silence for holdAfterMs(), holdNeeded (fillers.ts) decides whether they
+   * need a word, from what is happening on the call. In trial (`shadow`) the
+   * verdict is only logged: voice_local_hold_check, and hold_ms on voice_local_turn.
+   */
+  private armHoldCheck(): void {
+    if (this.holdTimer) clearTimeout(this.holdTimer);
+    this.holdTimer = null;
+    const mode = holdLinesMode();
+    const after = holdAfterMs() + (this.activeLanguage === 'ha' ? HOLD_HAUSA_EXTRA_MS : 0);
+    if (mode === 'off' || maxFillersPerCall() <= 0) return;
+    const turn = this.turnStartedAt;
+    const endpoint = this.turnEndpointMs ?? 0;
+    const check = () => {
+      this.holdTimer = null;
+      if (this.outcome || this.turnStartedAt !== turn || !(this.responding || this.transcribing)) return;
+      const verdict = holdNeeded({
+        replyStarted: !!this.turnFirstAudio || this.playQueue.length > 0,
+        greeting: this.inGreeting(),
+        distress: isDistress(lastCallerWords(this.messages)),
+        fillerSaid: this.ackPlayedThisTurn || this.lookupLinePlayedThisTurn || this.fillerAwaitingAnswer || this.fillersSaid.length >= maxFillersPerCall(),
+        callerQuietMs: this.lastLoudAt ? this.now() - this.lastLoudAt : Number.POSITIVE_INFINITY,
+        finishedScore: this.turnFinishedScore,
+        replyComingMs: this.sinceReplySign(),
+      });
+      if (verdict === 'caller_speaking' || verdict === 'reply_coming') {
+        this.holdTimer = setTimeout(check, HOLD_RECHECK_MS);
+        this.holdTimer.unref?.();
+        return;
+      }
+      if (verdict === 'reply_started') return;
+      const ms = this.now() - turn;
+      this.deps.log('voice_local_hold_check', { mode, verdict, ms, silence_ms: ms + endpoint });
+      if (verdict !== 'needed') return;
+      this.turnHoldAt = this.now();
+      if (mode !== 'on') return;
+      const next = holdLinesInOrder(this.activeLanguage).find((t) => !this.fillersSaid.includes(t));
+      const text = next ? this.playFiller([next]) : null;
+      if (!text) return;
+      if (this.ackTimer) clearTimeout(this.ackTimer);
+      this.ackTimer = null;
+      // One filler per reply: no lookup line after it.
+      this.lookupLinePlayedThisTurn = true;
+      this.turnFillerAt = this.now();
+      this.turnFillerKind = 'hold';
+      this.deps.log('voice_local_hold_line', { text, ms });
+    };
+    this.holdTimer = setTimeout(check, Math.max(0, after - endpoint));
+    this.holdTimer.unref?.();
+  }
+
   /** Warm the active voice's connection; the result is logged, never awaited. */
-  private warmVoice(when: 'speech' | 'turn' | 'tools'): void {
+  private warmVoice(when: 'turn' | 'tools' | 'speech'): void {
     const voice = this.activeVoice() as Partial<CachedSpeech>;
     if (typeof voice.warm !== 'function') return;
     void voice
@@ -1609,6 +1903,7 @@ export class VoiceSession {
 
   /** One filler from `pool` in the active language's voice, from disk, never repeated. Null when none is on disk. */
   private playFiller(pool: readonly string[]): string | null {
+    if (this.fillersSaid.length >= maxFillersPerCall()) return null;
     const voice = this.activeVoice();
     const unavailable = pool.filter((t) => !voice.peek(t));
     const text = pickFiller(
@@ -1649,6 +1944,13 @@ export class VoiceSession {
       after_voice_ms: this.loudSince ? this.now() - this.loudSince : null,
       words: heard.split(/\s+/).filter(Boolean).length,
       was_playing: playing,
+      ...(this.noiseMode === 'off'
+        ? {}
+        : {
+            background: Math.round(this.noise.level),
+            // The raised limits would not have stopped the agent here.
+            would_hold: !this.lastOverNoiseAt || this.now() - this.lastOverNoiseAt > BARGE_IN_LOUD_WINDOW_MS,
+          }),
     });
   }
 
@@ -1885,36 +2187,38 @@ export class VoiceSession {
           this.deps.log('voice_local_hausa_yes', { heard: lastMsg.content.slice(0, 20) });
         }
       }
-      this.inFlightPrefetch = null;
+      this.pendingPrefetch = null;
       const grew = this.questionGrew;
       this.questionGrew = false;
       const answering = grew || (!searched && this.messages[this.messages.length - 1]?.role === 'user');
       if (answering && prefetchSearchEnabled()) {
         const words = lastCallerWords(this.messages);
+        const early = this.takeEarlySearch(words);
         // Nobody waits for a search in a medical emergency ("she cannot breathe, what should I do?").
         if (asksForInformation(words) && !isMedicalEmergency(words)) {
           const started = this.now();
-          const prefetchPromise = this.deps.runTool('search-knowledge', { query: words }).catch(() => null);
-          this.inFlightPrefetch = { query: words, promise: prefetchPromise };
-          let timedOut = false;
-          const result: any = await Promise.race([
+          // Started at the caller's pause (startEarlySearch) when it was for these words: often done already.
+          const prefetchPromise = early ? early.promise : this.deps.runTool('search-knowledge', { query: words }).catch(() => null);
+          const earlyMs = early ? started - early.startedAt : undefined;
+          const TIMED_OUT = Symbol('prefetch_timeout');
+          const raced: any = await Promise.race([
             prefetchPromise,
-            new Promise((r) =>
-              setTimeout(() => {
-                timedOut = true;
-                r(null);
-              }, PREFETCH_MAX_MS),
-            ),
+            new Promise((r) => setTimeout(() => r(TIMED_OUT), PREFETCH_MAX_MS)),
           ]);
-          if (!timedOut) this.inFlightPrefetch = null;
           if (abort.signal.aborted || this.outcome) return;
-          const found = !!result && result.ok !== false && result?.data?.found !== false && String(result?.speak ?? '').trim() !== '';
-          this.deps.log('voice_local_prefetched_search', { ms: this.now() - started, found, timedOut });
-          if (found) {
-            const content = JSON.stringify({ ...result, howToSpeakIt: knowledgeGuidance(result, { prefetched: true }) }).slice(0, 12_000);
-            this.messages.push({ role: 'user', content: `${PREFETCHED_SEARCH_NOTE}\n${content}` });
-            searched = true;
-            searchText += ` ${content}`;
+          if (raced === TIMED_OUT) {
+            this.pendingPrefetch = { query: words, promise: prefetchPromise };
+            this.deps.log('voice_local_prefetched_search', { ms: this.now() - started, found: false, timedOut: true, ...(early ? { early: true, early_ms: earlyMs } : {}) });
+          } else {
+            const result = raced;
+            const found = !!result && result.ok !== false && result?.data?.found !== false && String(result?.speak ?? '').trim() !== '';
+            this.deps.log('voice_local_prefetched_search', { ms: this.now() - started, found, ...(early ? { early: true, early_ms: earlyMs } : {}) });
+            if (found) {
+              const content = JSON.stringify({ ...result, howToSpeakIt: knowledgeGuidance(result, { prefetched: true }) }).slice(0, 12_000);
+              this.messages.push({ role: 'user', content: `${PREFETCHED_SEARCH_NOTE}\n${content}` });
+              searched = true;
+              searchText += ` ${content}`;
+            }
           }
         }
       }
@@ -2033,15 +2337,37 @@ export class VoiceSession {
         this.turnStreamDone = false;
         this.turnPendingSynths = 0;
         this.clearPrebuffer();
+        // Each request to the model, timed: how long it took to answer at all,
+        // to say its first words, and to ask for a tool. Shows which replies wait
+        // on a second request, and whether the model saves before it speaks.
+        const roundStarted = this.now();
+        let roundFirstEvent = 0;
+        let roundFirstText = 0;
+        let roundToolsAt = 0;
         for await (const ev of this.deps.llm(this.messages, this.deps.tools, abort.signal, (u) => this.addUsage(u))) {
           if (abort.signal.aborted) break;
+          if (!roundFirstEvent) roundFirstEvent = this.now();
           if (ev.type === 'text') {
             if (!this.turnFirstText && this.turnStartedAt) this.turnFirstText = this.now();
+            if (!roundFirstText) roundFirstText = this.now();
             text += ev.delta;
             for (const s of splitter.push(ev.delta)) emit(s);
           } else {
+            if (!roundToolsAt) roundToolsAt = this.now();
             calls = ev.calls;
           }
+        }
+        if (!abort.signal.aborted) {
+          const since = (t: number) => (t ? t - roundStarted : null);
+          this.deps.log('voice_local_model_round', {
+            round,
+            first_event_ms: since(roundFirstEvent),
+            first_text_ms: since(roundFirstText),
+            tools_ms: since(roundToolsAt),
+            end_ms: this.now() - roundStarted,
+            text_chars: text.length,
+            tools: calls.map((c) => c.function.name),
+          });
         }
         const rest = splitter.flush();
         if (rest && !abort.signal.aborted) emit(rest);
@@ -2273,6 +2599,15 @@ export class VoiceSession {
           this.deps.log('voice_local_duplicate_reply_skipped');
         } else {
           for (const said of queued) this.messages.push({ role: 'user', content: said });
+          if (queued.length) {
+            // These words are the turn now. Left pointing at the previous turn, a caller who carried on
+            // ("Hello?" … "Do you know the water projects in Jos South?") had the question added to their
+            // EARLIER message: the line's search read only "Hello?" and never ran, and the model saw the
+            // question placed before its own last reply (live call 1abfbbaa, 10 Dec 2026: 6.8 s of silence).
+            this.turnUserMessage = this.messages.length - 1;
+            this.turnUserTranscript = this.queuedUserTranscript;
+          }
+          this.queuedUserTranscript = -1;
           this.beginTurnClock();
           void this.respond();
         }
@@ -2439,16 +2774,10 @@ export class VoiceSession {
       const started = this.now();
       let result: unknown;
       try {
-        if (call.function.name === 'search-knowledge' && this.inFlightPrefetch) {
-          const pending = this.inFlightPrefetch;
-          this.inFlightPrefetch = null;
-          const reused = await pending.promise.catch(() => null);
-          if (reused && reused.ok !== false && reused?.data?.found !== false && String(reused?.speak ?? '').trim() !== '') {
-            result = reused;
-            this.deps.log('voice_local_prefetch_reused', { ms: this.now() - started });
-          } else {
-            result = await this.deps.runTool(call.function.name, args);
-          }
+        const pending = call.function.name === 'search-knowledge' ? this.pendingPrefetch : null;
+        if (pending && prefetchMatchesToolQuery(pending.query, String(args.query ?? ''))) {
+          this.pendingPrefetch = null;
+          result = (await pending.promise) ?? (await this.deps.runTool(call.function.name, args));
         } else {
           result = await this.deps.runTool(call.function.name, args);
         }
@@ -2522,6 +2851,8 @@ export class VoiceSession {
         // What the caller heard first: a filler from disk, when one played before the reply.
         filler: this.turnFillerKind,
         filler_ms: this.turnFillerAt ? this.turnFillerAt - this.turnStartedAt : null,
+        // When a waiting caller was judged to need a word; first_audio_ms - hold_ms is how long they still waited.
+        hold_ms: this.turnHoldAt ? this.turnHoldAt - this.turnStartedAt : null,
         // The first clip's Spitch request, when it was not from disk (tts.ts SpitchTiming).
         spitch_queued_ms: this.turnSpitchTiming?.queuedMs ?? null,
         spitch_headers_ms: this.turnSpitchTiming?.headersMs ?? null,
@@ -2717,21 +3048,24 @@ export class VoiceSession {
 
     // Kick off synthesis for all spoken segments in parallel, then enqueue in order.
     const openingStarted = this.now();
+    const signal = this.callAbort.signal;
     const tasks = expanded.map((seg) => {
       if (seg.kind === 'break') return { seg, promise: null as Promise<Buffer> | null };
       const voice = this.deps.assistantVoice;
       const promise = (async () => {
         try {
-          const r = await voice.speak(seg.text, { personal: this.setup.personal });
+          const r = await voice.speak(seg.text, { personal: this.setup.personal, signal });
           // How long each part of the opening took, and whether it came from
           // disk: the first thing to read when a caller reports silence.
           this.deps.log('voice_local_opening_part', { part: seg.kind, cached: r.cached, ms: this.now() - openingStarted, chars: seg.text.length });
           return r.audio;
         } catch (err) {
+          // The caller has gone: no retry.
+          if (signal.aborted) throw err;
           // Once more before handing the caller to the backup agent: a slow
           // first render (a new speed, a cold cache) is not a dead provider.
           this.deps.log('voice_local_opening_retry', { error: (err as Error).message, chars: seg.text.length });
-          return (await voice.speak(seg.text, { personal: this.setup.personal })).audio;
+          return (await voice.speak(seg.text, { personal: this.setup.personal, signal })).audio;
         }
       })();
       // Attach a no-op catch so an earlier segment throwing doesn't cause an unhandled rejection.
@@ -2896,6 +3230,7 @@ export class VoiceSession {
     if (this.finishing) return this.finishing;
     this.outcome = outcome;
     this.finishing = (async () => {
+      this.callAbort.abort();
       this.turnAbort?.abort();
       this.sttAbort?.abort();
       this.turnAudio = [];
@@ -3482,11 +3817,21 @@ const UNFINISHED_ENDINGS = new Set(
     'wey sey dey make wetin abi'
   ).split(' '),
 );
+/** "Yes, I am.", "It is.", "No, I'm not.": whole answers that end on a word a longer sentence would not end on. */
+function isShortAnswer(heard: string): boolean {
+  const last = heard.toLowerCase().split(/[.?!]+/).map((p) => p.trim()).filter(Boolean).pop() ?? '';
+  if (last.split(/\s+/).length > 4) return false;
+  return /\b(?:i|you|he|she|it|we|they|there|that|this) (?:am|is|are|was|were)$|\bnot$/.test(last);
+}
 export function soundsUnfinished(heard: string): boolean {
-  const words = heard.toLowerCase().replace(/[^a-z' ]+/g, ' ').trim().split(/\s+/).filter(Boolean);
+  const trimmed = heard.trim();
+  const words = trimmed.toLowerCase().replace(/[^a-z0-9' ]+/g, ' ').trim().split(/\s+/).filter(Boolean);
   if (!words.length) return false;
-  // A sentence that ended with a full stop or question mark is finished, whatever its last word.
-  if (/[.?!]\s*$/.test(heard.trim()) && !/\b(um+|uh|er+m?|eh+m?|hmm)[.?!]?\s*$/i.test(heard.trim())) return false;
+  // A sentence ending with ? or ! is finished (unless a hesitation), whereas
+  // Deepgram's auto-punctuated trailing period (".") can still be a mid-sentence
+  // pause like "...the governor has done in." — so still check UNFINISHED_ENDINGS.
+  if (/[?!]\s*$/.test(trimmed) && !/\b(um+|uh|er+m?|eh+m?|hmm)[.?!]?\s*$/i.test(trimmed)) return false;
+  if (/\.\s*$/.test(trimmed) && isShortAnswer(trimmed)) return false;
   return UNFINISHED_ENDINGS.has(words[words.length - 1]);
 }
 
@@ -3527,12 +3872,25 @@ export function repeatOrCheckIn(said: string, before: string): 'repeat' | 'new' 
   return same / words.length >= 0.6 ? 'repeat' : 'new';
 }
 
-/** How long after the caller finished, with nothing heard, before a hold line. OFF by default (0); LOCAL_VOICE_HOLD_AFTER_MS turns it on (up to 15000). */
+/** Hausa has no Smart Turn to say whether the caller had finished: a second longer. */
+const HOLD_HAUSA_EXTRA_MS = 1_000;
+/** While the caller is making sound or the reply is on its way: how soon to look again. */
+const HOLD_RECHECK_MS = 250;
+/**
+ * The "I'm still with you" line (owner, 22 Dec 2026): `shadow` (the default) only logs when it would play,
+ * `on` plays it, `off` does not judge. Turn it on once the logs show it would rarely speak needlessly.
+ */
+export function holdLinesMode(): 'off' | 'shadow' | 'on' {
+  const raw = process.env.LOCAL_VOICE_HOLD_LINES?.trim().toLowerCase();
+  if (raw === 'on' || raw === '1' || raw === 'true') return 'on';
+  if (raw === 'off' || raw === '0' || raw === 'false') return 'off';
+  return 'shadow';
+}
+/** The caller's silence, from their last word, before it is even asked whether they need a word (LOCAL_VOICE_HOLD_AFTER_MS, 1000–15000). */
+export const HOLD_AFTER_MS = 3_000;
 export function holdAfterMs(): number {
-  const raw = process.env.LOCAL_VOICE_HOLD_AFTER_MS?.trim();
-  if (!raw) return 0;
-  const n = Number(raw);
-  return Number.isFinite(n) && n >= 0 && n <= 15_000 ? Math.round(n) : 0;
+  const n = Number(process.env.LOCAL_VOICE_HOLD_AFTER_MS?.trim() || NaN);
+  return Number.isFinite(n) && n >= 1_000 && n <= 15_000 ? Math.round(n) : HOLD_AFTER_MS;
 }
 
 /**
@@ -3595,6 +3953,46 @@ export function asksForInformation(said: string): boolean {
 
 /** The search the line makes before the model answers is given up after this long (the in-flight promise is kept and reused if the model invokes search-knowledge). */
 export const PREFETCH_MAX_MS = 900;
+
+/**
+ * Whether an in-flight prefetch query is close enough to the model's own
+ * search-knowledge query to reuse its already-running result instead of
+ * firing a duplicate vector search.
+ */
+export function prefetchMatchesToolQuery(prefetchQuery: string, toolQuery: string): boolean {
+  const norm = (s: string) =>
+    s
+      .toLowerCase()
+      .replace(/[^a-z0-9\s]+/g, ' ')
+      .split(/\s+/)
+      .filter((w) => w.length >= 3);
+  const a = new Set(norm(prefetchQuery));
+  const b = norm(toolQuery);
+  if (!a.size || !b.length) return false;
+  let shared = 0;
+  for (const w of b) if (a.has(w)) shared++;
+  return shared >= Math.max(1, Math.ceil(b.length * 0.5));
+}
+/** LOCAL_VOICE_EARLY_SEARCH=0 starts the line's own search only once the turn has ended, as before 17 Dec 2026. */
+export function earlySearchEnabled(): boolean {
+  return !/^(0|off|false|no)$/i.test(process.env.LOCAL_VOICE_EARLY_SEARCH?.trim() ?? '');
+}
+
+/**
+ * Whether the words a search was started with at the caller's pause are the
+ * question they finally asked: every word of three letters or more in the
+ * final words was in the early ones, and the early ones had at most two more.
+ * Strict on purpose: a miss only costs the search being made again.
+ */
+export function sameQuestion(early: string, final: string): boolean {
+  const words = (t: string) => t.toLowerCase().replace(/[^\p{L}\p{N}\s]+/gu, ' ').split(/\s+/).filter((w) => w.length >= 3);
+  const a = words(early);
+  const b = words(final);
+  if (!a.length || !b.length) return false;
+  const have = new Set(a);
+  return b.every((w) => have.has(w)) && a.length <= b.length + 2;
+}
+
 /** LOCAL_VOICE_PREFETCH_SEARCH=0 turns the line's own search off. */
 export function prefetchSearchEnabled(): boolean {
   return !/^(0|off|false|no)$/i.test(process.env.LOCAL_VOICE_PREFETCH_SEARCH?.trim() ?? '');
@@ -4079,19 +4477,4 @@ export function unconfirmedReport(tool: string, args: Record<string, any>, calle
       `Nothing was registered. The caller's last words were "${callerSaid.slice(0, 120)}", which is not a yes to your summary. ` +
       'If they corrected something, correct the summary and read it back; otherwise ask "Is this summary accurate?" and wait for a clear yes before calling create-ticket again.',
   };
-}
-
-/**
- * Whether the words a search was started with at the caller's pause are the
- * question they finally asked: every word of three letters or more in the
- * final words was in the early ones, and the early ones had at most two more.
- * Strict on purpose: a miss only costs the search being made again.
- */
-export function sameQuestion(early: string, final: string): boolean {
-  const words = (t: string) => t.toLowerCase().replace(/[^\p{L}\p{N}\s]+/gu, ' ').split(/\s+/).filter((w) => w.length >= 3);
-  const a = words(early);
-  const b = words(final);
-  if (!a.length || !b.length) return false;
-  const have = new Set(a);
-  return b.every((w) => have.has(w)) && a.length <= b.length + 2;
 }

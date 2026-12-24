@@ -49,6 +49,9 @@ import {
   VoiceSession,
 } from '../src/voice-local/voice-session';
 
+// These tests cover the thank-you filler when it is on; it is off by default (thanksFillerOn), which voice-local.spec.ts checks.
+process.env.LOCAL_VOICE_THANKS_FILLER = 'on';
+
 // eslint-disable-next-line @typescript-eslint/no-var-requires
 const setup = require('../../../scripts/setup-plaschema.js');
 

@@ -27,7 +27,7 @@ import { assistantGenderFromEnv, assistantTtsFromEnv, CachedSpeech, hausaTtsFrom
 import { TtsCache } from './tts-cache';
 import { clipCheckFromEnv } from './speech-check';
 import { WELCOME_DEFAULT } from '../agent-tools/caller-profile';
-import { LANGUAGE_QUESTION } from './call-setup';
+import { LANGUAGE_QUESTION, RETURNING_GREETING, SHORT_RECORDING_NOTICE } from './call-setup';
 import { pronounced } from './pronounce';
 import { COMPLAINT_CLOSING_TEMPLATE, HELPLINE_FAREWELL } from '../helpline';
 import { hausaWelcomeRecording } from './hausa-welcome';
@@ -71,6 +71,9 @@ export function assistantStaticLines(org: AgentOrganization): string[] {
       WELCOME_DEFAULT,
       ...[nameAndPlaceQuestion(org.welcomeMessage)].filter((q): q is string => !!q),
       LANGUAGE_QUESTION,
+      // A returning caller's opening: its fixed sentences; the one with their name is made live.
+      RETURNING_GREETING,
+      SHORT_RECORDING_NOTICE,
       ...welcomeClipsFor('pcm'),
       ...clipSentences(farewellFor('pcm')),
       ...ALL_FILLERS,

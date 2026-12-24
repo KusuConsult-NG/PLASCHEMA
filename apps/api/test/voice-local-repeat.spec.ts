@@ -14,6 +14,9 @@ import { TtsCache } from '../src/voice-local/tts-cache';
 import { holdAfterMs, repeatOrCheckIn, VoiceSession } from '../src/voice-local/voice-session';
 import { ALL_FILLERS, ALL_HAUSA_FILLERS, ALL_PIDGIN_FILLERS, HAUSA_HOLD_LINES, HOLD_LINES, LOOKUP_LINES, PIDGIN_HOLD_LINES, holdPool, THANKS_LINES } from '../src/voice-local/fillers';
 
+// These tests cover the thank-you filler when it is on; it is off by default (thanksFillerOn), which voice-local.spec.ts checks.
+process.env.LOCAL_VOICE_THANKS_FILLER = 'on';
+
 
 jest.setTimeout(30_000);
 
@@ -48,9 +51,9 @@ describe('a repeat is told from new words', () => {
     const saved = process.env.LOCAL_VOICE_HOLD_AFTER_MS;
     try {
       delete process.env.LOCAL_VOICE_HOLD_AFTER_MS;
-      expect(holdAfterMs()).toBe(0); // off by default since 30 Nov 2026
+      expect(holdAfterMs()).toBe(3_000); // judged by holdNeeded, and only logged unless LOCAL_VOICE_HOLD_LINES=on
       process.env.LOCAL_VOICE_HOLD_AFTER_MS = '0';
-      expect(holdAfterMs()).toBe(0);
+      expect(holdAfterMs()).toBe(3_000);
     } finally {
       if (saved === undefined) delete process.env.LOCAL_VOICE_HOLD_AFTER_MS;
       else process.env.LOCAL_VOICE_HOLD_AFTER_MS = saved;
@@ -208,36 +211,47 @@ describe('on a call (after the 30 Nov 2026 revert of #193)', () => {
     }
   });
 
-  it('a lookup line is never said twice in a call: once all are used, enquiries get none (and default cap is 2 per call)', async () => {
-    const savedMax = process.env.LOCAL_VOICE_MAX_FILLERS;
-    try {
-      // Default per-call cap is 2 fillers total.
-      delete process.env.LOCAL_VOICE_MAX_FILLERS;
-      const capped = await call(2_000, { reply: () => [{ type: 'text', delta: 'It is on Ahmadu Bello Way.' }] });
-      for (const q of ['Where is the water board?', 'Where is PLASCHEMA?', 'Where is the land registry?']) {
-        capped.stt().onFinal(q, true);
-        await wait(2_700);
-      }
-      expect(capped.events('voice_local_lookup_line')).toHaveLength(2);
-      await capped.cleanup();
-
-      // Raising LOCAL_VOICE_MAX_FILLERS exercises pool exhaustion: never repeats a lookup line.
-      process.env.LOCAL_VOICE_MAX_FILLERS = String(LOOKUP_LINES.length + 2);
-      const t = await call(2_000, { reply: () => [{ type: 'text', delta: 'It is on Ahmadu Bello Way.' }] });
-      const questions = ['Where is the water board?', 'Where is the ministry of health?', 'Where is the SUBEB office?', 'Where is PLASCHEMA?', 'Where is the land registry?', 'Where is the fire service?', 'Where is the state library?'];
-      for (const q of questions) {
-        t.stt().onFinal(q, true);
-        await wait(2_700);
-      }
-      const said = t.events('voice_local_lookup_line').map((e) => e.data?.text);
-      expect(said.length).toBe(LOOKUP_LINES.length);
-      expect(new Set(said).size).toBe(said.length);
-      await t.cleanup();
-    } finally {
-      if (savedMax === undefined) delete process.env.LOCAL_VOICE_MAX_FILLERS;
-      else process.env.LOCAL_VOICE_MAX_FILLERS = savedMax;
+  it('fillers are capped at 4 per call and at most 1 thank-you, and never repeated (owner, 23 Dec 2026)', async () => {
+    // The answer takes 2 s, past LOCAL_VOICE_ACK_AFTER_MS (1.5 s), so every question would get a line if uncapped.
+    const t = await call(2_000, { reply: () => [{ type: 'text', delta: 'It is on Ahmadu Bello Way.' }] });
+    const questions = ['Where is the water board?', 'Where is the ministry of health?', 'Where is the SUBEB office?', 'Where is PLASCHEMA?', 'Where is the ministry of works?'];
+    for (const q of questions) {
+      t.stt().onFinal(q, true);
+      await wait(2_700);
     }
-  }, 60_000);
+    const said = t.events('voice_local_lookup_line').map((e) => e.data?.text);
+    expect(said).toHaveLength(4);
+    expect(new Set(said).size).toBe(4);
+    await t.cleanup();
+  }, 45_000);
+
+  it('barging in on a thank-you filler does not block a lookup line on the next turn', async () => {
+    let round = 0;
+    const t = await call(2_200, {
+      toolMs: 3_000,
+      reply: (m) => {
+        round++;
+        if (m[m.length - 1].role === 'tool') return [{ type: 'text', delta: 'There are 62 projects.' }];
+        if (round >= 2) return [{ type: 'tool_calls', calls: [{ id: `k${round}`, type: 'function', function: { name: 'search-knowledge', arguments: '{"query":"Jos North projects"}' } }] }];
+        return [{ type: 'text', delta: 'May I have your ward, please?' }];
+      },
+    });
+    // Answer the opening question slowly so the thank-you filler plays at 1.5 s, then barge in before the reply starts.
+    t.stt().onFinal('Gyel B ward.', true);
+    await wait(1_700);
+    expect(t.events('voice_local_ack')).toHaveLength(1);
+    const loud = Buffer.alloc(320);
+    for (let i = 0; i < 160; i++) loud.writeInt16LE(Math.round(6000 * Math.sin(i / 2)), i * 2);
+    for (let i = 0; i < 10; i++) t.s.onCallerAudio(loud);
+    t.stt().onInterim('Wait');
+    t.stt().onInterim('Wait I want Jos North');
+    expect(t.events('voice_local_barge_in')).toHaveLength(1);
+    t.stt().onFinal('And I want to find out about Jos North projects.', true);
+    await wait(4_000);
+    expect(t.events('voice_local_lookup_line')).toHaveLength(1);
+    expect(fillersOf(t)).toHaveLength(2);
+    await t.cleanup();
+  }, 30_000);
 
   it('one filler per reply: no hold line unless LOCAL_VOICE_HOLD_LINES=on, whatever LOCAL_VOICE_HOLD_AFTER_MS says, and the one filler is a thank-you', async () => {
     const saved = process.env.LOCAL_VOICE_HOLD_AFTER_MS;
