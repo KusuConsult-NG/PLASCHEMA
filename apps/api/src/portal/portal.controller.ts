@@ -3,6 +3,8 @@ import { BadRequestException, Body, Controller, Get, NotFoundException, Param, P
 import { Throttle } from '@nestjs/throttler';
 import {
   prisma,
+  callbackDueAt,
+  outboundContactHoursFrom,
   PLATEAU_LGAS,
   resolveLga,
   normalizePhoneNumber,
@@ -233,7 +235,7 @@ export class PortalController {
     }
 
     const ref = await newReference(prisma.callbackRequest, org.id);
-    const dueAt = new Date(Date.now() + 2 * 60 * 60 * 1000);
+    const dueAt = callbackDueAt(await outboundContactHoursFrom(prisma, org.id));
     const cb = await prisma.callbackRequest.create({
       data: {
         organizationId: org.id,
@@ -241,7 +243,7 @@ export class PortalController {
         phoneNumber: phone,
         reference: ref,
         reason: `[Web Portal · ${body.requestType}] ${body.planType ? `${body.planType} — ` : ''}${details}`,
-        promisedText: 'A PLASCHEMA desk officer will call you back shortly.',
+        promisedText: 'A PLASCHEMA desk officer will call you back within 48 hours.',
         dueAt,
         status: 'PENDING',
       },
@@ -253,8 +255,8 @@ export class PortalController {
       reference: callbackReference(cb),
       message:
         body.requestType === 'enrolment' || body.requestType === 'renewal'
-          ? 'Your request has been received. A PLASCHEMA desk officer will contact you to complete your onboarding or renewal.'
-          : 'Your enquiry has been logged. A PLASCHEMA desk officer will follow up with you shortly.',
+          ? 'Your request has been received. A PLASCHEMA desk officer will call you within 48 hours to complete your onboarding or renewal.'
+          : 'Your enquiry has been logged. A PLASCHEMA desk officer will call you within 48 hours.',
     };
   }
 

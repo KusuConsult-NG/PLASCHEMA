@@ -16,7 +16,7 @@ describe('script rules tightened on 14 Dec 2026', () => {
 
   // Owner's rule, 20 Dec 2026: the call back is on the calling number, never asked about and never read out.
   it('books the callback on the calling number, never asking which number and never reading one out', () => {
-    expect(tool('request-callback').function.description).toMatch(/books the call back on the number they are calling from: never ask which number to use and never read a number out/);
+    expect(tool('request-callback').function.description).toMatch(/books the call back on the number they are calling from\. Never ask which number to use and never read a number out/);
     expect(tool('request-callback').function.description).not.toMatch(/digit by digit/);
   });
 

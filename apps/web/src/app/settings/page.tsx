@@ -9,6 +9,7 @@ import {
   Save, CheckCircle2, AlertCircle, AlertTriangle, Eye, EyeOff, Copy, Plus,
   Globe, Zap, Shield, X, Loader2, ChevronDown, KeyRound, ScrollText, Landmark
 } from 'lucide-react';
+import { lagosDateTime, lagosTime } from '@/lib/lagos-time';
 
 type Tab = 'profile' | 'general' | 'whatsapp' | 'voice' | 'agent' | 'team' | 'activity' | 'apikeys';
 
@@ -149,7 +150,7 @@ export default function SettingsPage() {
           <button
             key={t.id}
             onClick={() => setTab(t.id)}
-            className={`flex items-center gap-2 px-4 py-2 rounded-lg text-sm font-medium transition-all ${
+            className={`whitespace-nowrap flex items-center gap-2 px-4 py-2 rounded-lg text-sm font-medium transition-all ${
               tab === t.id ? 'bg-brand-600 text-white shadow-md' : 'text-slate-600 dark:text-slate-400 hover:text-slate-800 dark:text-slate-200 hover:bg-slate-100 dark:bg-slate-800/60'
             }`}
           >
@@ -166,7 +167,7 @@ export default function SettingsPage() {
           {tab === 'profile' && <TwoStepPanel org={org} authHeaders={authHeaders} showToast={showToast} onSaved={fetchOrg} />}
           {isAdmin && tab === 'general' && <GeneralTab org={org} isOwner={isOwner} authHeaders={authHeaders} showToast={showToast} onSaved={fetchOrg} />}
           {isOwner && tab === 'whatsapp' && <WhatsAppTab org={org} authHeaders={authHeaders} showToast={showToast} />}
-          {isOwner && tab === 'voice' && <VoiceTab org={org} authHeaders={authHeaders} showToast={showToast} onSaved={fetchOrg} />}
+          {isOwner && tab === 'voice' && <VoiceTab key={org?.telephonyConfigs?.[0]?.id ?? 'new'} org={org} authHeaders={authHeaders} showToast={showToast} onSaved={fetchOrg} />}
           {isOwner && tab === 'agent' && <HostedAgentTab showToast={showToast} />}
           {isAdmin && tab === 'team' && <TeamTab org={org} authHeaders={authHeaders} showToast={showToast} onSaved={fetchOrg} />}
           {isOwner && tab === 'apikeys' && <ApiKeyTab authHeaders={authHeaders} showToast={showToast} />}
@@ -292,10 +293,13 @@ function ProfileTab({ authHeaders, showToast }: any) {
         method: 'POST', headers: authHeaders,
         body: JSON.stringify({ currentPassword, newPassword }),
       });
+      const data = await res.json().catch(() => ({} as any));
       if (!res.ok) {
-        const data = await res.json();
-        throw new Error(data.message || 'Failed to change password');
+        throw new Error((Array.isArray(data.message) ? data.message.join(' ') : data.message) || 'Failed to change password');
       }
+      // The change cancels every earlier token, this tab's included.
+      if (data.accessToken) localStorage.setItem('ace_token', data.accessToken);
+      if (data.refreshToken) localStorage.setItem('ace_refresh_token', data.refreshToken);
       showToast('Password updated successfully!');
       setCurrentPassword('');
       setNewPassword('');
@@ -310,18 +314,18 @@ function ProfileTab({ authHeaders, showToast }: any) {
   return (
     <div className="space-y-5">
       <Section title="User Profile" description="Your personal information">
-        <div className="grid grid-cols-2 gap-4">
+        <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
           <div>
             <label className={labelCls}>Full Name</label>
-            <input type="text" value={user?.fullName || ''} disabled className={`${inputCls} opacity-50 cursor-not-allowed`} />
+            <input aria-label="Full name" type="text" value={user?.fullName || ''} disabled className={`${inputCls} opacity-50 cursor-not-allowed`} />
           </div>
           <div>
             <label className={labelCls}>Email Address</label>
-            <input type="email" value={user?.email || ''} disabled className={`${inputCls} opacity-50 cursor-not-allowed`} />
+            <input aria-label="Email address" type="email" value={user?.email || ''} disabled className={`${inputCls} opacity-50 cursor-not-allowed`} />
           </div>
           <div>
             <label className={labelCls}>Role</label>
-            <input type="text" value={user?.role || ''} disabled className={`${inputCls} opacity-50 cursor-not-allowed`} />
+            <input aria-label="Role" type="text" value={user?.role || ''} disabled className={`${inputCls} opacity-50 cursor-not-allowed`} />
           </div>
         </div>
       </Section>
@@ -341,7 +345,7 @@ function ProfileTab({ authHeaders, showToast }: any) {
             <input type="password" required minLength={8} value={confirmPassword} onChange={e => setConfirmPassword(e.target.value)} className={inputCls} placeholder="Confirm your new password" />
           </div>
           <div className="flex justify-end pt-2">
-            <button type="submit" disabled={saving} className="flex items-center gap-2 px-6 py-2.5 rounded-xl bg-brand-600 hover:bg-brand-700 text-white font-semibold text-sm disabled:opacity-50 transition-all shadow-lg shadow-brand-600/20">
+            <button type="submit" disabled={saving} className="whitespace-nowrap flex items-center gap-2 px-6 py-2.5 rounded-xl bg-brand-600 hover:bg-brand-700 text-white font-semibold text-sm disabled:opacity-50 transition-all shadow-lg shadow-brand-600/20">
               {saving ? <Loader2 className="w-4 h-4 animate-spin" /> : <Shield className="w-4 h-4" />}
               {saving ? 'Updating...' : 'Update Password'}
             </button>
@@ -446,7 +450,7 @@ function GeneralTab({ org, isOwner, authHeaders, showToast, onSaved }: any) {
         </div>
         <div>
           <label className={labelCls}>Industry</label>
-          <input type="text" value={org?.industry || ''} disabled className={`${inputCls} opacity-50 cursor-not-allowed`} />
+          <input aria-label="Industry" type="text" value={org?.industry || ''} disabled className={`${inputCls} opacity-50 cursor-not-allowed`} />
         </div>
       </Section>
 
@@ -662,7 +666,7 @@ function GeneralTab({ org, isOwner, authHeaders, showToast, onSaved }: any) {
       </Section>
 
       <div className="flex justify-end">
-        <button type="submit" disabled={saving} className="flex items-center gap-2 px-6 py-2.5 rounded-xl bg-brand-600 hover:bg-brand-700 text-white font-semibold text-sm disabled:opacity-50 transition-all shadow-lg shadow-brand-600/20">
+        <button type="submit" disabled={saving} className="whitespace-nowrap flex items-center gap-2 px-6 py-2.5 rounded-xl bg-brand-600 hover:bg-brand-700 text-white font-semibold text-sm disabled:opacity-50 transition-all shadow-lg shadow-brand-600/20">
           {saving ? <Loader2 className="w-4 h-4 animate-spin" /> : <Save className="w-4 h-4" />}
           {saving ? 'Saving...' : 'Save Changes'}
         </button>
@@ -1165,7 +1169,7 @@ function WhatsAppTab({ org, authHeaders, showToast }: any) {
                     <p className="font-semibold">
                       {d.outcome.replace(/_/g, ' ')}
                       <span className="font-normal opacity-70">
-                        {' '}· {new Date(d.at).toLocaleTimeString()}
+                        {' '}· {lagosTime(d.at)}
                         {d.fromSuffix ? ` · from …${d.fromSuffix}` : ''}
                       </span>
                     </p>
@@ -1473,7 +1477,7 @@ function WhatsAppTab({ org, authHeaders, showToast }: any) {
               className={`${inputCls} pr-12`}
               placeholder={wa.accessToken ? `Current: ${wa.accessToken} — enter new to replace` : 'EAA...'}
             />
-            <button type="button" onClick={() => setShowToken(!showToken)} className="absolute right-3 top-1/2 -translate-y-1/2 text-slate-500 dark:text-slate-400 hover:text-slate-700 dark:text-slate-300">
+            <button aria-label={showToken ? 'Hide' : 'Show'} type="button" onClick={() => setShowToken(!showToken)} className="absolute right-3 top-1/2 -translate-y-1/2 text-slate-500 dark:text-slate-400 hover:text-slate-700 dark:text-slate-300">
               {showToken ? <EyeOff className="w-4 h-4" /> : <Eye className="w-4 h-4" />}
             </button>
           </div>
@@ -1488,14 +1492,14 @@ function WhatsAppTab({ org, authHeaders, showToast }: any) {
               className={`${inputCls} pr-12`}
               placeholder={wa.webhookVerifyToken ? `Current: ${wa.webhookVerifyToken} — enter new to replace` : 'e.g. my_verify_token_123'}
             />
-            <button type="button" onClick={() => setShowVerifyToken(!showVerifyToken)} className="absolute right-3 top-1/2 -translate-y-1/2 text-slate-500 dark:text-slate-400 hover:text-slate-700 dark:text-slate-300">
+            <button aria-label={showVerifyToken ? 'Hide' : 'Show'} type="button" onClick={() => setShowVerifyToken(!showVerifyToken)} className="absolute right-3 top-1/2 -translate-y-1/2 text-slate-500 dark:text-slate-400 hover:text-slate-700 dark:text-slate-300">
               {showVerifyToken ? <EyeOff className="w-4 h-4" /> : <Eye className="w-4 h-4" />}
             </button>
           </div>
         </div>
       </Section>
       <div className="flex justify-end">
-        <button type="submit" disabled={saving} className="flex items-center gap-2 px-6 py-2.5 rounded-xl bg-brand-600 hover:bg-brand-700 text-white font-semibold text-sm disabled:opacity-50 transition-all shadow-lg shadow-brand-600/20">
+        <button type="submit" disabled={saving} className="whitespace-nowrap flex items-center gap-2 px-6 py-2.5 rounded-xl bg-brand-600 hover:bg-brand-700 text-white font-semibold text-sm disabled:opacity-50 transition-all shadow-lg shadow-brand-600/20">
           {saving ? <Loader2 className="w-4 h-4 animate-spin" /> : <Save className="w-4 h-4" />}
           {saving ? 'Saving...' : 'Save WhatsApp Config'}
         </button>
@@ -1824,7 +1828,7 @@ function VoiceTab({ org, authHeaders, showToast, onSaved }: any) {
                 const ok = await copyToClipboard(`${API_URL}/api/telephony/inbound/${webhookPath}`);
                 if (ok) showToast('Telephony Webhook URL copied!');
               }}
-              className="px-2.5 py-1 rounded bg-amber-100 dark:bg-amber-800/40 text-amber-800 dark:text-amber-200 hover:bg-amber-200 font-semibold text-[11px] flex items-center gap-1 shrink-0"
+              className="whitespace-nowrap px-2.5 py-1 rounded bg-amber-100 dark:bg-amber-800/40 text-amber-800 dark:text-amber-200 hover:bg-amber-200 font-semibold text-[11px] flex items-center gap-1 shrink-0"
             >
               <Copy className="w-3 h-3" /> Copy
             </button>
@@ -1886,7 +1890,7 @@ function VoiceTab({ org, authHeaders, showToast, onSaved }: any) {
             {deleting ? 'Removing…' : 'Remove this line'}
           </button>
         )}
-        <button type="submit" disabled={saving || deleting} className="flex items-center gap-2 px-6 py-2.5 rounded-xl bg-brand-600 hover:bg-brand-700 text-white font-semibold text-sm disabled:opacity-50 transition-all shadow-lg shadow-brand-600/20">
+        <button type="submit" disabled={saving || deleting} className="whitespace-nowrap flex items-center gap-2 px-6 py-2.5 rounded-xl bg-brand-600 hover:bg-brand-700 text-white font-semibold text-sm disabled:opacity-50 transition-all shadow-lg shadow-brand-600/20">
           {saving ? <Loader2 className="w-4 h-4 animate-spin" /> : <Save className="w-4 h-4" />}
           {saving ? 'Saving...' : 'Save Voice Config'}
         </button>
@@ -1971,7 +1975,7 @@ function ApiKeyTab({ authHeaders, showToast }: any) {
                     const ok = await copyToClipboard(issued);
                     if (ok) showToast('API key copied.');
                   }}
-                  className="px-3 py-2 rounded-lg bg-emerald-700 hover:bg-emerald-800 text-white text-xs font-semibold flex items-center gap-1.5 shrink-0"
+                  className="whitespace-nowrap px-3 py-2 rounded-lg bg-emerald-700 hover:bg-emerald-800 text-white text-xs font-semibold flex items-center gap-1.5 shrink-0"
                 >
                   <Copy className="w-3.5 h-3.5" /> Copy
                 </button>
@@ -2001,7 +2005,7 @@ function ApiKeyTab({ authHeaders, showToast }: any) {
                 type="button"
                 onClick={rotate}
                 disabled={busy}
-                className="flex items-center gap-2 px-5 py-2.5 rounded-xl bg-amber-600 hover:bg-amber-500 text-white font-semibold text-sm disabled:opacity-50"
+                className="whitespace-nowrap flex items-center gap-2 px-5 py-2.5 rounded-xl bg-amber-600 hover:bg-amber-500 text-white font-semibold text-sm disabled:opacity-50"
               >
                 {busy ? <Loader2 className="w-4 h-4 animate-spin" /> : <KeyRound className="w-4 h-4" />}
                 {busy ? 'Issuing…' : 'Issue a new key'}
@@ -2024,7 +2028,7 @@ function ApiKeyTab({ authHeaders, showToast }: any) {
             <button
               type="button"
               onClick={() => { setConfirming(true); setError(null); }}
-              className="flex items-center gap-2 px-5 py-2.5 rounded-xl bg-brand-600 hover:bg-brand-700 text-white font-semibold text-sm"
+              className="whitespace-nowrap flex items-center gap-2 px-5 py-2.5 rounded-xl bg-brand-600 hover:bg-brand-700 text-white font-semibold text-sm"
             >
               <KeyRound className="w-4 h-4" /> Issue a new API key
             </button>
@@ -2204,7 +2208,7 @@ function HostedAgentTab({ showToast }: any) {
                   const ok = await copyToClipboard(status.webhookUrl);
                   showToast(ok ? 'Copied to clipboard!' : 'Failed to copy', ok ? 'success' : 'error');
                 }}
-                className="px-3 py-2 rounded-lg bg-blue-100 dark:bg-blue-500/20 text-blue-700 dark:text-blue-300 hover:bg-blue-500/30 transition-all font-semibold flex items-center gap-1.5 text-xs"
+                className="whitespace-nowrap px-3 py-2 rounded-lg bg-blue-100 dark:bg-blue-500/20 text-blue-700 dark:text-blue-300 hover:bg-blue-500/30 transition-all font-semibold flex items-center gap-1.5 text-xs"
               >
                 <Copy className="w-3.5 h-3.5" /> Copy
               </button>
@@ -2234,7 +2238,7 @@ function HostedAgentTab({ showToast }: any) {
                   placeholder={status?.fingerprint ? `Replace the current key (${status.fingerprint})` : 'sk_...'}
                   autoComplete="off"
                 />
-                <button type="button" onClick={() => setShowSecrets(!showSecrets)} className="absolute right-3 top-1/2 -translate-y-1/2 text-slate-500 dark:text-slate-400 hover:text-slate-700 dark:hover:text-slate-300">
+                <button aria-label={showSecrets ? 'Hide' : 'Show'} type="button" onClick={() => setShowSecrets(!showSecrets)} className="absolute right-3 top-1/2 -translate-y-1/2 text-slate-500 dark:text-slate-400 hover:text-slate-700 dark:hover:text-slate-300">
                   {showSecrets ? <EyeOff className="w-4 h-4" /> : <Eye className="w-4 h-4" />}
                 </button>
               </div>
@@ -2254,7 +2258,7 @@ function HostedAgentTab({ showToast }: any) {
                   placeholder={status?.webhookSecretConfigured ? 'Replace the current secret' : 'wsec_...'}
                   autoComplete="off"
                 />
-                <button type="button" onClick={() => setShowSecrets(!showSecrets)} className="absolute right-3 top-1/2 -translate-y-1/2 text-slate-500 dark:text-slate-400 hover:text-slate-700 dark:hover:text-slate-300">
+                <button aria-label={showSecrets ? 'Hide' : 'Show'} type="button" onClick={() => setShowSecrets(!showSecrets)} className="absolute right-3 top-1/2 -translate-y-1/2 text-slate-500 dark:text-slate-400 hover:text-slate-700 dark:hover:text-slate-300">
                   {showSecrets ? <EyeOff className="w-4 h-4" /> : <Eye className="w-4 h-4" />}
                 </button>
               </div>
@@ -2264,7 +2268,7 @@ function HostedAgentTab({ showToast }: any) {
             </div>
 
             <div className="flex justify-end pt-1">
-              <button type="submit" disabled={saving} className="flex items-center gap-2 px-6 py-2.5 rounded-xl bg-brand-600 hover:bg-brand-700 text-white font-semibold text-sm disabled:opacity-50 transition-all shadow-lg shadow-brand-600/20">
+              <button type="submit" disabled={saving} className="whitespace-nowrap flex items-center gap-2 px-6 py-2.5 rounded-xl bg-brand-600 hover:bg-brand-700 text-white font-semibold text-sm disabled:opacity-50 transition-all shadow-lg shadow-brand-600/20">
                 {saving ? <Loader2 className="w-4 h-4 animate-spin" /> : <KeyRound className="w-4 h-4" />}
                 {saving ? 'Saving...' : 'Save Credentials'}
               </button>
@@ -2397,11 +2401,11 @@ function CallHealthPanel({ health, error }: { health: any; error: string | null 
             <span className="font-semibold text-slate-700 dark:text-slate-300 tabular-nums">{r.count}</span>
             {r.kind !== 'normal' && (r.lastAt || r.calls?.length) ? (
               <div className="basis-full text-[11px] text-slate-500 dark:text-slate-400 space-y-0.5 mt-0.5">
-                {r.lastAt && <p>Last: {new Date(r.lastAt).toLocaleString()}</p>}
+                {r.lastAt && <p>Last: {lagosDateTime(r.lastAt)}</p>}
                 {/* Open each in ElevenLabs → Agents → Call History to read why it ended this way. */}
                 {(r.calls ?? []).map((c: any) => (
                   <p key={c.conversationId} className="font-mono">
-                    {c.at ? new Date(c.at).toLocaleString() : 'time unknown'} · {c.direction ?? 'direction unknown'}
+                    {c.at ? lagosDateTime(c.at) : 'time unknown'} · {c.direction ?? 'direction unknown'}
                     {c.durationSecs !== null && c.durationSecs !== undefined ? ` · ${c.durationSecs}s` : ''} · {c.conversationId}
                   </p>
                 ))}
@@ -2444,7 +2448,7 @@ function CallerRecognitionPanel({ recognition, windowHours }: { recognition: any
             </p>
             <p>
               {recognition.lastLookedUpAt
-                ? `The last call that was looked up: ${new Date(recognition.lastLookedUpAt).toLocaleString()}.`
+                ? `The last call that was looked up: ${lagosDateTime(recognition.lastLookedUpAt)}.`
                 : `No call in the last ${windowHours} hours was looked up.`}{' '}
               Usual causes: the platform was asleep or slow when the call came in, or the phone bridge&apos;s shared secret no longer matches the platform&apos;s. The State platform team can check both.
             </p>
@@ -2459,7 +2463,7 @@ function CallerRecognitionPanel({ recognition, windowHours }: { recognition: any
         <div className="text-[11px] text-slate-500 dark:text-slate-400 space-y-0.5">
           {recognition.recentMisses.map((c: any) => (
             <p key={c.conversationId} className="font-mono">
-              {c.at ? new Date(c.at).toLocaleString() : 'time unknown'} · not looked up
+              {c.at ? lagosDateTime(c.at) : 'time unknown'} · not looked up
               {c.durationSecs !== null && c.durationSecs !== undefined ? ` · ${c.durationSecs}s` : ''} · {c.conversationId}
             </p>
           ))}
@@ -2558,7 +2562,7 @@ function ActivityLogTab({ showToast }: any) {
           <button
             onClick={load}
             disabled={loading}
-            className="ml-auto flex items-center gap-1.5 px-3 py-1.5 rounded-lg text-xs font-semibold border border-slate-200 dark:border-slate-700 text-slate-600 dark:text-slate-300 hover:bg-slate-50 dark:hover:bg-slate-800 disabled:opacity-50"
+            className="whitespace-nowrap ml-auto flex items-center gap-1.5 px-3 py-1.5 rounded-lg text-xs font-semibold border border-slate-200 dark:border-slate-700 text-slate-600 dark:text-slate-300 hover:bg-slate-50 dark:hover:bg-slate-800 disabled:opacity-50"
           >
             {loading ? <Loader2 className="w-3.5 h-3.5 animate-spin" /> : <Zap className="w-3.5 h-3.5" />}
             Refresh
@@ -2605,7 +2609,7 @@ function ActivityLogTab({ showToast }: any) {
                     </code>
                   </div>
                   <span className="text-[10px] text-slate-500 dark:text-slate-400 flex-shrink-0">
-                    {new Date(e.createdAt).toLocaleString('en-NG')}
+                    {lagosDateTime(e.createdAt)}
                   </span>
                 </div>
 
@@ -2675,6 +2679,10 @@ function TeamTab({ org, authHeaders, showToast, onSaved }: any) {
   const [members, setMembers] = useState<any[]>(org?.users || []);
   const [matrix, setMatrix] = useState<any[]>([]);
   const [loadingMembers, setLoadingMembers] = useState(false);
+  // An invitation that could not be emailed. Stays until dismissed: this link is
+  // the only way that officer can ever sign in, and nothing can make it again.
+  const [undelivered, setUndelivered] = useState<{ email: string; problem: string; url: string } | null>(null);
+  const [linkCopied, setLinkCopied] = useState(false);
 
   const fetchTeamAndMatrix = useCallback(async () => {
     setLoadingMembers(true);
@@ -2712,18 +2720,20 @@ function TeamTab({ org, authHeaders, showToast, onSaved }: any) {
     setSaving(true);
     setInviteLink(null);
     try {
-      const created = await api.organizations.addTeamMember({
+      const invited = await api.organizations.addTeamMember({
         email,
         fullName,
         role,
         providerFacility: role === 'PROVIDER' ? providerFacility.trim() : undefined,
       });
-      showToast('Account created and invite prepared!');
-      if (created?.inviteUrl) setInviteLink(created.inviteUrl);
-      setShowForm(false);
-      setEmail('');
-      setFullName('');
-      setProviderFacility('');
+      if (invited?.emailDelivered === false) {
+        setLinkCopied(false);
+        setUndelivered({ email, problem: invited.deliveryProblem || 'The invitation email was not sent.', url: invited.inviteUrl || '' });
+        showToast('The account was created, but the invitation email was not sent.', 'error');
+      } else {
+        showToast('Team member invited successfully!');
+      }
+      setShowForm(false); setEmail(''); setFullName(''); setProviderFacility('');
       fetchTeamAndMatrix();
     } catch (err: any) { showToast(err.message || 'Failed to invite', 'error'); }
     finally { setSaving(false); }
@@ -2890,17 +2900,28 @@ function TeamTab({ org, authHeaders, showToast, onSaved }: any) {
         )}
       </Section>
 
-      {inviteLink && (
-        <div className="p-4 rounded-xl border border-brand-200 dark:border-brand-700 bg-brand-50/70 dark:bg-brand-950/30 space-y-2 text-xs">
-          <p className="font-semibold text-brand-900 dark:text-brand-200">
-            Account setup link (share directly if email delivery is not configured):
-          </p>
-          <input
-            readOnly
-            value={inviteLink}
-            onClick={(e) => (e.target as HTMLInputElement).select()}
-            className="input-base font-mono text-[11px]"
-          />
+      {undelivered && (
+        <div role="alert" className="p-4 rounded-xl bg-amber-50 dark:bg-amber-500/10 border border-amber-200 dark:border-amber-500/30 space-y-3">
+          <div className="space-y-1 text-amber-900 dark:text-amber-200">
+            <p className="text-sm font-semibold">The invitation to {undelivered.email} was not emailed</p>
+            <p className="text-xs">{undelivered.problem}</p>
+            <p className="text-xs">
+              The account exists, but they can only sign in through the link below. Send it to them yourself. It works for 7 days and is not shown again.
+            </p>
+          </div>
+          <div className="flex flex-col sm:flex-row gap-2">
+            <input aria-label="Setup link" readOnly value={undelivered.url} onFocus={e => e.target.select()} className={`${inputCls} font-mono text-xs`} />
+            <button
+              type="button"
+              onClick={async () => setLinkCopied(await copyToClipboard(undelivered.url))}
+              className="whitespace-nowrap px-4 py-2 rounded-xl bg-brand-600 hover:bg-brand-700 text-white text-sm font-semibold"
+            >
+              {linkCopied ? 'Copied' : 'Copy link'}
+            </button>
+            <button type="button" onClick={() => setUndelivered(null)} className="whitespace-nowrap px-4 py-2 rounded-xl text-sm font-semibold text-amber-900 dark:text-amber-200 border border-amber-300 dark:border-amber-500/30">
+              Dismiss
+            </button>
+          </div>
         </div>
       )}
 

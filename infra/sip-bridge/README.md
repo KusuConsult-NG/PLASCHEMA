@@ -19,6 +19,10 @@ can call back), and answers. If no line can take the call the caller hears
 `MAX_CONCURRENT_CALLS` wait in a queue and get a callback if it runs too long
 (see `bridge.env.example`).
 
+With `LOCAL_VOICE=1`, calls to enrollees are rung from here too (`outgoing.sh`,
+started by the container; the native `setup.sh` install does not start it). The
+PBX account must be allowed to make outgoing calls.
+
 PLASCHEMA's PBX account, extension and phone number are **not set up yet**.
 Leave those values empty until PLASCHEMA's own exist. Never use the
 customer-care project's PBX, extension, numbers or ElevenLabs agent (see

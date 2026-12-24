@@ -352,10 +352,10 @@ export default function EnrolmentsPage() {
 
       {/* Tabs & Search */}
       <div className="flex flex-wrap items-center justify-between gap-3">
-        <div className="flex p-1 rounded-xl bg-paper-200 dark:bg-surface-raised">
+        <div className="flex flex-wrap p-1 rounded-xl bg-paper-200 dark:bg-surface-raised">
           <button
             onClick={() => { setTab('all'); setPage(1); }}
-            className={`px-3.5 py-1.5 rounded-lg text-xs font-semibold transition-colors ${
+            className={`whitespace-nowrap px-3.5 py-1.5 rounded-lg text-xs font-semibold transition-colors ${
               tab === 'all'
                 ? 'bg-white dark:bg-surface-card text-[#0e2a2d] dark:text-white shadow-sm'
                 : 'text-[#556b6d] dark:text-[#94b3b0] hover:text-[#0e2a2d] dark:hover:text-white'
@@ -365,7 +365,7 @@ export default function EnrolmentsPage() {
           </button>
           <button
             onClick={() => { setTab('registry'); setPage(1); }}
-            className={`px-3.5 py-1.5 rounded-lg text-xs font-semibold transition-colors ${
+            className={`whitespace-nowrap px-3.5 py-1.5 rounded-lg text-xs font-semibold transition-colors ${
               tab === 'registry'
                 ? 'bg-white dark:bg-surface-card text-[#0e2a2d] dark:text-white shadow-sm'
                 : 'text-[#556b6d] dark:text-[#94b3b0] hover:text-[#0e2a2d] dark:hover:text-white'
@@ -375,7 +375,7 @@ export default function EnrolmentsPage() {
           </button>
           <button
             onClick={() => { setTab('renewals'); setPage(1); }}
-            className={`px-3.5 py-1.5 rounded-lg text-xs font-semibold transition-colors ${
+            className={`whitespace-nowrap px-3.5 py-1.5 rounded-lg text-xs font-semibold transition-colors ${
               tab === 'renewals'
                 ? 'bg-white dark:bg-surface-card text-[#0e2a2d] dark:text-white shadow-sm'
                 : 'text-[#556b6d] dark:text-[#94b3b0] hover:text-[#0e2a2d] dark:hover:text-white'

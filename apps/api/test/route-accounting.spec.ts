@@ -173,6 +173,10 @@ const MACHINE_FACING: Array<{ method: string; path: string; calledBy: string }> 
   { method: 'POST', path: '/api/workflows/:id/execute', calledBy: 'API-only workflow engine (dashboard builder removed for PLASCHEMA)' },
   { method: 'POST', path: '/api/workflows/runs/:runId/replay', calledBy: 'API-only workflow engine (dashboard builder removed for PLASCHEMA)' },
 
+  // Closed to the public; opened with PUBLIC_SIGNUP=on for the first account on
+  // an empty server and for the test tools. No screen offers it.
+  { method: 'POST', path: '/api/auth/register', calledBy: 'scripts/certify-mvp.js, scripts/agent-parity.js, e2e-validation' },
+
   // ── Post-call ingestion ────────────────────────────────────────────────
   //
   // Two routes, one per workspace kind. The tenant-scoped one has no env
@@ -213,6 +217,8 @@ const MACHINE_FACING: Array<{ method: string; path: string; calledBy: string }> 
   { method: 'POST', path: '/api/voice-local/queue-event', calledBy: 'Asterisk dialplan CURL (same server): the waiting room' },
   { method: 'POST', path: '/api/voice-local/queue-callback', calledBy: 'Asterisk dialplan CURL (same server): the waiting room' },
   { method: 'POST', path: '/api/voice-local/recording/:uuid', calledBy: 'Asterisk hangup handler curl (same server): full-call MixMonitor WAV upload' },
+  { method: 'POST', path: '/api/voice-local/outgoing/next', calledBy: 'outgoing.sh in the bridge container (same server), behind LOCAL_VOICE_SECRET' },
+  { method: 'POST', path: '/api/voice-local/outgoing/ended', calledBy: 'Asterisk dialplan CURL (same server): an outgoing call nobody answered' },
 
   // ── Signed file links ──────────────────────────────────────────────────
   //

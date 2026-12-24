@@ -371,11 +371,11 @@ export class VoiceReadinessService {
         mediaStream: `${base.replace(/^http/, 'ws')}/telephony/stream/<callSid>`,
       },
       /**
-       * Stated rather than implied: no real call has ever completed on this
-       * path under either engine, so the first live call IS the test.
+       * For a line being set up on the Twilio path, where the first live call is
+       * the test. It says nothing about our own line, so it is left out there.
        */
-      note:
-        'No real inbound call has ever been completed on this platform under either engine. ' +
+      note: localVoiceOn ? undefined :
+        'No call has been confirmed on this path yet. ' +
         'Watch the API log for telephony_call_log_created, then telephony_mediastream_routing, ' +
         'then the media-stream start event — whichever of those is missing is where the call stopped.',
       checks,

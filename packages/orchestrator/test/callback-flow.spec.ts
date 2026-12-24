@@ -8,11 +8,8 @@
  * something else. The nearest thing the platform could do was raise a ticket,
  * which carries no time and promises nobody anything.
  *
- * A callback is a commitment, and the only thing that makes it one is that a
- * time was said out loud. These tests are about that promise: that a time is
- * always offered, that the citizen hears it read back before it is recorded,
- * and that what they were told is kept word for word for the officer who
- * eventually rings.
+ * The time is a preference: always asked for, read back before it is recorded,
+ * and never promised (owner, 22 Dec 2026).
  */
 import { advanceFlow, beginFlow, type FlowState } from '../src/flows';
 import {
@@ -122,7 +119,7 @@ describe('the callback form', () => {
     expect(last).toMatch(/about:/i);
     expect(last).toMatch(/my water supply has been off for three days/);
     expect(last).toMatch(/when:/i);
-    expect(last).toMatch(/within the hour/i);
+    expect(last).toMatch(/as early as possible/i);
   });
 
   it('only executes once the citizen confirms', () => {
@@ -140,7 +137,54 @@ describe('the callback form', () => {
     // than one shown nothing, because it looks like an answer.
     const slot = F.slots.find((s) => s.name === 'when')!;
     const { state } = play(GOOD);
-    expect(slot.display?.(state.collected)).toMatch(/within the hour/i);
+    expect(slot.display?.(state.collected)).toMatch(/as early as possible/i);
+  });
+});
+
+describe('answers that only look like commands or corrections', () => {
+  it('keeps an address with the word "stop" in it', () => {
+    const { state, last } = play(['Amina Yusuf', 'Behind the bus stop, Rayfield']);
+    expect(state.collected.address).toBe('Behind the bus stop, Rayfield');
+    expect(last).toMatch(/call you about/i);
+  });
+
+  it('keeps a reason with the word "stop" in it', () => {
+    const { state } = play([...IDENTITY, 'They stop my salary since June']);
+    expect(state.collected.reason).toBe('They stop my salary since June');
+  });
+
+  it('keeps the name when the reason mentions one', () => {
+    const { state } = play([...IDENTITY, 'My name is not on the pension list']);
+    expect(state.collected.fullName).toBe('Amina Yusuf');
+    expect(state.collected.reason).toBe('My name is not on the pension list');
+  });
+
+  it('keeps the address when the reason mentions a house', () => {
+    const { state } = play([...IDENTITY, 'No water in my house since June']);
+    expect(state.collected.address).toBe(IDENTITY[1]);
+    expect(state.collected.reason).toBe('No water in my house since June');
+  });
+
+  it.each(['sorry, my name is Amina Bello', 'no, my name is Amina Bello', 'change my name to Amina Bello', 'I meant my name is Amina Bello'])(
+    'still takes %j as a correction',
+    (said) => {
+      const { state } = play([...IDENTITY, said]);
+      expect(state.collected.fullName).toBe('Amina Bello');
+      expect(state.collected.reason).toBeUndefined();
+    }
+  );
+
+  it.each(['cancel', 'stop', 'please stop', 'I want to cancel', 'cancel this request', 'stop, I will come to the office', 'never mind', 'I am tired of this, cancel', 'abeg make i stop'])(
+    '%j still leaves the form',
+    (said) => {
+      const { last, executed } = play([...IDENTITY, said]);
+      expect(executed).toBe(false);
+      expect(last).toMatch(/stopped that/i);
+    }
+  );
+
+  it.each(['yes please', 'yes sir', 'yes, correct', 'That is correct', 'ok thank you'])('%j confirms', (said) => {
+    expect(play([...GOOD.slice(0, -1), said]).executed).toBe(true);
   });
 });
 
@@ -156,6 +200,22 @@ describe('the promise is made in the citizen\'s own language', () => {
     const { last } = play([...IDENTITY, 'ruwa ya kare', '2'], lang as Language);
     expect(last.length).toBeGreaterThan(0);
     expect(last).not.toMatch(/\{\w+\}/); // no unfilled placeholder
+  });
+});
+
+describe('a call within 48 hours is promised, nothing sooner (owner, 22 Dec 2026)', () => {
+  it.each(SUPPORTED_LANGUAGES)('the confirmation notes the time they prefer, in %s', (lang) => {
+    const said = t(lang as Language, 'callback_confirmed', { ref: '52719', number: '+234800', when: 'WHEN' });
+    for (const part of ['52719', '+234800', ': WHEN.', '48']) expect(said).toContain(part);
+    expect(said).not.toMatch(/\{\w+\}/);
+    const open = t(lang as Language, 'callback_already_open', { ref: '52719' });
+    expect(open).toContain('52719');
+    expect(open).not.toMatch(/\{\w+\}/);
+  });
+
+  it('never says a sooner time', () => {
+    const all = ['callback_confirmed', 'callback_already_open', 'callback_window_hour', 'callback_when_ask'].map((k) => t('en', k as any)).join(' ');
+    expect(all).not.toMatch(/within the hour|shortly/i);
   });
 });
 

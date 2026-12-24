@@ -1,7 +1,7 @@
 "use client";
 
 import Link from 'next/link';
-import React, { useState, useEffect, useCallback } from 'react';
+import React, { useState, useEffect, useCallback, useRef } from 'react';
 import { api, API_URL, apiFetch } from '@/lib/api';
 import { CallRecordingPlayer } from '@/components/CallRecordingPlayer';
 import { RoleNotice } from '@/components/RoleNotice';
@@ -10,6 +10,7 @@ import {
   Play, Pause, FileText, Clock, User, Volume2, RefreshCw, X, ArrowUpRight, ArrowDownLeft, PhoneOff,
   Lock,
 } from 'lucide-react';
+import { lagosDateTime, lagosTime } from '@/lib/lagos-time';
 
 /** One of the agency's voice lines, as `GET /api/organizations/me` returns it. */
 interface CarrierLine {
@@ -73,6 +74,10 @@ interface CallLog {
   recordingPlayable?: boolean;
   /** Set by the API: this call is a confidential report's record, withheld from this viewer. */
   confidential?: boolean;
+  /** The caller's name on record, never our placeholder; null when they gave none. */
+  callerName?: string | null;
+  callerPlace?: string | null;
+  nameNeedsCheck?: boolean;
   transcript?: string;
   sentiment?: 'POSITIVE' | 'NEUTRAL' | 'NEGATIVE';
   /** When the call began. CallLog has no createdAt: reading one showed "—" for every call. */
@@ -97,6 +102,9 @@ const PROVIDER_LABELS: Record<string, string> = {
   WHATSAPP_CLOUD: 'WhatsApp call (no carrier)',
 };
 
+/** Calls shown on one page of the call list. */
+const CALLS_PER_PAGE = 50;
+
 export default function TelephonyPage() {
   // Read for display only — see the note by the carrier panel.
   const [provider, setProvider] = useState('');
@@ -119,6 +127,11 @@ export default function TelephonyPage() {
 
   // Call Logs state
   const [callLogs, setCallLogs] = useState<CallLog[]>([]);
+  // The page of calls on screen and how many calls there are in all. The list used to be the newest 50
+  // with no way to the rest. The ref is what Refresh reloads, so it stays on the page being read.
+  const [callsPage, setCallsPage] = useState(1);
+  const [callsTotal, setCallsTotal] = useState(0);
+  const callsPageRef = useRef(1);
   const [logsLoading, setLogsLoading] = useState(true);
   // Why the call list could not be read. A failed load is NOT an empty list:
   // "No calls yet" while the API was restarting told an officer the line had
@@ -138,31 +151,58 @@ export default function TelephonyPage() {
   const isOwner = role === 'OWNER';
   const isAdmin = role === 'OWNER' || role === 'ADMIN';
 
+  /** Load one page of calls. On a failure the calls and page already shown stay, and the failure is said. */
+  const loadCalls = useCallback(async (to: number) => {
+    const read = (page: number) =>
+      apiFetch(`${API_URL}/api/telephony/calls?page=${page}&limit=${CALLS_PER_PAGE}`, {
+        headers: { Authorization: `Bearer ${localStorage.getItem('ace_token')}` },
+      });
+    try {
+      let page = Math.max(1, to);
+      let res = await read(page);
+      let raw = res.ok ? await res.json() : null;
+      // Calls removed since (an erasure request) can leave the page past the end: show the last one.
+      const last = Math.max(1, Math.ceil((raw?.total ?? 0) / CALLS_PER_PAGE));
+      if (raw && !Array.isArray(raw) && page > last) {
+        page = last;
+        res = await read(page);
+        raw = res.ok ? await res.json() : null;
+      }
+      if (!raw) {
+        setLogsError(`The call history could not be loaded (the server answered ${res.status}). Try again in a moment.`);
+        return;
+      }
+      const list: CallLog[] = Array.isArray(raw) ? raw : (raw.data || []);
+      setCallLogs(list);
+      setCallsTotal(raw.total ?? list.length);
+      setCallsPage(page);
+      callsPageRef.current = page;
+      setLogsError(null);
+    } catch {
+      setLogsError('The call history could not be loaded: the server could not be reached. It may be restarting after an update — try again in a minute.');
+    }
+  }, []);
+
+  const goToCallsPage = async (to: number) => {
+    setLogsLoading(true);
+    await loadCalls(to);
+    setLogsLoading(false);
+  };
+
+  const callsPages = Math.max(1, Math.ceil(callsTotal / CALLS_PER_PAGE));
+
   const fetchCallLogs = useCallback(async () => {
     setLogsLoading(true);
     try {
       const token = localStorage.getItem('ace_token');
       const headers = { Authorization: `Bearer ${token}` };
-      const [logsRes, orgRes, readyRes, providerRes] = await Promise.allSettled([
-        apiFetch(`${API_URL}/api/telephony/calls`, { headers }),
+      const [, orgRes, readyRes, providerRes] = await Promise.allSettled([
+        loadCalls(callsPageRef.current),
         apiFetch(`${API_URL}/api/organizations/me`, { headers }),
         apiFetch(`${API_URL}/api/telephony/voice-readiness`, { headers }),
         apiFetch(`${API_URL}/api/diagnostics/providers`, { headers }),
       ]);
 
-      if (logsRes.status === 'fulfilled' && logsRes.value.ok) {
-        const raw = await logsRes.value.json();
-        const list = Array.isArray(raw) ? raw : (raw?.data || []);
-        setCallLogs(list);
-        setLogsError(null);
-      } else {
-        // Keep whatever was last shown; say the list could not be read.
-        setLogsError(
-          logsRes.status === 'fulfilled'
-            ? `The call history could not be loaded (the server answered ${logsRes.value.status}). Try again in a moment.`
-            : 'The call history could not be loaded: the server could not be reached. It may be restarting after an update — try again in a minute.',
-        );
-      }
       if (orgRes.status === 'fulfilled' && orgRes.value.ok) {
         const orgData = await orgRes.value.json();
         const configs: CarrierLine[] = Array.isArray(orgData?.telephonyConfigs)
@@ -200,7 +240,7 @@ export default function TelephonyPage() {
     } finally {
       setLogsLoading(false);
     }
-  }, []);
+  }, [loadCalls]);
 
   /**
    * The server's own sentence is shown, success or failure.
@@ -407,7 +447,7 @@ export default function TelephonyPage() {
       {/* Demo Outbound Call Widget Box */}
       <div className="rounded-2xl border border-indigo-200 dark:border-indigo-500/30 bg-indigo-50/60 dark:bg-indigo-500/10 p-6 space-y-4 shadow-sm">
         <div className="flex items-center gap-3">
-          <div className="w-10 h-10 rounded-xl bg-brand-600 text-white flex items-center justify-center font-bold shadow-sm">
+          <div className="w-10 h-10 shrink-0 rounded-xl bg-brand-600 text-white flex items-center justify-center font-bold shadow-sm">
             <Phone className="w-5 h-5" />
           </div>
           <div>
@@ -428,7 +468,7 @@ export default function TelephonyPage() {
           <button
             type="submit"
             disabled={callLoading}
-            className="px-6 py-3 rounded-xl bg-brand-600 hover:bg-brand-700 text-white font-semibold text-sm transition-all shadow-md shadow-brand-600/25 flex items-center justify-center gap-2 disabled:opacity-50"
+            className="whitespace-nowrap px-6 py-3 rounded-xl bg-brand-600 hover:bg-brand-700 text-white font-semibold text-sm transition-all shadow-md shadow-brand-600/25 flex items-center justify-center gap-2 disabled:opacity-50"
           >
             <PhoneCall className="w-4 h-4" /> {callLoading ? 'Initiating Call...' : 'Trigger Phone Call'}
           </button>
@@ -448,7 +488,7 @@ export default function TelephonyPage() {
           <h3 className="font-extrabold text-slate-900 dark:text-white text-base flex items-center gap-2">
             <Volume2 className="w-5 h-5 text-purple-700 dark:text-purple-400" /> Live Call Logs & Audio Transcripts
           </h3>
-          <button onClick={fetchCallLogs} className="text-slate-500 dark:text-slate-400 hover:text-slate-600 dark:hover:text-slate-900 dark:hover:text-white transition-colors">
+          <button aria-label="Refresh" onClick={fetchCallLogs} className="text-slate-500 dark:text-slate-400 hover:text-slate-600 dark:hover:text-slate-900 dark:hover:text-white transition-colors">
             <RefreshCw className={`w-4 h-4 ${logsLoading ? 'animate-spin' : ''}`} />
           </button>
         </div>
@@ -476,7 +516,7 @@ export default function TelephonyPage() {
           {logsError && (
             <p role="alert" className="px-6 text-sm text-amber-700 dark:text-amber-400">{logsError} The calls below are from the last successful load.</p>
           )}
-          <table className="w-full text-sm text-left">
+          <div className="table-responsive"><table className="w-full text-sm text-left">
             <thead className="bg-slate-100 dark:bg-slate-800/60 border-b border-slate-200 dark:border-slate-800 text-slate-700 dark:text-slate-300 font-bold">
               <tr>
                 <th className="px-5 py-3.5">Caller / Number</th>
@@ -497,9 +537,21 @@ export default function TelephonyPage() {
                       </p>
                     ) : (
                       // The CITIZEN's end: on an outbound call that is the number dialled, not our own line.
-                      <p className="font-mono text-slate-900 dark:text-slate-100 font-bold">
-                        {(log.direction === 'OUTBOUND' ? log.toNumber : log.fromNumber) || 'Unknown'}
-                      </p>
+                      <div className="space-y-0.5">
+                        <p className="font-mono text-slate-900 dark:text-slate-100 font-bold">
+                          {(log.direction === 'OUTBOUND' ? log.toNumber : log.fromNumber) || 'Unknown'}
+                        </p>
+                        <p className="text-xs text-slate-600 dark:text-slate-300">
+                          {log.callerName || 'No name given'}
+                          {log.callerPlace ? ` · ${log.callerPlace}` : ''}
+                          {log.callerName && log.nameNeedsCheck && (
+                            <>
+                              {' · '}
+                              <Link href="/call-review" className="font-semibold text-amber-700 dark:text-amber-400 underline">Check name</Link>
+                            </>
+                          )}
+                        </p>
+                      </div>
                     )}
                   </td>
                   <td className="px-5 py-4">
@@ -526,23 +578,36 @@ export default function TelephonyPage() {
                     </span>
                   </td>
                   <td className="px-5 py-4 text-xs text-slate-500 dark:text-slate-400">
-                    {log.startedAt ? new Date(log.startedAt).toLocaleString() : '—'}
+                    {log.startedAt ? lagosDateTime(log.startedAt) : '—'}
                   </td>
-                  <td className="px-5 py-4 text-right space-x-2">
+                  <td className="px-5 py-4">
+                    <div className="flex items-start justify-end gap-2">
                     <CallRecordingPlayer callId={log.id} playable={log.recordingPlayable} />
                     <button
                       onClick={() => setSelectedCall(log)}
                       disabled={log.confidential}
                       title={log.confidential ? 'Withheld: part of a confidential report' : undefined}
-                      className="px-3 py-1 rounded-lg bg-blue-50 dark:bg-blue-500/10 text-blue-700 dark:text-blue-400 border border-blue-200 dark:border-blue-500/20 hover:bg-blue-100 dark:bg-blue-500/20 text-xs font-semibold inline-flex items-center gap-1 disabled:opacity-50 disabled:cursor-not-allowed"
+                      className="whitespace-nowrap px-3 py-1 rounded-lg bg-blue-50 dark:bg-blue-500/10 text-blue-700 dark:text-blue-400 border border-blue-200 dark:border-blue-500/20 hover:bg-blue-100 dark:bg-blue-500/20 text-xs font-semibold inline-flex items-center gap-1 disabled:opacity-50 disabled:cursor-not-allowed"
                     >
                       <FileText className="w-3 h-3" /> Transcript
                     </button>
+                  </div>
                   </td>
                 </tr>
               ))}
             </tbody>
-          </table>
+          </table></div>
+          <nav aria-label="Call list pages" className="px-6 pb-4 flex items-center justify-between gap-3 text-sm text-slate-600 dark:text-slate-400">
+            <button onClick={() => goToCallsPage(callsPage - 1)} disabled={callsPage <= 1} className="rounded-lg border border-slate-300 dark:border-slate-700 px-3 py-1.5 text-slate-700 dark:text-slate-300 disabled:opacity-40">
+              Previous
+            </button>
+            <span className="whitespace-nowrap">
+              Page {callsPage} of {callsPages} · {callsTotal} {callsTotal === 1 ? 'call' : 'calls'}
+            </span>
+            <button onClick={() => goToCallsPage(callsPage + 1)} disabled={callsPage >= callsPages} className="rounded-lg border border-slate-300 dark:border-slate-700 px-3 py-1.5 text-slate-700 dark:text-slate-300 disabled:opacity-40">
+              Next
+            </button>
+          </nav>
           </>
         )}
       </div>
@@ -566,7 +631,7 @@ export default function TelephonyPage() {
                 </p>
                 <Link
                   href="/settings"
-                  className="inline-flex items-center gap-1.5 mt-3 px-3 py-1.5 rounded-xl bg-brand-600 hover:bg-brand-700 text-white text-xs font-bold"
+                  className="whitespace-nowrap inline-flex items-center gap-1.5 mt-3 px-3 py-1.5 rounded-xl bg-brand-600 hover:bg-brand-700 text-white text-xs font-bold"
                 >
                   <ShieldCheck className="w-3.5 h-3.5" /> Open voice settings
                 </Link>
@@ -612,7 +677,7 @@ export default function TelephonyPage() {
 
               <Link
                 href="/settings"
-                className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-xl border border-slate-300 dark:border-slate-700 text-slate-700 dark:text-slate-300 text-xs font-bold"
+                className="whitespace-nowrap inline-flex items-center gap-1.5 px-3 py-1.5 rounded-xl border border-slate-300 dark:border-slate-700 text-slate-700 dark:text-slate-300 text-xs font-bold"
               >
                 <ShieldCheck className="w-3.5 h-3.5" /> Edit at Settings → Voice
               </Link>
@@ -626,7 +691,7 @@ export default function TelephonyPage() {
               </h3>
               <button
                 onClick={fetchCallLogs}
-                className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-xl border border-slate-300 dark:border-slate-700 text-slate-700 dark:text-slate-300 text-xs font-bold"
+                className="whitespace-nowrap inline-flex items-center gap-1.5 px-3 py-1.5 rounded-xl border border-slate-300 dark:border-slate-700 text-slate-700 dark:text-slate-300 text-xs font-bold"
               >
                 <RefreshCw className="w-3.5 h-3.5" /> Re-check
               </button>
@@ -639,7 +704,7 @@ export default function TelephonyPage() {
                     Do the providers answer?
                   </p>
                   <span className="text-[10px] text-slate-500 dark:text-slate-400">
-                    asked {new Date(providers.checkedAt).toLocaleTimeString()}
+                    asked {lagosTime(providers.checkedAt)}
                   </span>
                 </div>
                 <p className="text-[11px] text-slate-600 dark:text-slate-400">{providers.summary}</p>
@@ -712,7 +777,7 @@ export default function TelephonyPage() {
                     <button
                       onClick={adoptDeploymentLine}
                       disabled={adopting}
-                      className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-xl bg-brand-600 hover:bg-brand-700 disabled:opacity-60 text-white text-xs font-bold"
+                      className="whitespace-nowrap inline-flex items-center gap-1.5 px-3 py-1.5 rounded-xl bg-brand-600 hover:bg-brand-700 disabled:opacity-60 text-white text-xs font-bold"
                     >
                       <ShieldCheck className="w-3.5 h-3.5" />
                       {adopting ? 'Adopting…' : 'Adopt this line for this agency'}
@@ -761,7 +826,7 @@ export default function TelephonyPage() {
                     <button
                       onClick={pointNumberAtPlatform}
                       disabled={pointing}
-                      className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-xl border border-brand-500 text-brand-700 dark:text-brand-300 hover:bg-brand-50 dark:hover:bg-brand-500/10 disabled:opacity-60 text-xs font-bold"
+                      className="whitespace-nowrap inline-flex items-center gap-1.5 px-3 py-1.5 rounded-xl border border-brand-500 text-brand-700 dark:text-brand-300 hover:bg-brand-50 dark:hover:bg-brand-500/10 disabled:opacity-60 text-xs font-bold"
                     >
                       <Radio className="w-3.5 h-3.5" />
                       {pointing ? 'Asking Twilio…' : 'Point the number at this platform'}
@@ -802,7 +867,7 @@ export default function TelephonyPage() {
           <div className="w-full max-w-lg bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-800 rounded-2xl p-6 shadow-2xl space-y-4">
             <div className="flex items-center justify-between border-b border-slate-200 dark:border-slate-800 pb-3">
               <h3 className="font-bold text-slate-900 dark:text-white text-base">Call Audio Transcript</h3>
-              <button onClick={() => setSelectedCall(null)} className="text-slate-500 dark:text-slate-400 hover:text-slate-700 dark:text-slate-300">
+              <button aria-label="Close" onClick={() => setSelectedCall(null)} className="text-slate-500 dark:text-slate-400 hover:text-slate-700 dark:text-slate-300">
                 <X className="w-5 h-5" />
               </button>
             </div>

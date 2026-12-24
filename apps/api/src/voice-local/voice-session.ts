@@ -81,6 +81,16 @@ export interface SessionSetup {
   welcome?: string;
   /** The caller's name is on file (a returning or partly known caller): the follow-up after an answer is never the name question. */
   nameOnFile?: boolean;
+  /** We placed this call (outgoingSetup): what we rang to say. About one citizen, so never written to the speech cache. */
+  outgoingMessage?: string;
+}
+
+/** For the model, once a citizen we rang chooses Hausa or Pidgin: say why we rang, straight away. */
+export function outgoingMessageNote(language: string, message: string): string {
+  return (
+    `[The citizen chose ${language} for this call and the line has ALREADY switched to it: do not call set-call-language or any other tool. ` +
+    `Reply only in ${language} from now on. Tell them now, in ${language}, why we rang, all of it and nothing more: ${JSON.stringify(message)}]`
+  );
 }
 
 /**
@@ -1398,6 +1408,12 @@ export class VoiceSession {
       return asTurn();
     }
     const name = lang === 'ha' ? 'Hausa' : lang === 'pcm' ? 'Nigerian Pidgin' : 'English';
+    // A call we placed: the inbound welcomes on disk do not fit, so in Hausa and Pidgin the model says why we rang.
+    if (this.setup.outgoingMessage && lang !== 'en') {
+      await this.switchCallLanguage(lang);
+      if (this.outcome) return;
+      return asTurn(outgoingMessageNote(name, this.setup.outgoingMessage));
+    }
     if (!onlyAChoice(said)) {
       if (lang !== 'en') await this.switchCallLanguage(lang);
       if (this.outcome) return;
@@ -1428,7 +1444,11 @@ export class VoiceSession {
       this.warmVoice('turn');
       const parts = back && !back.general ? clipSentences(back.text) : welcomeClipsFor(lang, this.setup.welcome);
       const rendered = await Promise.all(
-        parts.map((part) => this.activeVoice().speak(pronounced(part, undefined, lang), { personal: this.setup.personal })),
+        parts.map((part) =>
+          this.activeVoice().speak(pronounced(part, undefined, lang), {
+            personal: this.setup.outgoingMessage ? [pronounced(part, undefined, lang)] : this.setup.personal,
+          }),
+        ),
       );
       for (let i = 0; i < rendered.length; i++) {
         if (this.outcome) break;

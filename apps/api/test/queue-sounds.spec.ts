@@ -22,9 +22,9 @@ describe('waiting-room sounds', () => {
     );
   });
 
-  it('only the callback message promises a call back, and every ending says goodbye', () => {
-    expect(QUEUE_TEXTS.callback).toMatch(/call you back on the number you are calling from/);
-    expect(QUEUE_TEXTS.later).not.toMatch(/call you back/);
+  it('only the callback message mentions a call back, within 48 hours, and every ending says goodbye', () => {
+    expect(QUEUE_TEXTS.callback).toMatch(/we will call you back within 48 hours/);
+    expect(QUEUE_TEXTS.later).not.toMatch(/call back/);
     expect(QUEUE_TEXTS.later).toMatch(/call again/);
     for (const t of [QUEUE_TEXTS.callback, QUEUE_TEXTS.later]) expect(t).toMatch(/Goodbye\.$/);
   });

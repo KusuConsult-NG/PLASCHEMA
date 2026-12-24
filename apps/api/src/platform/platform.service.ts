@@ -4,6 +4,7 @@ import { IndustryType } from '@ace/shared-types';
 import { OrganizationsService } from '../organizations/organizations.service';
 import { generateUniqueSlug } from '../common/slug';
 import { AceLogger } from '../config/logger';
+import { OPEN_TICKET_STATUSES } from '../common/ticket-status';
 
 const log = new AceLogger('PlatformService');
 
@@ -104,7 +105,7 @@ export class PlatformService {
         prisma.conversation.groupBy({ by: ['organizationId'], where, _count: { _all: true } }),
         prisma.ticket.groupBy({
           by: ['organizationId'],
-          where: { ...where, status: { in: ['OPEN', 'IN_PROGRESS', 'PENDING_CUSTOMER'] } },
+          where: { ...where, status: { in: [...OPEN_TICKET_STATUSES] } },
           _count: { _all: true },
         }),
         prisma.callLog.groupBy({ by: ['organizationId'], where, _count: { _all: true } }),
@@ -174,7 +175,7 @@ export class PlatformService {
       prisma.contact.count(),
       prisma.conversation.count(),
       prisma.callLog.count(),
-      prisma.ticket.count({ where: { status: { in: ['OPEN', 'IN_PROGRESS', 'PENDING_CUSTOMER'] } } }),
+      prisma.ticket.count({ where: { status: { in: [...OPEN_TICKET_STATUSES] } } }),
       prisma.booking.count(),
       prisma.message.count({ where: { sender: 'AI' } }),
       prisma.message.count(),
@@ -396,8 +397,8 @@ export class PlatformService {
    * Take an agency out of service.
    *
    * This is not cosmetic: `JwtStrategy` refuses every member of a suspended
-   * agency on their next request, so the agency stops answering citizens
-   * straight away. A reason is REQUIRED — a suspension nobody can explain later
+   * agency on their next request. The assistant itself is not stopped: the phone
+   * line and WhatsApp go on answering citizens. A reason is REQUIRED — a suspension nobody can explain later
    * is indistinguishable from a mistake.
    */
   async suspendAgency(
@@ -525,7 +526,9 @@ export class PlatformService {
         // `platform.*` rows keep their values: a suspension reason and an
         // onboarded agency's name are about agencies, not citizens, and the
         // reason is the point of the record.
-        const isAgencyAction = e.action.startsWith('agency.');
+        // Everything that is not the platform's own act belongs to an agency:
+        // call reviews, cases, erasures and sign-ins are not named `agency.*`.
+        const isAgencyAction = !e.action.startsWith('platform.');
         return {
           ...e,
           previousValue: isAgencyAction ? REDACTED_AGENCY_VALUE : e.previousValue,

@@ -48,6 +48,8 @@ export const SCREENS: Record<string, { view: Role[]; write: Role[]; label: strin
   '/conversations':       { view: DESK,                 write: DESK,                 label: 'Live Conversations' },
   '/agent-console':       { view: DESK,                 write: DESK,                 label: 'Officer Desk' },
   '/callbacks':           { view: DESK,                 write: DESK,                 label: 'Callbacks' },
+  // Every call is checked by a person: front-desk work, so AGENT corrects too.
+  '/call-review':         { view: DESK,                 write: DESK,                 label: 'Call Review' },
   '/crm':                 { view: ADMINS,               write: ADMINS,               label: 'Enrollees' },
   '/enrolments':          { view: DESK_AND_VIEWERS,     write: DESK,                 label: 'Enrolments & Renewals' },
   '/payments':            { view: ANALYTICS_VIEWERS,    write: ADMINS,               label: 'Payments & Revenue' },

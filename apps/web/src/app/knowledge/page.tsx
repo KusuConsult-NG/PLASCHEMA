@@ -12,6 +12,7 @@ import {
   Plus, X, ExternalLink, Database, Zap, Brain, MessageSquare,
   ChevronRight, Layers, ArrowUp, ArrowDown, Info, Download
 } from 'lucide-react';
+import { lagosDate } from '@/lib/lagos-time';
 
 interface KnowledgeDoc {
   id: string;
@@ -305,8 +306,9 @@ export default function KnowledgePage() {
       setPasteTitle('');
       setPasteContent('');
       await fetchDocs();
-    } catch (err) {
-      console.error(err);
+    } catch (err: any) {
+      // The form stays open, so what was pasted is not lost.
+      toast.error(`The text was not added: ${err?.message || 'the server gave no reason'}`);
     } finally {
       setPasting(false);
     }
@@ -569,16 +571,16 @@ export default function KnowledgePage() {
           </h1>
           <p className="text-sm text-slate-600 dark:text-slate-400 mt-1">Official PLASCHEMA guidance, benefit schedules, and verified FAQ answers used by the helpline desk.</p>
         </div>
-        <div className="flex gap-2">
+        <div className="flex flex-wrap gap-2 sm:shrink-0">
           <button
             onClick={() => setShowFaqModal(true)}
-            className="flex items-center gap-2 px-3.5 py-2.5 rounded-xl bg-brand-500/20 hover:bg-brand-500/30 text-brand-700 dark:text-brand-300 border border-brand-500/30 text-sm font-semibold transition-all"
+            className="whitespace-nowrap flex items-center gap-2 px-3.5 py-2.5 rounded-xl bg-brand-500/20 hover:bg-brand-500/30 text-brand-700 dark:text-brand-300 border border-brand-500/30 text-sm font-semibold transition-all"
           >
             <Plus className="w-4 h-4" /> Add FAQ Policy
           </button>
           <button
             onClick={() => setShowPasteModal(true)}
-            className="flex items-center gap-2 px-3.5 py-2.5 rounded-xl bg-slate-50 dark:bg-slate-800/60 border border-slate-200 dark:border-slate-700 text-slate-700 dark:text-slate-300 hover:text-slate-900 dark:hover:text-white text-sm font-semibold transition-all"
+            className="whitespace-nowrap flex items-center gap-2 px-3.5 py-2.5 rounded-xl bg-slate-50 dark:bg-slate-800/60 border border-slate-200 dark:border-slate-700 text-slate-700 dark:text-slate-300 hover:text-slate-900 dark:hover:text-white text-sm font-semibold transition-all"
           >
             <Plus className="w-4 h-4" /> Paste Text
           </button>
@@ -593,7 +595,7 @@ export default function KnowledgePage() {
           <button
             disabled={uploading}
             onClick={() => fileInputRef.current?.click()}
-            className="flex items-center gap-2 px-4 py-2.5 rounded-xl bg-brand-600 hover:bg-brand-700 text-white font-semibold transition-all text-sm shadow-md disabled:opacity-50"
+            className="whitespace-nowrap flex items-center gap-2 px-4 py-2.5 rounded-xl bg-brand-600 hover:bg-brand-700 text-white font-semibold transition-all text-sm shadow-md disabled:opacity-50"
           >
             {uploading ? <Loader2 className="w-4 h-4 animate-spin" /> : <Upload className="w-4 h-4" />}
             Upload Policy Docs
@@ -618,7 +620,7 @@ export default function KnowledgePage() {
       )}
 
       {/* KPI Stats */}
-      <div className="grid grid-cols-3 gap-4">
+      <div className="grid grid-cols-1 sm:grid-cols-3 gap-3 sm:gap-4">
         <div className="p-4 rounded-2xl bg-white dark:bg-slate-900/80 border border-slate-200 dark:border-slate-800 shadow-sm flex items-center gap-4">
           <div className="w-10 h-10 rounded-xl bg-blue-50 dark:bg-blue-500/10 text-blue-700 dark:text-blue-400 flex items-center justify-center flex-shrink-0">
             <FileText className="w-5 h-5" />
@@ -651,7 +653,7 @@ export default function KnowledgePage() {
       {/* Website Crawler Box */}
       <div className="rounded-2xl border border-blue-200 dark:border-blue-500/20 bg-blue-500/[0.04] p-5 space-y-3">
         <div className="flex items-center gap-3">
-          <div className="w-9 h-9 rounded-xl bg-blue-600/20 flex items-center justify-center text-blue-700 dark:text-blue-400">
+          <div className="w-9 h-9 shrink-0 rounded-xl bg-blue-600/20 flex items-center justify-center text-blue-700 dark:text-blue-400">
             <Globe className="w-5 h-5" />
           </div>
           <div>
@@ -659,7 +661,7 @@ export default function KnowledgePage() {
             <p className="text-xs text-slate-600 dark:text-slate-400">Enter a public website URL below to import and index its official guidance.</p>
           </div>
         </div>
-        <form onSubmit={handleCrawlWebsite} className="flex gap-3">
+        <form onSubmit={handleCrawlWebsite} className="flex flex-col sm:flex-row gap-3">
           <input
             type="url"
             value={websiteUrl}
@@ -671,7 +673,7 @@ export default function KnowledgePage() {
           <button
             type="submit"
             disabled={crawling}
-            className="px-5 py-2.5 rounded-xl bg-brand-600 hover:bg-brand-700 text-white font-semibold text-sm transition-all flex items-center gap-2 disabled:opacity-50 flex-shrink-0 shadow-lg shadow-brand-600/20"
+            className="whitespace-nowrap px-5 py-2.5 rounded-xl bg-brand-600 hover:bg-brand-700 text-white font-semibold text-sm transition-all flex items-center gap-2 disabled:opacity-50 flex-shrink-0 shadow-lg shadow-brand-600/20"
           >
             {crawling ? <Loader2 className="w-4 h-4 animate-spin" /> : <Globe className="w-4 h-4" />}
             {crawling ? 'Crawling Website...' : 'Crawl & Index URL'}
@@ -686,10 +688,10 @@ export default function KnowledgePage() {
       </div>
 
       {/* Tabs Bar */}
-      <div className="flex gap-1 p-1 rounded-xl bg-white dark:bg-slate-900/80 border border-slate-200 dark:border-slate-800 shadow-sm w-fit">
+      <div className="flex flex-wrap gap-1 p-1 rounded-xl bg-white dark:bg-slate-900/80 border border-slate-200 dark:border-slate-800 shadow-sm w-fit max-w-full">
         <button
           onClick={() => setActiveTab('documents')}
-          className={`flex items-center gap-2 px-4 py-2 rounded-lg text-sm font-medium transition-all ${
+          className={`whitespace-nowrap flex items-center gap-2 px-4 py-2 rounded-lg text-sm font-medium transition-all ${
             activeTab === 'documents' ? 'bg-brand-600 text-white shadow-lg shadow-brand-600/20' : 'text-slate-600 dark:text-slate-400 hover:text-slate-800 dark:text-slate-200'
           }`}
         >
@@ -697,7 +699,7 @@ export default function KnowledgePage() {
         </button>
         <button
           onClick={() => setActiveTab('faqs')}
-          className={`flex items-center gap-2 px-4 py-2 rounded-lg text-sm font-medium transition-all ${
+          className={`whitespace-nowrap flex items-center gap-2 px-4 py-2 rounded-lg text-sm font-medium transition-all ${
             activeTab === 'faqs' ? 'bg-brand-600 text-white shadow-lg shadow-brand-600/20' : 'text-slate-600 dark:text-slate-400 hover:text-slate-800 dark:text-slate-200'
           }`}
         >
@@ -718,7 +720,7 @@ export default function KnowledgePage() {
                     onClick={handleReindex}
                     disabled={reindexing}
                     title="Re-embed every stored chunk into the vector index"
-                    className="flex items-center gap-1.5 px-3 py-1.5 rounded-lg text-xs font-semibold border border-slate-200 dark:border-slate-700 text-slate-600 dark:text-slate-300 hover:bg-slate-50 dark:hover:bg-slate-800 disabled:opacity-50 transition-all"
+                    className="whitespace-nowrap flex items-center gap-1.5 px-3 py-1.5 rounded-lg text-xs font-semibold border border-slate-200 dark:border-slate-700 text-slate-600 dark:text-slate-300 hover:bg-slate-50 dark:hover:bg-slate-800 disabled:opacity-50 transition-all"
                   >
                     {reindexing ? <Loader2 className="w-3.5 h-3.5 animate-spin" /> : <Database className="w-3.5 h-3.5" />}
                     {reindexing ? 'Re-indexing...' : 'Rebuild search index'}
@@ -998,7 +1000,7 @@ export default function KnowledgePage() {
           <div className="w-full max-w-lg bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-800 rounded-2xl p-6 shadow-2xl space-y-4">
             <div className="flex items-center justify-between border-b border-slate-200 dark:border-slate-800 pb-3">
               <h2 className="text-lg font-bold text-slate-900 dark:text-white">Paste Knowledge Text</h2>
-              <button onClick={() => setShowPasteModal(false)} className="text-slate-500 dark:text-slate-400 hover:text-slate-700 dark:text-slate-300">
+              <button aria-label="Close" onClick={() => setShowPasteModal(false)} className="text-slate-500 dark:text-slate-400 hover:text-slate-700 dark:text-slate-300">
                 <X className="w-5 h-5" />
               </button>
             </div>
@@ -1044,7 +1046,7 @@ export default function KnowledgePage() {
           <div className="w-full max-w-lg bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-800 rounded-2xl p-6 shadow-2xl space-y-4">
             <div className="flex items-center justify-between border-b border-slate-200 dark:border-slate-800 pb-3">
               <h2 className="text-lg font-bold text-slate-900 dark:text-white">Add FAQ Rule</h2>
-              <button onClick={() => setShowFaqModal(false)} className="text-slate-500 dark:text-slate-400 hover:text-slate-700 dark:text-slate-300">
+              <button aria-label="Close" onClick={() => setShowFaqModal(false)} className="text-slate-500 dark:text-slate-400 hover:text-slate-700 dark:text-slate-300">
                 <X className="w-5 h-5" />
               </button>
             </div>
@@ -1120,7 +1122,7 @@ function GovernanceRow({ doc, onChanged }: { doc: any; onChanged: (d: any) => vo
         {status === 'APPROVED' ? 'Answering enrollees' : status === 'WITHDRAWN' ? 'Withdrawn — not used' : 'Draft — not used until approved'}
       </span>
       {doc.mdaOwner && <span className="text-slate-500">Owner: {doc.mdaOwner}</span>}
-      {doc.verifiedAt && <span className="text-slate-500">Verified {new Date(doc.verifiedAt).toLocaleDateString()}</span>}
+      {doc.verifiedAt && <span className="text-slate-500">Verified {lagosDate(doc.verifiedAt)}</span>}
       {reviewOverdue && <span className="font-bold text-red-700 dark:text-red-400">Review overdue</span>}
       {status !== 'APPROVED' && (
         <button className="underline font-semibold text-slate-700 dark:text-slate-200" disabled={busy}
@@ -1130,7 +1132,7 @@ function GovernanceRow({ doc, onChanged }: { doc: any; onChanged: (d: any) => vo
         <button className="underline text-slate-600 dark:text-slate-300" disabled={busy}
           onClick={() => { const reason = window.prompt('Why withdraw this? It stops answering enrollees at once.'); if (reason) call(`${API_URL}/api/knowledge/documents/${doc.id}/withdraw`, 'POST', { reason }); }}>Withdraw</button>
       )}
-      <button className="underline text-slate-600 dark:text-slate-300" disabled={busy}
+      <button className="whitespace-nowrap underline text-slate-600 dark:text-slate-300" disabled={busy}
         onClick={() => {
           const sourceUrl = window.prompt('Official source link (leave as is to keep):', doc.sourceUrl ?? '');
           if (sourceUrl === null) return;
@@ -1175,7 +1177,7 @@ function KnowledgeGaps() {
           <li key={g.id} className="py-2 flex flex-wrap items-start justify-between gap-2">
             <div className="min-w-0">
               <p className="text-sm text-slate-800 dark:text-slate-100">“{g.sampleText}”</p>
-              <p className="text-[11px] text-slate-500">Asked {g.count} time{g.count === 1 ? '' : 's'} · last {new Date(g.lastAskedAt).toLocaleDateString()}{g.status === 'ASSIGNED' ? ' · assigned' : ''}</p>
+              <p className="text-[11px] text-slate-500">Asked {g.count} time{g.count === 1 ? '' : 's'} · last {lagosDate(g.lastAskedAt)}{g.status === 'ASSIGNED' ? ' · assigned' : ''}</p>
             </div>
             <div className="flex gap-2 text-xs">
               <button className="underline font-semibold" onClick={() => { const resolution = window.prompt('Where is the answer now? (document or FAQ title)'); if (resolution) update(g.id, { status: 'RESOLVED', resolution }); }}>Resolved</button>

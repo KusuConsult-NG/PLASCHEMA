@@ -632,6 +632,14 @@ model CallbackRequest {
   conversationId String?
   /// When the citizen said suits them ("after 4pm"), as they said it.
   preferredTime  String?
+  /// The news for the citizen, typed by an officer. The next call opens with it.
+  updateNote     String?           @db.Text
+  /// Whether the call last placed carried an update (null: none placed).
+  callHadUpdate  Boolean?
+  /// Calls answered with "not available yet" so far.
+  noUpdateCalls  Int               @default(0)
+  /// Refused by the phone network and counted apart, before 23 Dec 2026: such a call is an attempt now.
+  networkFailures Int              @default(0)
   createdAt      DateTime          @default(now())
   updatedAt      DateTime          @updatedAt
   attemptLog     CallbackAttempt[]
@@ -751,8 +759,24 @@ model CallLog {
   provider          TelephonyProviderType @default(TWILIO)
   startedAt         DateTime              @default(now())
   endedAt           DateTime?
+  /// What the phone network answered when it did not connect a call we placed
+  /// ("SIP 503"). Null: it connected, rang out or was engaged.
+  networkFailure    String?
+
+  // ── Staff review (owner's rule, 20 Dec 2026) ──────────────────────────────
+  /// A staff member listened to the call and checked what the line wrote down.
+  /// The agent never reads a name, place or number back, so this check is
+  /// where a misheard one is corrected.
+  reviewedAt              DateTime?
+  reviewedById            String?
+  /// The transcript as a staff member corrected it. `transcript` is never
+  /// overwritten: it stays what the line heard.
+  transcriptCorrected     String?   @db.Text
+  transcriptCorrectedAt   DateTime?
+  transcriptCorrectedById String?
 
   @@index([organizationId, startedAt])
+  @@index([organizationId, reviewedAt])
   @@index([contactId])
   @@map("call_logs")
 }

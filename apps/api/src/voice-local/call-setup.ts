@@ -108,6 +108,9 @@ export const KNOWLEDGE_RULE =
 /** The question the opening asks in place of "How may I help you today?" (wording approved by the owner, 28 Nov 2026). */
 export const LANGUAGE_QUESTION = 'Which language would you prefer: English, Hausa, or Pidgin?';
 
+/** Said at the start of every call we place: the full notice is for people who rang us. */
+export const SHORT_RECORDING_NOTICE = 'This call is recorded.';
+
 /** Whether the local line asks the caller's language (LOCAL_VOICE_ASK_LANGUAGE=0 turns it off). */
 export function askLanguageEnabled(): boolean {
   return !/^(0|off|false|no)$/i.test(process.env.LOCAL_VOICE_ASK_LANGUAGE?.trim() ?? '');
@@ -285,6 +288,31 @@ export function withLanguageQuestion(opening: string): { opening: string; welcom
     return { opening: `${opening.slice(0, start)}${LANGUAGE_QUESTION}`, welcome: m[2].trim() };
   }
   return { opening: `${opening.trimEnd()} ${LANGUAGE_QUESTION}`, welcome: null };
+}
+
+/**
+ * A call WE place (owner, 22 Dec 2026): who is calling and the language
+ * question first, then why, in the language they chose. Without `words` (the
+ * dashboard's own test call) there is nothing to report, so they are asked
+ * whether they need anything.
+ */
+export function outgoingSetup(
+  org: AgentOrganization & { timezone?: string | null },
+  words: { hello: string; message: string } | null,
+  now: Date,
+  opts: { askLanguage: boolean },
+): { opening: string; message: string; rule: string } {
+  const hello = words?.hello ?? `Hello. This is the virtual assistant calling from ${org.name}.`;
+  const message = words?.message ?? 'Is there anything we can help you with today?';
+  return {
+    opening: `${hello} ${SHORT_RECORDING_NOTICE} ${opts.askLanguage ? LANGUAGE_QUESTION : message}`,
+    message,
+    rule:
+      `You rang this citizen; they did not call us. Never welcome them, thank them for calling or ask how you may help before they have heard why we rang. ` +
+      `Why we rang, in full: ${JSON.stringify(message)} Say it in the call's language as soon as they have chosen one, unless it is already in the conversation; add nothing to it and promise nothing more. ` +
+      `Then answer what they ask and stay on this matter. Do not ask for their name or where they are calling from. ` +
+      `If they say you have the wrong person or do not want the call, apologise, say goodbye and call end_call.`,
+  };
 }
 
 /** What the opening would have ended with: said after the caller chooses English. */

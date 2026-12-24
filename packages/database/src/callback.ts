@@ -11,6 +11,23 @@
 import { randomInt } from 'crypto';
 import { DEFAULT_SERVICE_HOURS, isWithinServiceHours, type ServiceHours } from './availability';
 
+/**
+ * What the record says the citizen was told. Owner, 22 Dec 2026: they are called back within 48 hours, on the phone and
+ * on WhatsApp; the time that suits them is `preferredTime`. A later day they chose themselves is kept.
+ */
+export const WITHIN_48_HOURS = 'Within 48 hours';
+export const AT_TIME_ASKED = 'At the time they asked for';
+/** Bookings from before that rule, and emergencies, which a person must ring: never dialled automatically. */
+export const NO_TIME_PROMISED = 'No time promised';
+/** The promises the assistant keeps by itself. */
+export const CALL_PROMISES: string[] = [WITHIN_48_HOURS, AT_TIME_ASKED];
+export const CALLBACK_PROMISE_MINUTES = 48 * 60;
+
+/** The promise that goes with the time a citizen asked for, in minutes from now. */
+export function callbackPromise(askedMinutes?: number): string {
+  return askedMinutes && askedMinutes > CALLBACK_PROMISE_MINUTES ? AT_TIME_ASKED : WITHIN_48_HOURS;
+}
+
 /** Statuses that mean "somebody still owes this citizen a call". */
 export const OPEN_CALLBACK_STATUSES = ['PENDING', 'DUE', 'IN_PROGRESS'] as const;
 
@@ -123,6 +140,20 @@ export function nextServiceTime(
 }
 
 /**
+ * When a promised call falls due: the time the citizen asked for, else the last contact hour that still leaves two hours
+ * of the 48 for another try, which gives staff the longest time to add an update. When the agency may not ring at all in
+ * that time (a long weekend), the first moment it may.
+ */
+export function callbackDueAt(hours: ServiceHours = DEFAULT_SERVICE_HOURS, now: Date = new Date(), askedMinutes?: number): Date {
+  if (askedMinutes && askedMinutes > 0) return nextServiceTime(new Date(now.getTime() + askedMinutes * 60_000), hours);
+  for (let h = 46; h >= 1; h--) {
+    const at = new Date(now.getTime() + h * HOUR);
+    if (isWithinServiceHours(at, hours)) return at;
+  }
+  return nextServiceTime(new Date(now.getTime() + 48 * HOUR), hours);
+}
+
+/**
  * Whether a callback that failed should be tried again, and when.
  *
  * Backs off so a citizen whose phone is engaged is not rung three times in a
@@ -137,6 +168,12 @@ export function nextAttemptAt(
   const backoffMinutes = [10, 30, 60][Math.min(attempts, 2)];
   return nextServiceTime(new Date(now.getTime() + backoffMinutes * 60_000), hours);
 }
+
+/**
+ * The most times the assistant rings one person about one booking, whatever became of the first call: not answered,
+ * engaged or refused by the phone network. Then staff ring them (owner, 23 Dec 2026: "you have retried 4x and that's too much").
+ */
+export const MAX_AUTOMATIC_CALLS = 2;
 
 /** True when the promise has been missed — used to flag it on the console. */
 export function isOverdue(dueAt: Date, now: Date = new Date()): boolean {

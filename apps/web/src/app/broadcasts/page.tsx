@@ -23,6 +23,7 @@ import {
   X,
   AlertCircle
 } from 'lucide-react';
+import { lagosDate, lagosDateTime } from '@/lib/lagos-time';
 
 interface WhatsAppTemplate {
   id: string;
@@ -224,10 +225,21 @@ export default function BroadcastsPage() {
 
       if (res.ok) {
         const data = await res.json();
-        setStatusNotice({
-          type: 'success',
-          text: `Broadcast "${data.name}" dispatched successfully to ${data.sentCount} recipients!`,
-        });
+        // The request succeeding is not the messages arriving: each recipient is
+        // tried in turn and the answer counts them.
+        const sent = data.sentCount ?? 0;
+        const failed = data.failedCount ?? 0;
+        const why = data.errors?.[0] ? ` WhatsApp said: ${data.errors[0]}` : '';
+        setStatusNotice(
+          sent > 0 && failed === 0
+            ? { type: 'success', text: `Broadcast "${data.name}" sent to ${sent} ${sent === 1 ? 'recipient' : 'recipients'}.` }
+            : {
+                type: 'error',
+                text: sent === 0
+                  ? `Broadcast "${data.name}" was not delivered to anyone (${failed} failed).${why}`
+                  : `Broadcast "${data.name}" was sent to ${sent} of ${sent + failed}; ${failed} failed.${why}`,
+              }
+        );
         setShowBroadcastModal(false);
         setCampaignName('');
         setRecipientsText('');
@@ -264,16 +276,16 @@ export default function BroadcastsPage() {
             Send bulk SMS (Termii), WhatsApp notices, and emails to PLASCHEMA enrollees and contacts.
           </p>
         </div>
-        <div className="flex gap-2">
+        <div className="flex flex-wrap gap-2 shrink-0">
           <button
             onClick={() => setShowTemplateModal(true)}
-            className="flex items-center gap-2 px-3.5 py-2.5 rounded-xl bg-white dark:bg-surface-card border border-paper-300 dark:border-surface-border text-[#0e2a2d] dark:text-[#dcebe8] hover:border-brand-300 dark:hover:border-brand-600 text-xs font-semibold transition-colors"
+            className="whitespace-nowrap flex items-center gap-2 px-3.5 py-2.5 rounded-xl bg-white dark:bg-surface-card border border-paper-300 dark:border-surface-border text-[#0e2a2d] dark:text-[#dcebe8] hover:border-brand-300 dark:hover:border-brand-600 text-xs font-semibold transition-colors"
           >
             <Plus className="w-4 h-4" /> Create Template
           </button>
           <button
             onClick={() => setShowBroadcastModal(true)}
-            className="flex items-center gap-2 px-4 py-2.5 rounded-xl bg-brand-600 hover:bg-brand-700 text-white font-semibold transition-colors text-xs shadow-sm"
+            className="whitespace-nowrap flex items-center gap-2 px-4 py-2.5 rounded-xl bg-brand-600 hover:bg-brand-700 text-white font-semibold transition-colors text-xs shadow-sm"
           >
             <Send className="w-4 h-4" /> New Broadcast
           </button>
@@ -287,12 +299,12 @@ export default function BroadcastsPage() {
             : 'bg-red-50 dark:bg-red-500/10 border-red-200 dark:border-red-500/20 text-red-700 dark:text-red-400'
         }`}>
           <span>{statusNotice.text}</span>
-          <button onClick={() => setStatusNotice(null)}><X className="w-4 h-4" /></button>
+          <button aria-label="Close" onClick={() => setStatusNotice(null)}><X className="w-4 h-4" /></button>
         </div>
       )}
 
       {/* Tabs */}
-      <div className="flex border-b border-slate-200 dark:border-slate-800 gap-8">
+      <div className="flex flex-wrap border-b border-slate-200 dark:border-slate-800 gap-x-8 gap-y-2">
         <button
           onClick={() => setActiveTab('compose')}
           className={`pb-3 text-sm font-semibold flex items-center gap-2 border-b-2 transition-all ${
@@ -305,7 +317,7 @@ export default function BroadcastsPage() {
         </button>
         <button
           onClick={() => setActiveTab('campaigns')}
-          className={`pb-3 text-sm font-semibold flex items-center gap-2 border-b-2 transition-all ${
+          className={`whitespace-nowrap pb-3 text-sm font-semibold flex items-center gap-2 border-b-2 transition-all ${
             activeTab === 'campaigns'
               ? 'border-blue-500 text-blue-700 dark:text-blue-400'
               : 'border-transparent text-slate-600 dark:text-slate-400 hover:text-slate-800 dark:text-slate-200'
@@ -315,7 +327,7 @@ export default function BroadcastsPage() {
         </button>
         <button
           onClick={() => setActiveTab('templates')}
-          className={`pb-3 text-sm font-semibold flex items-center gap-2 border-b-2 transition-all ${
+          className={`whitespace-nowrap pb-3 text-sm font-semibold flex items-center gap-2 border-b-2 transition-all ${
             activeTab === 'templates'
               ? 'border-blue-500 text-blue-700 dark:text-blue-400'
               : 'border-transparent text-slate-600 dark:text-slate-400 hover:text-slate-800 dark:text-slate-200'
@@ -352,7 +364,7 @@ export default function BroadcastsPage() {
               </button>
             </div>
           ) : (
-            <table className="w-full text-sm text-left">
+            <div className="table-responsive"><table className="w-full text-sm text-left">
               <thead className="bg-white dark:bg-slate-900/80 border border-slate-200 dark:border-slate-800 shadow-sm border-b border-slate-200 dark:border-slate-800 text-slate-600 dark:text-slate-400 text-xs uppercase tracking-wider">
                 <tr>
                   <th className="px-5 py-3.5">Campaign Name</th>
@@ -389,12 +401,12 @@ export default function BroadcastsPage() {
                       </span>
                     </td>
                     <td className="px-5 py-4 text-xs text-slate-500 dark:text-slate-400">
-                      {b.sentAt ? new Date(b.sentAt).toLocaleString() : new Date(b.createdAt).toLocaleDateString()}
+                      {b.sentAt ? lagosDateTime(b.sentAt) : lagosDate(b.createdAt)}
                     </td>
                   </tr>
                 ))}
               </tbody>
-            </table>
+            </table></div>
           )}
         </div>
       )}
@@ -447,7 +459,7 @@ export default function BroadcastsPage() {
                     }`}>
                       {tpl.status || 'APPROVED'}
                     </span>
-                    <button
+                    <button aria-label="Delete"
                       onClick={() => handleDeleteTemplate(tpl.id)}
                       className="p-1 rounded text-slate-500 dark:text-slate-400 hover:text-red-600 dark:text-red-400 transition-colors"
                     >
@@ -469,7 +481,7 @@ export default function BroadcastsPage() {
               <h2 className="text-lg font-bold text-slate-900 dark:text-white flex items-center gap-2">
                 <FileText className="w-5 h-5 text-purple-700 dark:text-purple-400" /> Create WhatsApp Template
               </h2>
-              <button onClick={() => setShowTemplateModal(false)} className="text-slate-600 dark:text-slate-400 hover:text-slate-900 dark:hover:text-white">
+              <button aria-label="Close" onClick={() => setShowTemplateModal(false)} className="text-slate-600 dark:text-slate-400 hover:text-slate-900 dark:hover:text-white">
                 <X className="w-5 h-5" />
               </button>
             </div>
@@ -517,6 +529,7 @@ export default function BroadcastsPage() {
               <div>
                 <label className="block text-slate-600 dark:text-slate-400 font-medium mb-1">Body Text (Use {"{{1}}"} for variable parameters)</label>
                 <textarea
+                  aria-label="Body text"
                   required
                   rows={4}
                   value={tplBody}
@@ -565,7 +578,7 @@ export default function BroadcastsPage() {
               <h2 className="text-lg font-bold text-slate-900 dark:text-white flex items-center gap-2">
                 <Send className="w-5 h-5 text-blue-700 dark:text-blue-400" /> Send Multi-Recipient WhatsApp Broadcast
               </h2>
-              <button onClick={() => setShowBroadcastModal(false)} className="text-slate-600 dark:text-slate-400 hover:text-slate-900 dark:hover:text-white">
+              <button aria-label="Close" onClick={() => setShowBroadcastModal(false)} className="text-slate-600 dark:text-slate-400 hover:text-slate-900 dark:hover:text-white">
                 <X className="w-5 h-5" />
               </button>
             </div>
@@ -632,6 +645,7 @@ export default function BroadcastsPage() {
                       Recipient Phone Numbers (one per line or comma-separated)
                     </label>
                     <textarea
+                      aria-label="Recipient phone numbers"
                       rows={3}
                       value={recipientsText}
                       onChange={(e) => setRecipientsText(e.target.value)}

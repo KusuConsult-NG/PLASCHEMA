@@ -11,6 +11,9 @@ export class FaqService {
   }
 
   async createFaq(organizationId: string, data: { question: string; answer: string; category?: string }) {
+    if (typeof data?.question !== 'string' || !data.question.trim() || typeof data.answer !== 'string' || !data.answer.trim()) {
+      throw new BadRequestException('Enter both the question and the answer.');
+    }
     const count = await prisma.faqEntry.count({ where: { organizationId } });
     return prisma.faqEntry.create({
       data: {
@@ -31,7 +34,9 @@ export class FaqService {
 
     return prisma.faqEntry.update({
       where: { id },   // Prisma requires unique field only in where for update
-      data,
+      // Named fields: the body is whatever was posted, and passing it whole let
+      // an entry be moved into another agency.
+      data: { question: data.question, answer: data.answer, category: data.category },
     });
   }
 

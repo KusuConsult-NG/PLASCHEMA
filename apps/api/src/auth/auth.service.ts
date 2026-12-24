@@ -23,6 +23,13 @@ function sha256(value: string): string {
   return createHash('sha256').update(value).digest('hex');
 }
 
+/**
+ * How a password-reset token is stored. Different from an invitation's on
+ * purpose: both live in `passwordResetToken`, and a reset link accepted as an
+ * invitation signed its holder straight in, past the second sign-in step.
+ */
+const resetHash = (raw: string) => sha256(`reset:${raw}`);
+
 @Injectable()
 export class AuthService {
   constructor(private jwtService: JwtService, private mfa: MfaService) {}
@@ -177,8 +184,10 @@ export class AuthService {
 
     if (!user.isActive) throw new UnauthorizedException('Your account has been deactivated. Contact your organization admin.');
 
-    // Successful sign-in clears the counter.
-    if (user.failedLoginAttempts > 0 || user.lockedUntil) {
+    // Successful sign-in clears the counter. With a second step still to come it
+    // is not successful yet: clearing it here let someone holding the password
+    // wipe the count of wrong codes by simply signing in again.
+    if (!user.mfaEnabledAt && (user.failedLoginAttempts > 0 || user.lockedUntil)) {
       await prisma.user.update({
         where: { id: user.id },
         data: { failedLoginAttempts: 0, lockedUntil: null },
@@ -241,6 +250,7 @@ export class AuthService {
         // request regardless of what the browser believes.
         isPlatformAdmin: user.isPlatformAdmin,
         providerFacility: user.providerFacility ?? null,
+        mdaName: user.mdaName ?? null,
       },
       ...tokens,
     };
@@ -413,6 +423,7 @@ export class AuthService {
           organizationName: user.organization.name,
           isPlatformAdmin: user.isPlatformAdmin,
           providerFacility: user.providerFacility ?? null,
+          mdaName: user.mdaName ?? null,
         },
         ...tokens,
       };
@@ -468,7 +479,8 @@ export class AuthService {
     };
 
     const user = await prisma.user.findUnique({ where: { email: email.trim().toLowerCase() } });
-    if (!user) return SAFE_RESPONSE;
+    // A deactivated officer gets nothing either, and the answer does not say so.
+    if (!user || !user.isActive) return SAFE_RESPONSE;
 
     // Generate secure token
     const rawToken = randomBytes(32).toString('hex');
@@ -476,7 +488,7 @@ export class AuthService {
     await prisma.user.update({
       where: { id: user.id },
       data: {
-        passwordResetToken: sha256(rawToken),
+        passwordResetToken: resetHash(rawToken),
         passwordResetExpiresAt: new Date(Date.now() + PASSWORD_RESET_TTL_MS),
       },
     });
@@ -536,8 +548,11 @@ export class AuthService {
   async resetPassword(token: string, newPassword: string, email?: string) {
     const user = await prisma.user.findFirst({
       where: {
-        passwordResetToken: sha256(token),
+        // An unused invitation may be finished here too; a reset link may NOT be
+        // used as an invitation (see resetHash).
+        passwordResetToken: { in: [resetHash(token), sha256(token)] },
         passwordResetExpiresAt: { gt: new Date() }, // not expired
+        isActive: true,
       },
     });
 
@@ -578,6 +593,8 @@ export class AuthService {
       where: {
         passwordResetToken: sha256(token),
         passwordResetExpiresAt: { gt: new Date() },
+        // Deactivated since the invitation went out: the link must not undo that.
+        isActive: true,
       },
       include: { organization: true },
     });
@@ -595,10 +612,15 @@ export class AuthService {
         passwordResetToken: null,
         passwordResetExpiresAt: null,
         emailVerifiedAt: user.emailVerifiedAt ?? new Date(),
-        isActive: true,
         tokenVersion: { increment: 1 },
       },
     });
+
+    // The second step an agency requires of its administrators applies to their
+    // first sign-in too: no session here, they sign in and are taken through it.
+    if (user.mfaEnabledAt || ((user.role === 'OWNER' || user.role === 'ADMIN') && user.organization.requireAdminMfa)) {
+      return { message: 'Account activated. Sign in with your new password.' };
+    }
 
     const tokens = this.generateTokens(updated, updated.tokenVersion);
 
@@ -613,6 +635,7 @@ export class AuthService {
         organizationName: user.organization.name,
         isPlatformAdmin: updated.isPlatformAdmin,
         providerFacility: updated.providerFacility ?? null,
+        mdaName: updated.mdaName ?? null,
       },
       ...tokens,
     };
@@ -632,7 +655,7 @@ export class AuthService {
     if (!user) throw new NotFoundException('User not found');
 
     const valid = await bcrypt.compare(currentPassword, user.passwordHash);
-    if (!valid) throw new UnauthorizedException('Current password is incorrect');
+    if (!valid) throw new BadRequestException('Current password is incorrect');
 
     const updated = await prisma.user.update({
       where: { id: userId },
