@@ -235,7 +235,7 @@ export default function PaymentsPage() {
           </button>
           <button
             onClick={openInitiateModal}
-            className="inline-flex items-center gap-2 px-4 py-2.5 rounded-xl text-xs font-semibold bg-brand-600 hover:bg-brand-700 text-white shadow-sm transition-colors"
+            className="whitespace-nowrap inline-flex items-center gap-2 px-4 py-2.5 rounded-xl text-xs font-semibold bg-brand-600 hover:bg-brand-700 text-white shadow-sm transition-colors"
           >
             <Plus className="w-4 h-4" />
             Generate Payment Link
