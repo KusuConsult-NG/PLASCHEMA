@@ -715,6 +715,17 @@ describe('a caller who stops mid-sentence is not cut in on (30 Nov 2026: "the ag
     }
   });
 
+  // Found by timing the conversation check, 24 Dec 2026: "Yes, I am." waited 1.5 s for more, on the commonest answer to
+  // "Are you still calling from …?".
+  it('a short answer that ends on "am", "is", "was" or "not" is finished; a longer sentence cut there is not', () => {
+    for (const t of ['Yes, I am.', 'I am.', 'Yes. I am.', 'Yes, it is.', 'No, I am not.', "No, I'm not.", 'Yes, they were.', 'Of course not.', 'I think it is.']) {
+      expect({ t, unfinished: soundsUnfinished(t) }).toEqual({ t, unfinished: false });
+    }
+    for (const t of ['The clinic that charged me is.', 'What I want to report is.', 'I want to know who she is and', 'My name is.', 'Yes, I am', 'I am calling from.']) {
+      expect({ t, unfinished: soundsUnfinished(t) }).toEqual({ t, unfinished: true });
+    }
+  });
+
   it('the waits are server settings: 1.5 s for the rest of a sentence, 1.5 s without words before a turn ends', () => {
     const saved = { u: process.env.LOCAL_VOICE_UNFINISHED_PATIENCE_MS, e: process.env.LOCAL_VOICE_UTTERANCE_END_MS };
     try {

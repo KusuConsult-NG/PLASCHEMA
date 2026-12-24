@@ -30,6 +30,9 @@ import type { SttEvents } from '../src/voice-local/stt';
 import { testCall } from '../src/voice-local/post-deploy-call';
 import { THANKS_LINES } from '../src/voice-local/fillers';
 
+// These tests cover the thank-you filler when it is on; it is off by default (thanksFillerOn), which voice-local.spec.ts checks.
+process.env.LOCAL_VOICE_THANKS_FILLER = 'on';
+
 const SECRET = 'local-voice-test-secret-0123456789';
 const saved = { ...process.env };
 let app: INestApplication;
@@ -503,6 +506,38 @@ describe('voice-local: a whole call over AudioSocket', () => {
       expect(turn.first_audio_ms).toBeGreaterThanOrEqual(2_000);
       expect(turn.model_ms).toBeLessThan(1_000);
     } finally {
+      spy.mockRestore();
+      pbx.hangUp();
+      pbx.stop();
+    }
+  }, 20_000);
+
+  // From the customer-care line (its owner's rule, 19 Dec 2026): the thank-you filler talked over callers who paused mid-sentence. Off by default.
+  it('by default no thank-you filler plays, even when the reply is slow', async () => {
+    const was = process.env.LOCAL_VOICE_THANKS_FILLER;
+    delete process.env.LOCAL_VOICE_THANKS_FILLER;
+    const logged: string[] = [];
+    const spy = jest.spyOn((voice as any).log, 'log').mockImplementation((m: any) => void logged.push(String(m)));
+    // Its own reply text: the speech cache is shared, and a reply cached here would be instant in the next test.
+    const savedLlm = voice.llm;
+    voice.llm = async function* (): AsyncGenerator<LlmEvent> {
+      yield { type: 'text', delta: 'Thank you. Which community in Plateau State is that?' };
+    };
+    const reg = await register('+2348031110097');
+    const pbx = asterisk(reg.text.split(' ')[1]);
+    try {
+      await until(() => stt.events !== null);
+      const cache = (voice as any).cache as TtsCache;
+      for (const t of ALL_FILLERS) await new CachedSpeech(assistant, cache).speak(t, { alwaysCache: true });
+      await until(() => pbx.played.length > 100 && pbx.played.slice(-70).every((f) => f.every((b) => b === 0)), 10_000);
+      assistant.delayMs = 2_000;
+      stt.events!.onFinal('Hello there.', true);
+      await until(() => logged.some((l) => l.startsWith('voice_local_turn')), 6_000);
+      expect(logged.some((l) => l.startsWith('voice_local_ack'))).toBe(false);
+    } finally {
+      voice.llm = savedLlm;
+      process.env.LOCAL_VOICE_THANKS_FILLER = was;
+      if (was === undefined) delete process.env.LOCAL_VOICE_THANKS_FILLER;
       spy.mockRestore();
       pbx.hangUp();
       pbx.stop();

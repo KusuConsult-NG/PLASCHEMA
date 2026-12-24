@@ -13,6 +13,7 @@ import helmet from 'helmet';
 import { AppModule } from './app.module';
 import { validateEnvironment } from './config/env.validation';
 import { assertDatabaseGuarantees, assertDeclaredEnumsPresent } from './config/db-readiness';
+import { installHttpKeepAlive } from './config/http-keep-alive';
 import { RedisSocketIoAdapter } from './config/socket-redis-adapter';
 import { redisRejectionGuard } from './common/redis-quota';
 import { PrismaExceptionFilter } from './common/filters/prisma-exception.filter';
@@ -24,6 +25,9 @@ async function bootstrap() {
   // validateEnvironment() calls process.exit(1) with a clear error message.
   // This ensures the server never starts in a misconfigured state.
   validateEnvironment();
+  // Connections to OpenAI, Spitch and Deepgram stay open between a caller's turns:
+  // Node's fetch closed them after 4 s idle. See http-keep-alive.ts.
+  installHttpKeepAlive();
 
   const logger = new Logger('CustomerCareAgent');
 

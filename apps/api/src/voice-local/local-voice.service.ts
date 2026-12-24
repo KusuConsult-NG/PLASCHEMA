@@ -27,7 +27,8 @@ import { organizationForDialledNumber } from '../common/dialled-number';
 import { CALL_RECORDING_BUCKET, storageDriver, uploadObject } from '../common/object-storage';
 import { FRAME_BYTES, FrameReader, KIND, encodeFrame, uuidFromPayload } from './audiosocket';
 import { mulawBufferToSlin, warmResampler } from './pcm';
-import { askLanguageEnabled, callOpening, outgoingSetup, callSystemPrompt, callWelcome } from './call-setup';
+import { askLanguageEnabled, callOpening, outgoingSetup, callSystemPrompt, callWelcome, returningOpening, shortReturningOpeningEnabled } from './call-setup';
+import { loadSmartTurn, type SmartTurnJudge } from './smart-turn';
 import { checkedGender } from './voice-gender';
 import { streamChat, voiceModel, warmPromptCache, type OnUsage } from './llm';
 import { llmCostUsd } from './llm-pricing';
@@ -127,6 +128,8 @@ export class LocalVoiceService implements OnModuleInit, OnModuleDestroy {
   private cache: TtsCache | null = null;
   /** Replaceable in tests: the provider each part talks to. */
   stt: SttFactory = deepgramStt;
+  /** Smart Turn, loaded when the line starts listening (smart-turn.ts); null until then, or when off or unavailable. */
+  smartTurn: SmartTurnJudge | null = null;
   llm = streamChat;
   warmLlm: ((m: any[], t: any[], u?: OnUsage) => Promise<void>) | undefined = (m, t, u) => warmPromptCache(m, t, fetch, u);
   assistantEngine: (gender?: 'male' | 'female') => SpeechEngine | null = (gender) => assistantTtsFromEnv(gender);
@@ -177,6 +180,10 @@ export class LocalVoiceService implements OnModuleInit, OnModuleDestroy {
   // then published on the host's 127.0.0.1 only (deploy/single-server).
   listen(port = Number(process.env.AUDIOSOCKET_PORT || 9092), host = process.env.AUDIOSOCKET_HOST?.trim() || '127.0.0.1'): Promise<number> {
     warmResampler();
+    // Loaded in the background: calls before it is ready end their turns as before.
+    if (process.env.NODE_ENV !== 'test') {
+      void loadSmartTurn((event, detail) => this.log.log(`${event} ${detail ? JSON.stringify(detail) : ''}`)).then((j) => (this.smartTurn = j));
+    }
     const maxMb = Number(process.env.VOICE_CACHE_MAX_MB || 2048);
     this.cache = new TtsCache(this.cacheDir(), maxMb * 1024 * 1024);
     this.server = net.createServer((socket) => this.accept(socket));
@@ -453,8 +460,11 @@ export class LocalVoiceService implements OnModuleInit, OnModuleDestroy {
     const askLanguage = askLanguageEnabled();
     const photoLinkChannel = await this.tools.photoDeliveryChannel(reg.organizationId).catch(() => 'NONE' as const);
     const systemPrompt = callSystemPrompt(agentOrg, persona, vars, now, { photoLinkChannel });
+    const welcome = callWelcome(agentOrg, persona, vars, now, start.conversation_config_override?.agent.first_message);
+    // A caller known by name is welcomed back first, in a short opening; anyone else hears the full one.
+    const short = shortReturningOpeningEnabled() ? returningOpening(persona, welcome, { askLanguage }) : null;
     const outgoing = reg.outgoing ? outgoingSetup(agentOrg, reg.outgoing.words, now, { askLanguage }) : null;
-    const opening = outgoing?.opening ?? callOpening(agentOrg, persona, vars, now, start.conversation_config_override?.agent.first_message, { askLanguage });
+    const opening = outgoing?.opening ?? short ?? callOpening(agentOrg, persona, vars, now, start.conversation_config_override?.agent.first_message, { askLanguage });
 
     const speechEngine = this.assistantEngine(persona.gender);
     if (!speechEngine) throw new Error('speech is not configured');
@@ -485,6 +495,7 @@ export class LocalVoiceService implements OnModuleInit, OnModuleDestroy {
         tools: localToolDefinitions(),
         runTool: (name, args) => runLocalTool(this.tools, name, args, { organizationId: reg.organizationId, callerNumber, conversationId }),
         log: (event, detail) => this.log.log(`${event} uuid=${reg.uuid} ${detail ? JSON.stringify(detail) : ''}`),
+        smartTurn: this.smartTurn,
       },
       {
         systemPrompt: outgoing ? `${systemPrompt}\n\n${outgoing.rule}` : systemPrompt,
@@ -494,7 +505,8 @@ export class LocalVoiceService implements OnModuleInit, OnModuleDestroy {
         nameOnFile: !!outgoing || vars.sip_callerstatus === 'returning' || vars.sip_callerstatus === 'partial',
         askLanguage,
         callerGender,
-        welcome: outgoing?.message ?? callWelcome(agentOrg, persona, vars, now, start.conversation_config_override?.agent.first_message),
+        welcome: outgoing?.message ?? welcome,
+        greetedByName: !outgoing && short !== null,
         ...(outgoing ? { outgoingMessage: outgoing.message } : {}),
       },
     );
