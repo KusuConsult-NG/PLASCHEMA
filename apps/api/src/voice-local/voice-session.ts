@@ -1,4 +1,5 @@
 import { FRAME_BYTES, FRAME_MS } from './audiosocket';
+import { FULL_ANSWER_NOTE } from '../agent-tools/full-answers';
 import { CallRecorder, forPlayback, rms, silence, StreamingPlaybackEdges, toFrames } from './pcm';
 import { MORE_LINES, nextMoreLine, sentencesThatMayAsk, BEFORE_YOU_GO_LINES, agentAskedSomething, ALL_FILLERS, ALL_HAUSA_FILLERS, ALL_PIDGIN_FILLERS, CHECK_IN_LINES, FOLLOW_UP_LINES, isCallerEnquiry, isDistress, isMedicalEmergency, LOOKUP_TOOLS, lookupPool, pickFiller, REASON_LINE_EN, REPEAT_LINES, thanksPool, withoutEchoedAck } from './fillers';
 import { type ChatMessage, type LlmEvent, type LlmUsage, type OnUsage, SentenceSplitter, TITLE_ABBREVIATIONS, type ToolCall } from './llm';
@@ -4042,7 +4043,7 @@ export const NOT_FOR_RECORDS_RESULT = {
     'Answer it yourself in one or two sentences (if asked, say honestly that you are the AI assistant), then carry the call on. Do not offer a callback for it.',
 };
 
-/** What the model is told with every knowledge answer on the phone line: lists three at a time, and no answer means a callback offer. */
+/** What the model is told with every knowledge answer on the phone line: all of it at once, and no answer means a callback offer. */
 export function knowledgeGuidance(result: any, opts?: { prefetched?: boolean }): string {
   const found = result?.data?.found !== false && String(result?.speak ?? '').trim() !== '';
   // The owner's rule of 29 Nov 2026 (call-setup KNOWLEDGE_RULE): the index only.
@@ -4054,7 +4055,7 @@ export function knowledgeGuidance(result: any, opts?: { prefetched?: boolean }):
     : 'First verify that this result actually answers the exact office or question the caller asked; if it only mentions a different office or topic, do NOT read it aloud — say plainly that you do not have that information ("I don\'t have that information") and, in the SAME reply, offer to book a desk-officer callback (request-callback). Do not search again for the same question.';
   return (
     `${mismatch} Answer ONLY from this result; add nothing from your own knowledge. ` +
-    'Speak it on the phone: if it lists more than three items (events, offices, programmes, steps), first say how many there are, give the first three, and ask whether to continue; give the rest only if they say yes.'
+    FULL_ANSWER_NOTE
   );
 }
 

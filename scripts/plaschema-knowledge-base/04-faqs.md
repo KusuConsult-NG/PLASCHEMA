@@ -24,14 +24,14 @@ A: Call the helpline **0700-700-1111**, visit the PLASCHEMA website at https://p
 A:
 1. Choose the plan that fits your situation (Formal, Informal, BHCPF, or Equity)
 2. Fill out the enrollment form — online at https://enrollments.plaschema.app or at any PLASCHEMA office
-3. Submit required documents: passport photograph, valid ID card, NIN (National Identification Number), birth certificates for children
+3. Submit required documents: passport photograph, valid ID card, NIN (National Identification Number), proof of residence, birth certificates for children
 4. Make payment where applicable (Informal Sector: ₦12,000/individual or ₦50,000/family annually)
 5. Biometric capture (fingerprints and photograph) at an enrollment centre
 6. Receive your PLASCHEMA ID card
 7. Select your Primary Healthcare Facility (PHCP)
 
 **Q: What documents do I need to enroll?**
-A: Passport photograph, a valid government-issued ID card (NIN slip, voter's card, driver's license, or international passport), National Identification Number (NIN), and birth certificates for children under 18.
+A: Passport photograph, a valid government-issued ID card (NIN slip, voter's card, driver's license, or international passport), National Identification Number (NIN), proof of residence, and birth certificates for children under 18.
 
 **Q: How long does enrollment take?**
 A: The process typically takes 1–3 working days after submission of all required documents and payment (where applicable).

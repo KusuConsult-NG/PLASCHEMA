@@ -4,19 +4,23 @@
  *
  * This script:
  * 1. Updates the organization name, persona, and greeting for PLASCHEMA
- * 2. Seeds the FaqEntry table with PLASCHEMA-specific Q&As
+ * 2. Writes the PLASCHEMA FAQs (FAQs staff wrote are kept)
  * 3. Loads all 5 knowledge base .md files as KnowledgeDocument records
- * 4. Syncs the updated ElevenLabs agent (persona = Sarah)
+ * 4. Brings the search index up to date, and checks the server now says what this release says
+ * 5. Syncs the ElevenLabs agent, only where one is set up (not on PLASCHEMA)
+ *
+ * The facts in it are copies: the record is data/plaschema-official-facts.json.
  */
 
 const path = require('path');
 require(path.join(__dirname, '..', 'apps', 'api', 'dist', 'config', 'load-env.js'));
 
 const { PrismaClient } = require('@prisma/client');
-const fs   = require('fs');
+
+const { liveDifferences, wantedDocuments } = require('./check-live-facts');
+const { syncIndex } = require('./sync-qdrant-from-db');
 
 const prisma = new PrismaClient();
-const KB_DIR = path.join(__dirname, 'plaschema-knowledge-base');
 
 // ── PLASCHEMA system prompt ────────────────────────────────────────────────────
 const PERSONA_PROMPT = `## Who You Are
@@ -62,7 +66,7 @@ const WELCOME_MESSAGE = `{greeting}! Thank you for calling the Plass-chema Helpl
 const FAQS = [
   { q: 'What is PLASCHEMA?', a: 'PLASCHEMA stands for the Plateau State Contributory Healthcare Management Agency. It is the government agency that provides affordable and accessible health insurance coverage to all residents of Plateau State, Nigeria.', cat: 'General' },
   { q: 'Who can enroll in PLASCHEMA?', a: 'Any resident of Plateau State can enroll. There are plans for formal sector employees, informal sector workers (traders, artisans, farmers), vulnerable populations (BHCPF), the poorest households (Equity Program), and tertiary students (TISHIP).', cat: 'Enrollment' },
-  { q: 'How do I enroll in PLASCHEMA?', a: 'To enroll: (1) Choose your plan — Formal, Informal, BHCPF, or Equity. (2) Fill the enrollment form online at https://enrollments.plaschema.app or visit any PLASCHEMA office. (3) Submit your documents: passport photo, valid ID, NIN, and birth certificates for children. (4) Pay your premium where applicable. (5) Complete biometric capture. (6) Receive your PLASCHEMA ID card and choose your Primary Healthcare Facility.', cat: 'Enrollment' },
+  { q: 'How do I enroll in PLASCHEMA?', a: 'To enroll: (1) Choose your plan — Formal, Informal, BHCPF, or Equity. (2) Fill the enrollment form online at https://enrollments.plaschema.app or visit any PLASCHEMA office. (3) Submit your documents: passport photo, valid ID, NIN, proof of residence, and birth certificates for children. (4) Pay your premium where applicable. (5) Complete biometric capture. (6) Receive your PLASCHEMA ID card and choose your Primary Healthcare Facility.', cat: 'Enrollment' },
   { q: 'How much does the informal sector plan cost?', a: 'The Informal Sector Plan costs ₦12,000 per individual per year or ₦50,000 per family of 6 per year (principal + spouse + up to 4 biological children under 18). Pay online at https://enrollments.plaschema.app/pay/informal.', cat: 'Payment' },
   { q: 'How do formal sector employees contribute?', a: 'Formal sector employees contribute 1.75% of their basic salary monthly, while their employer contributes 3.25% — totalling 5% of the basic salary. Contributions are deducted automatically from your payroll.', cat: 'Payment' },
   { q: 'What services does PLASCHEMA cover?', a: 'PLASCHEMA covers: outpatient consultations and treatment, inpatient hospital admissions, maternal health (antenatal, delivery, postnatal), child immunisations, essential medicines, diagnostic services (lab tests, X-rays, ultrasounds), emergency care at any accredited facility, and referrals to secondary and tertiary hospitals.', cat: 'Benefits' },
@@ -79,7 +83,7 @@ const FAQS = [
   { q: 'What are the PLASCHEMA contact details?', a: 'PLASCHEMA contact details: Helpline (24/7, calls are not free): 0700-700-1111 or 0700-257-4222, Email: info@plaschema.pl.gov.ng, Website: https://plaschema.pl.gov.ng, Enrollment portal: https://enrollments.plaschema.app, Address: Jos, Plateau State, Nigeria. Office hours: Monday to Friday, 8:00 AM – 4:00 PM.', cat: 'General' },
   { q: 'What is the Equity Program?', a: 'The Equity Program is a free healthcare plan funded by the Plateau State Government for the poorest and most vulnerable residents: pregnant women from the poorest households, children under 5 years, elderly persons above 65, and persons with disabilities. Eligibility is determined through government community targeting.', cat: 'Benefits' },
   { q: 'What is BHCPF?', a: 'BHCPF stands for Basic Healthcare Provision Fund. It is a free plan for vulnerable populations who cannot afford regular premiums. It covers basic outpatient services, essential medicines, maternal and child health, and referrals. Access is through designated Primary Healthcare Centres across all 17 LGAs.', cat: 'Benefits' },
-  { q: 'How many healthcare facilities does PLASCHEMA have?', a: 'PLASCHEMA has over 400 accredited healthcare facilities across all 17 Local Government Areas of Plateau State, including hospitals, clinics, pharmacies, laboratories, and diagnostic centres.', cat: 'Facilities' },
+  { q: 'How many healthcare facilities does PLASCHEMA have?', a: 'The register this helpline uses lists 181 accredited facilities across all 17 Local Government Areas of Plateau State, including hospitals, clinics, pharmacies, laboratories, and diagnostic centres.', cat: 'Facilities' },
 ];
 
 // -- Guard -------------------------------------------------------------------
@@ -92,7 +96,7 @@ const FAQS = [
 //   * renames the organization it finds to "PLASCHEMA" -- it matches on
 //     `name: 'Kusu Consult'` / `slug: 'ace-demo'` (the dev seed) as well as on
 //     an existing PLASCHEMA organization;
-//   * `deleteMany`s every FaqEntry that organization has and re-seeds them;
+//   * rewrites the FAQs listed here (FAQs staff wrote are kept);
 //   * overwrites `aiPersonaPrompt` and `welcomeMessage` with the PLASCHEMA ones;
 //   * syncs the ElevenLabs backup agent.
 //
@@ -113,13 +117,31 @@ function refuseUnlessSafe() {
   if (!dbIsLocal() && !ALLOW_REMOTE_DB) {
     console.error(
       'Refusing to run: DATABASE_URL does not look local.\n\n' +
-      '    This script renames an organization, deletes all of its FAQs and\n' +
+      '    This script renames an organization, rewrites its FAQs and\n' +
       '    replaces its AI persona and greeting with the PLASCHEMA ones. Check\n' +
       '    which database DATABASE_URL points at before running it there.\n\n' +
       '    If you genuinely mean to, re-run with\n' +
       '      --apply --i-am-pointing-at-a-shared-database\n'
     );
     process.exit(1);
+  }
+}
+
+// ── FAQs ──────────────────────────────────────────────────────────────────────
+const isOurs = (question) => FAQS.some((f) => f.q.trim().toLowerCase() === question.trim().toLowerCase());
+
+/** The questions staff wrote themselves. */
+async function otherFaqs(organizationId) {
+  const all = await prisma.faqEntry.findMany({ where: { organizationId }, select: { question: true }, orderBy: { sortOrder: 'asc' } });
+  return all.map((f) => f.question).filter((q) => !isOurs(q));
+}
+
+/** Writes ours over their older copies. FAQs staff wrote are kept: this used to delete every one. */
+async function writeFaqs(db, organizationId) {
+  const held = await db.faqEntry.findMany({ where: { organizationId }, select: { id: true, question: true } });
+  await db.faqEntry.deleteMany({ where: { id: { in: held.filter((f) => isOurs(f.question)).map((f) => f.id) } } });
+  for (const [i, { q, a, cat }] of FAQS.entries()) {
+    await db.faqEntry.create({ data: { organizationId, question: q, answer: a, category: cat, isActive: true, sortOrder: i } });
   }
 }
 
@@ -140,7 +162,9 @@ async function main() {
     } else {
       console.log('  Organization   : "' + existing.name + '" (slug ' + existing.slug + ')');
       console.log('  Would rename to: "PLASCHEMA" (slug plaschema)');
-      console.log('  Would DELETE   : ' + existing._count.faqEntries + ' FaqEntry row(s), replaced with ' + FAQS.length);
+      const others = await otherFaqs(existing.id);
+      console.log('  FAQs           : would write ' + FAQS.length + ', and keep ' + others.length + ' written by staff');
+      for (const q of others) console.log('                   kept: ' + q);
       // Whether --apply would change what is live, by length and sameness only: the text itself is not printed.
       const differs = (live, mine) => (live || '') === mine ? 'same as this script' : 'DIFFERENT (live ' + (live || '').length + ' chars, script ' + mine.length + ' chars)';
       console.log('  aiPersonaPrompt: ' + differs(existing.aiPersonaPrompt, PERSONA_PROMPT));
@@ -149,7 +173,10 @@ async function main() {
       console.log('  Knowledge docs : ' + existing._count.knowledgeDocuments + ' live');
       console.log('  Would overwrite: aiPersonaPrompt, welcomeMessage, timezone');
       console.log('  Would sync     : the ElevenLabs agent and its post-call webhook');
-      console.log('  Would load     : ' + fs.readdirSync(KB_DIR).filter(f => f.endsWith('.md')).length + ' knowledge document(s)');
+      console.log('  Would load     : ' + wantedDocuments().length + ' knowledge document(s), and bring the search index up to date');
+      const found = await liveDifferences(prisma, existing.id);
+      console.log('\n  What callers are told now that is not what this release says:');
+      for (const f of found.length ? found : ['nothing: the server is up to date']) console.log('   - ' + f);
     }
     return;
   }
@@ -179,86 +206,45 @@ async function main() {
   });
   console.log('✅  Organization updated.\n');
 
-  // 3. Seed FAQ entries ──────────────────────────────────────────────────────
-  console.log(`📝  Step 2: Seeding ${FAQS.length} PLASCHEMA FAQ entries...`);
-  // Clear old FAQs for this org first to avoid duplicates on re-run
-  await prisma.faqEntry.deleteMany({ where: { organizationId: org.id } });
+  // 3. FAQs ──────────────────────────────────────────────────────────────────
+  console.log(`📝  Step 2: Writing ${FAQS.length} PLASCHEMA FAQs...`);
+  await writeFaqs(prisma, org.id);
+  console.log(`✅  ${FAQS.length} FAQs written; ${(await otherFaqs(org.id)).length} written by staff kept.\n`);
 
-  for (let i = 0; i < FAQS.length; i++) {
-    const { q, a, cat } = FAQS[i];
-    await prisma.faqEntry.create({
-      data: {
-        organizationId: org.id,
-        question: q,
-        answer: a,
-        category: cat,
-        isActive: true,
-        sortOrder: i,
-      },
-    });
-  }
-  console.log(`✅  ${FAQS.length} FAQ entries seeded.\n`);
-
-  // 4. Upload knowledge base documents ───────────────────────────────────────
+  // 4. Knowledge documents ───────────────────────────────────────────────────
   console.log('📚  Step 3: Loading knowledge base documents...');
-  const kbFiles = fs.readdirSync(KB_DIR).filter(f => f.endsWith('.md')).sort();
-
-  for (const file of kbFiles) {
-    const content = fs.readFileSync(path.join(KB_DIR, file), 'utf8');
-    const title   = file
-      .replace(/^\d+-/, '')
-      .replace(/-/g, ' ')
-      .replace('.md', '')
-      .replace(/\b\w/g, c => c.toUpperCase());
-
-    const existing = await prisma.knowledgeDocument.findFirst({
-      where: { organizationId: org.id, title },
-    });
-
-    if (existing) {
-      await prisma.knowledgeDocument.update({
-        where: { id: existing.id },
-        data: { updatedAt: new Date() },
-      });
-      // Also upsert the main content chunk
-      await prisma.documentChunk.deleteMany({ where: { documentId: existing.id } });
-      await prisma.documentChunk.create({
-        data: {
-          documentId:     existing.id,
-          organizationId: org.id,
-          chunkIndex:     0,
-          content,
-        },
-      });
-      console.log(`  🔄  Updated: "${title}"`);
-    } else {
-      const doc = await prisma.knowledgeDocument.create({
-        data: {
-          organizationId: org.id,
-          title,
-          fileName:  file,
-          fileSize:  Buffer.byteLength(content, 'utf8'),
-          mimeType:  'text/markdown',
-          storageUrl: `local://plaschema-knowledge-base/${file}`,
-          status:    'INDEXED',
-          chunkCount: 1,
-        },
-      });
-      await prisma.documentChunk.create({
-        data: {
-          documentId:     doc.id,
-          organizationId: org.id,
-          chunkIndex:     0,
-          content,
-        },
-      });
-      console.log(`  ✅  Created: "${title}"`);
-    }
+  const kbFiles = wantedDocuments();
+  for (const { file, title, content } of kbFiles) {
+    const row = { fileName: file, fileSize: Buffer.byteLength(content, 'utf8'), status: 'INDEXED', chunkCount: 1 };
+    const existing = await prisma.knowledgeDocument.findFirst({ where: { organizationId: org.id, title } });
+    const doc = existing
+      ? await prisma.knowledgeDocument.update({ where: { id: existing.id }, data: row })
+      : await prisma.knowledgeDocument.create({
+          data: { ...row, organizationId: org.id, title, mimeType: 'text/markdown', storageUrl: `local://plaschema-knowledge-base/${file}` },
+        });
+    await prisma.documentChunk.deleteMany({ where: { documentId: doc.id } });
+    await prisma.documentChunk.create({ data: { documentId: doc.id, organizationId: org.id, chunkIndex: 0, content } });
+    console.log(`  ✅  ${existing ? 'Updated' : 'Created'}: "${title}"`);
   }
   console.log(`✅  ${kbFiles.length} knowledge base documents loaded.\n`);
 
+  // The search index is what the line reads. It was not updated here before, so
+  // callers went on hearing the old documents after a setup that said it was done.
+  console.log('🔎  Step 4: Bringing the search index up to date...');
+  const { QdrantRAGService } = require('../packages/orchestrator/dist/index.js');
+  await syncIndex({ prisma, rag: new QdrantRAGService(), org, url: process.env.QDRANT_URL || 'http://localhost:6333', apiKey: process.env.QDRANT_API_KEY });
+  const left = await liveDifferences(prisma, org.id);
+  if (left.length) throw new Error('the server still does not say what this release says:\n   - ' + left.join('\n   - '));
+  console.log("✅  The server says what this release's records say.\n");
+
+  // ElevenLabs is not used on PLASCHEMA (AGENTS.md); without a key there is nothing to sync.
+  if (!process.env.ELEVENLABS_API_KEY) {
+    console.log('PLASCHEMA setup complete. ElevenLabs is not set up here, so it was skipped.');
+    return;
+  }
+
   // 5. Sync ElevenLabs agent ─────────────────────────────────────────────────
-  console.log('🤖  Step 4: Syncing PLASCHEMA agent to ElevenLabs (Sarah voice)...');
+  console.log('🤖  Step 5: Syncing PLASCHEMA agent to ElevenLabs (Sarah voice)...');
   process.env.ELEVENLABS_PERSONA = 'sarah';
 
   const { ElevenLabsAgentService } = require('../apps/api/dist/agent-tools/elevenlabs-agent.service');
@@ -269,7 +255,7 @@ async function main() {
   console.log(`✅  ElevenLabs agent synced: ${result.agentId}  (${Object.keys(result.toolIds).length} tools)\n`);
 
   // 6. Configure ElevenLabs post-call webhook ─────────────────────────────────
-  console.log('🔗  Step 5: Configuring ElevenLabs post-call webhook...');
+  console.log('🔗  Step 6: Configuring ElevenLabs post-call webhook...');
   const elApiKey = process.env.ELEVENLABS_API_KEY;
   const webhookUrl = `${process.env.API_BASE_URL}/api/webhooks/elevenlabs`;
   const webhookSecret = process.env.ELEVENLABS_WEBHOOK_SECRET;
@@ -328,14 +314,11 @@ async function main() {
   console.log('  KB Documents : ' + kbFiles.length);
   console.log('  Post-call SMS: ✅ via ElevenLabs webhook → Twilio');
   console.log('');
-  console.log('  Login → http://localhost:3000');
-  console.log('  Email  : admin@acedemo.com');
-  console.log('  Password: Admin@2030!');
   console.log('━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━\n');
 }
 
 // Exported so the tests check the persona and greeting that are written to the database.
-module.exports = { PERSONA_PROMPT, WELCOME_MESSAGE };
+module.exports = { PERSONA_PROMPT, WELCOME_MESSAGE, FAQS, writeFaqs };
 
 if (require.main === module) {
   main()

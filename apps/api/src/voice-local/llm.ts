@@ -101,12 +101,13 @@ export function voiceReasoningEffort(): string {
 
 /**
  * The most a reply may use, reasoning included (the Responses API counts both
- * against `max_output_tokens`). Chat Completions allowed 600 words-and-calls;
- * 1,000 keeps that room after a low-effort reasoning step.
+ * against `max_output_tokens`). Most replies are 25-50 words, but a full list
+ * (COMPLETE ANSWERS) runs to several hundred, more in Hausa, and a budget that
+ * runs out part-way leaves the caller with half of it.
  */
 export function voiceMaxOutputTokens(): number {
   const n = Number(process.env.LOCAL_VOICE_MAX_OUTPUT_TOKENS);
-  return Number.isInteger(n) && n >= 64 ? n : 1000;
+  return Number.isInteger(n) && n >= 64 ? n : 2500;
 }
 
 /**
@@ -616,7 +617,7 @@ async function* streamChatCompletions(
     tool_choice: 'auto',
     stream: true,
     temperature: 0.4,
-    max_tokens: 600,
+    max_tokens: 1500,
     // The token counts arrive in a last chunk with no choices (OpenAI). Not sent to Gemini: its
     // endpoint's acceptance of it has not been checked against the real model (AGENTS.md).
     ...(isGemini ? { reasoning_effort: 'none' } : { stream_options: { include_usage: true } }),

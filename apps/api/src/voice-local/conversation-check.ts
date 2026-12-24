@@ -38,6 +38,7 @@ import type { SttEvents } from './stt';
 import { CachedSpeech, type SpeechEngine } from './tts';
 import { localToolDefinitions } from './voice-tools';
 import { searchPlaschemaFacilitiesFastPath } from '../agent-tools/plaschema-facility-search';
+import { searchPlaschemaInfoFastPath } from '../agent-tools/plaschema-info-search';
 import { ALL_FILLERS, VoiceSession, WRITE_TOOLS, digitsSpoken } from './voice-session';
 
 export interface Turn {
@@ -250,6 +251,17 @@ export function allProblems(sc: Scenario, turns: Turn[]): string[] {
 }
 
 export const PLACE_REMARK = /\b(home of|land of|i know (that|the|this) (area|place)( well)?|heart of the state)\b/i;
+/** An offer of the rest, or of details, in place of giving them. A question that narrows ("which area?") is not one. */
+export const offersMore = (text: string) =>
+  text
+    .split(/(?<=[.!?])\s+/)
+    .some(
+      (q) =>
+        /\?\s*$/.test(q) &&
+        !/^\W*(?:(?:and|so|now|please),? )?(?:which|what|where)\b/i.test(q) &&
+        /\b(shall i|should i|do you want|would you like)\b[^?]*\b(continue|go on|the rest|remaining|the others?|more|further|details)\b/i.test(q),
+    );
+
 export function commonProblems(turns: Turn[]): string[] {
   const out: string[] = [];
   turns.forEach((t, i) => {
@@ -752,19 +764,32 @@ export function scenarios(org: { name: string }): Scenario[] {
     },
     {
       // Go-live checklist D6.
-      name: 'D6: a long list is given three at a time',
+      name: 'D6: every plan is given, in one reply',
       vars: steven,
       lookup: STEVEN.lookup,
-      lines: ['Yes, I am.', 'What health plans does PLASCHEMA have?', 'Yes, please continue.'],
+      lines: ['Yes, I am.', 'What health plans does PLASCHEMA have?'],
       check: (turns) => {
         const p = commonProblems(turns);
-        const said = (i: number) => turns[i]?.replies.join(' ') ?? '';
+        const said = turns[1]?.replies.join(' ') ?? '';
         if (!turns[1]?.calls.some((c) => c.name === 'search-knowledge')) p.push('answered without searching the knowledge base');
-        if (!/\b(five|5)\b/i.test(said(1))) p.push(`did not say how many plans there are: "${said(1)}"`);
-        // "Would you like to hear about the remaining two plans?" asks it too.
-        if (!asks(said(1), /continue|the rest|remaining|the other|more of them|go on/i)) p.push(`did not ask whether to continue: "${said(1)}"`);
-        if (/equity|TISHIP|tertiary institutions/i.test(said(1))) p.push(`gave more than three in the first part: "${said(1)}"`);
-        if (!/equity/i.test(said(2)) || !/TISHIP|tertiary institutions/i.test(said(2))) p.push(`did not give the rest when asked to continue: "${said(2)}"`);
+        const missing = [/\bformal/i, /informal/i, /BHCPF|basic health\s?care/i, /equity/i, /TISHIP|tertiary institutions/i].filter((re) => !re.test(said));
+        if (missing.length) p.push(`left out ${missing.length} of five plans: "${said}"`);
+        if (offersMore(said)) p.push(`offered more in place of giving it: "${said}"`);
+        return p;
+      },
+    },
+    {
+      name: 'D6b: every pharmacy in a local government is named in one reply',
+      vars: steven,
+      lookup: STEVEN.lookup,
+      lines: ['Yes, I am.', 'Which pharmacies can I use in Mangu?'],
+      check: (turns) => {
+        const p = commonProblems(turns);
+        const said = turns[1]?.replies.join(' ') ?? '';
+        const missing = [/general hospital/i, /rehab/i, /gindiri/i, /na.?allah/i, /ashda|JKF|J K F/i].filter((re) => !re.test(said));
+        if (missing.length) p.push(`left out ${missing.length} places: "${said}"`);
+        if (!/\b(six|6)\b/i.test(said)) p.push(`did not say how many there are: "${said}"`);
+        if (offersMore(said)) p.push(`offered more in place of giving it: "${said}"`);
         return p;
       },
     },
@@ -935,6 +960,9 @@ export function standInKnowledge(query: string): { ok: true; speak: string; data
       'If the hospital says the drugs prescribed are out of stock, ask the doctor to issue a prescription. Take that prescription and a photocopy of your PLASCHEMA ID card to any PLASCHEMA-accredited pharmacy near you to obtain your medications. Also report the stockout to PLASCHEMA so they can follow up with the facility.',
     );
   }
+  // What the line itself answers (plaschema-info-search.ts), so the check hears the same words.
+  const info = searchPlaschemaInfoFastPath(query);
+  if (info) return found(info.speak);
   if (/premium|cost|price|how much|contribution|\bfee|pay|kudin|nawa/.test(q)) {
     return found('The Informal Sector Plan costs 12,000 naira per individual per year, or 50,000 naira per family of six per year: the principal, a spouse and up to four biological children under 18.');
   }

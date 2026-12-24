@@ -140,7 +140,7 @@ describe('the Responses API request', () => {
       reasoning: { effort: 'low' },
       service_tier: 'default',
       tool_choice: 'auto',
-      max_output_tokens: 1000,
+      max_output_tokens: 2500,
     });
     for (const k of ['temperature', 'max_tokens', 'messages', 'instructions', 'prompt_cache_retention', 'text']) expect(body).not.toHaveProperty(k);
   });

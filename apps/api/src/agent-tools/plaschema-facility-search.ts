@@ -4,12 +4,13 @@
  * Loaded ONCE at module startup from data/plaschema-facilities.json (verified
  * from COMPREHENSIVE_FACILITY_DATA.xlsx, stripped of private bank details).
  * Answers accredited facility queries in < 10 ms ahead of Qdrant vector RAG,
- * returning spoken-ready, follow-up-complete payloads (top 3 + total count,
- * addresses, phone numbers, and services).
+ * returning spoken-ready payloads that hold every facility that answers
+ * (how many are said at once: full-answers.ts).
  */
 
 import * as fs from 'fs';
 import * as path from 'path';
+import { ALL_AT_ONCE, MAIN_ONES, WITH_DETAILS } from './full-answers';
 import { normalizePlaschemaAsrQuery } from './plaschema-asr-normalizer';
 import { resolvePlateauLocation } from './plaschema-locations';
 
@@ -37,6 +38,8 @@ export interface FacilityFastPathResult {
     phone: string | null;
     services: string[];
   }>;
+  /** The rest of a list too long for one reply (name and place), for when the caller asks for them. */
+  others: string[];
 }
 
 /**
@@ -65,6 +68,19 @@ const SERVICE_FILTERS: ReadonlyArray<{ label: string; queryRe: RegExp; serviceRe
   { label: 'ENT', queryRe: /\b(?:ent|ear\s+nose|audiology)\b/i, serviceRe: /\bENT|AUDIOLOGY\b/i },
   { label: 'psychiatry', queryRe: /\b(?:psychiatry|mental\s+health)\b/i, serviceRe: /\bPSYCHIATRY\b/i },
 ];
+
+/** Places a caller asking for a hospital does not mean: only a pharmacy, a laboratory or a scan centre. */
+const HOSPITAL_RE = /\b(?:hospitals?|clinics?|medical\s*cent(?:re|er)s?|health\s*cent(?:re|er)s?)\b/i;
+const treatsPatients = (f: FacilityRecord) => !f.services.every((s) => /^(?:PHARMACY|LABORATORY|RADIOLOGY)$/i.test(s));
+
+/** The kind of service asked for; two asked for together ("pharmacies and laboratories") are both looked for. */
+function askedService(q: string): { label: string; serviceRe: RegExp } | null {
+  const asked = SERVICE_FILTERS.filter((s) => s.queryRe.test(q));
+  // "hospitals and pharmacies": everything, not only the pharmacies.
+  if (!asked.length || /\b(?:hospitals?|clinics?)\s*(?:,|and|or)\s*(?:a\s+)?(?:pharmac|lab)|\b(?:pharmac(?:y|ies)|lab\w*)\s*(?:,|and|or)\s*(?:a\s+)?(?:hospitals?|clinics?)\b/i.test(q)) return null;
+  if (asked.length === 1) return asked[0];
+  return { label: asked.map((s) => s.label).join(' and '), serviceRe: new RegExp(asked.map((s) => s.serviceRe.source).join('|'), 'i') };
+}
 
 let cachedFacilities: FacilityRecord[] | null = null;
 
@@ -112,7 +128,7 @@ export function loadPlaschemaFacilities(): FacilityRecord[] {
 function titleCaseName(name: string): string {
   return name
     .toLowerCase()
-    .replace(/\b([a-z])/g, (m) => m.toUpperCase())
+    .replace(/(^|[^a-z'’])([a-z])/g, (_m, before, letter) => before + letter.toUpperCase())
     .replace(/\b(Ltd|Phc|Ent|Gra|Nimg|Ecwa|Juth|Fmc)\b/gi, (m) => m.toUpperCase());
 }
 
@@ -127,9 +143,12 @@ function servicesToSpeak(f: FacilityRecord, asked: RegExp | null): string[] {
   return [...f.services.filter((s) => asked.test(s)), ...f.services.filter((s) => !asked.test(s))];
 }
 
+/** The register ends some addresses with a full stop, which would be doubled. */
+const spokenAddress = (f: FacilityRecord) => (f.address || f.lga).replace(/[.\s]+$/, '');
+
 function formatFacilityForSpeech(f: FacilityRecord, asked: RegExp | null = null): string {
   const parts: string[] = [titleCaseName(f.name)];
-  if (f.address) parts.push(`located at ${f.address}`);
+  if (f.address) parts.push(`located at ${spokenAddress(f)}`);
   else if (f.lga) parts.push(`in ${f.lga}`);
   if (f.services.length > 0) {
     const svc = servicesToSpeak(f, asked).slice(0, 3).map((s) => s.toLowerCase()).join(', ');
@@ -138,6 +157,11 @@ function formatFacilityForSpeech(f: FacilityRecord, asked: RegExp | null = null)
   if (f.phone) parts.push(`phone ${f.phone.split(',')[0].trim()}`);
   return parts.join(', ');
 }
+
+/** Name and place only: what a long list says about each. */
+const shortForm = (f: FacilityRecord) => `${titleCaseName(f.name)}, ${spokenAddress(f)}`;
+
+const publicFields = ({ name, lga, address, phone, services }: FacilityRecord) => ({ name, lga, address, phone, services });
 
 /**
  * Deterministic fast-path lookup for PLASCHEMA accredited facilities.
@@ -151,7 +175,8 @@ export function searchPlaschemaFacilitiesFastPath(rawQuery: string): FacilityFas
   if (facilities.length === 0) return null;
 
   const loc = resolvePlateauLocation(normalized);
-  const serviceFilter = SERVICE_FILTERS.find((s) => s.queryRe.test(normalized)) ?? null;
+  const serviceFilter = askedService(normalized);
+  const hospitalsOnly = !serviceFilter && HOSPITAL_RE.test(normalized) && !/\b(?:pharmac|lab)/i.test(normalized);
 
   // Check for direct facility name lookup (e.g. "Is Focus Hospital accredited?", "Nasarawa Medical Centre")
   const tokens = normalized
@@ -170,18 +195,29 @@ export function searchPlaschemaFacilitiesFastPath(rawQuery: string): FacilityFas
         ].includes(t),
     );
 
+  // The place asked about is not a facility's name: "hospitals in Wase" found only General Hospital Wase, one of
+  // the places there. It counts as a name only when the whole name was said ("Nasarawa Medical Centre").
+  const placeWords = new Set([...loc.lgas, loc.community ?? ''].join(' ').toLowerCase().split(/[^a-z]+/));
+  // Nor is the kind of service: "dental clinic" gave only the three with "dental" in their names.
+  const nameTokens = tokens.filter((t) => !placeWords.has(t) && !SERVICE_FILTERS.some((s) => s.queryRe.test(t)));
+  const plain = (s: string) => ` ${s.toLowerCase().replace(/[^a-z0-9]+/g, ' ').trim()} `;
+  const asked = plain(normalized);
+  const saidInFull = facilities.filter((f) => asked.includes(plain(f.name)));
+
   // If the query mentions a distinctive facility name token (even without LGA), try exact/name match first
-  if (tokens.length > 0) {
+  if (nameTokens.length > 0 || saidInFull.length > 0) {
     // A place word in a name ("pharmacy near Bukuru" and Bukuru Specialist
     // Hospital) is not a match for a different kind of facility: the kind the
     // caller asked for still applies.
-    const nameMatches = facilities.filter((f) => {
+    const byToken = facilities.filter((f) => {
       const lowerName = f.name.toLowerCase();
       if (serviceFilter && !f.services.some((s) => serviceFilter.serviceRe.test(s))) return false;
-      return tokens.every((t) => lowerName.includes(t)) || (tokens.length >= 2 && tokens.filter((t) => lowerName.includes(t)).length >= 2);
+      return nameTokens.every((t) => lowerName.includes(t)) || (nameTokens.length >= 2 && nameTokens.filter((t) => lowerName.includes(t)).length >= 2);
     });
+    const here = byToken.filter((f) => loc.lgas.includes(f.lga));
+    const nameMatches = saidInFull.length > 0 ? saidInFull : here.length > 0 ? here : byToken;
     if (nameMatches.length > 0 && nameMatches.length <= 5) {
-      const top = nameMatches.slice(0, 3);
+      const top = nameMatches;
       const summary = top.map((f) => formatFacilityForSpeech(f, serviceFilter?.serviceRe ?? null)).join('. ');
       const prefix =
         nameMatches.length === 1
@@ -193,7 +229,8 @@ export function searchPlaschemaFacilitiesFastPath(rawQuery: string): FacilityFas
         totalCount: nameMatches.length,
         lgaLabel: top[0].lga || null,
         categoryLabel: serviceFilter?.label ?? null,
-        facilities: top.map(({ name, lga, address, phone, services }) => ({ name, lga, address, phone, services })),
+        facilities: top.map(publicFields),
+        others: [],
       };
     }
   }
@@ -205,15 +242,8 @@ export function searchPlaschemaFacilitiesFastPath(rawQuery: string): FacilityFas
 
   if (loc.lgas.length > 0) {
     const lgaSet = new Set(loc.lgas.map((l) => l.toLowerCase()));
-    filtered = filtered.filter((f) => lgaSet.has(f.lga.toLowerCase()));
-    // If a specific community was mentioned, prioritize facilities whose address/name mentions that community
-    if (loc.community) {
-      const commLower = loc.community.toLowerCase();
-      const commHits = filtered.filter((f) => f.searchText.includes(commLower));
-      if (commHits.length > 0) {
-        filtered = [...commHits, ...filtered.filter((f) => !commHits.includes(f))];
-      }
-    }
+    // The register gives one place only as "Jos", with no LGA: it belongs in an answer about Jos as a whole.
+    filtered = filtered.filter((f) => lgaSet.has(f.lga.toLowerCase()) || (loc.ambiguousJos && !f.lga && /\bjos\b/i.test(f.address ?? '')));
   }
 
   if (serviceFilter) {
@@ -224,12 +254,15 @@ export function searchPlaschemaFacilitiesFastPath(rawQuery: string): FacilityFas
     // comes before both.
     const only = (f: FacilityRecord) => f.services.every((s) => serviceFilter.serviceRe.test(s));
     filtered = [...filtered.filter(only), ...filtered.filter((f) => !only(f))];
-    if (loc.community) {
-      const commLower = loc.community.toLowerCase();
-      const inCommunity = (f: FacilityRecord) => f.searchText.includes(commLower);
-      filtered = [...filtered.filter(inCommunity), ...filtered.filter((f) => !inCommunity(f))];
-    }
   }
+
+  if (hospitalsOnly) filtered = filtered.filter(treatsPatients);
+
+  // A community the caller named is answered with its own facilities; the rest of the LGA is counted, not listed.
+  const community = loc.community;
+  const inCommunity = community ? filtered.filter((f) => f.searchText.includes(community.toLowerCase())) : [];
+  const elsewhere = inCommunity.length > 0 ? filtered.filter((f) => !inCommunity.includes(f)) : [];
+  if (inCommunity.length > 0) filtered = inCommunity;
 
   const lgaLabel = loc.community
     ? `${loc.community} (${loc.lgas[0]})`
@@ -248,6 +281,7 @@ export function searchPlaschemaFacilitiesFastPath(rawQuery: string): FacilityFas
         lgaLabel,
         categoryLabel: serviceFilter.label,
         facilities: [],
+        others: [],
       };
     }
     return null;
@@ -261,26 +295,39 @@ export function searchPlaschemaFacilitiesFastPath(rawQuery: string): FacilityFas
       totalCount: facilities.length,
       lgaLabel: null,
       categoryLabel: null,
-      facilities: facilities.slice(0, 3).map(({ name, lga, address, phone, services }) => ({ name, lga, address, phone, services })),
+      facilities: [],
+      others: [],
     };
   }
 
-  const top3 = filtered.slice(0, 3);
-  const what = serviceFilter ? `${serviceFilter.label} facilities` : 'accredited facilities';
-  const where = lgaLabel ? ` in ${lgaLabel}` : ' across Plateau State';
-  const countLine =
+  const kind = serviceFilter ? `${serviceFilter.label} facilities` : hospitalsOnly ? 'accredited hospitals and clinics' : 'accredited facilities';
+  const where = community && inCommunity.length === 0 ? ` in ${loc.lgas[0]}` : lgaLabel ? ` in ${lgaLabel}` : ' across Plateau State';
+  const count =
     filtered.length === 1
-      ? `PLASCHEMA has 1 accredited ${serviceFilter ? serviceFilter.label : 'facility'}${where}`
-      : `PLASCHEMA has ${filtered.length} ${what}${where}. Here are the first ${top3.length}`;
-  const listText = top3.map((f) => formatFacilityForSpeech(f, serviceFilter?.serviceRe ?? null)).join('. ');
-  const moreHint = filtered.length > 3 ? ` Would you like to hear more options in ${lgaLabel || 'this category'}?` : '';
+      ? `PLASCHEMA has 1 accredited ${serviceFilter ? serviceFilter.label : hospitalsOnly ? 'hospital or clinic' : 'facility'}${where}`
+      : `PLASCHEMA has ${filtered.length} ${kind}${where}`;
+  const noneInCommunity = community && inCommunity.length === 0 ? `None is listed in ${community} itself. ` : '';
+  const rest = elsewhere.length > 0 ? ` Another ${elsewhere.length} ${elsewhere.length === 1 ? 'is' : 'are'} elsewhere in ${loc.lgas[0]}.` : '';
+
+  const long = filtered.length > ALL_AT_ONCE;
+  const said = long ? filtered.slice(0, MAIN_ONES) : filtered;
+  const list =
+    filtered.length <= WITH_DETAILS
+      ? said.map((f) => formatFacilityForSpeech(f, serviceFilter?.serviceRe ?? null)).join('. ')
+      : said.map(shortForm).join('. ');
+  const narrow = !long
+    ? ''
+    : lgaLabel
+      ? ` Which part of ${loc.ambiguousJos ? 'Jos' : (community ?? lgaLabel)} is nearest to you?`
+      : ' Which area are you in, so I can give you the ones near you?';
 
   return {
     matched: true,
-    speak: `${countLine}: ${listText}.${moreHint}`,
+    speak: `${noneInCommunity}${count}${long ? `. ${said.length} of them are` : ''}: ${list}.${rest}${narrow}`,
     totalCount: filtered.length,
     lgaLabel,
     categoryLabel: serviceFilter?.label ?? null,
-    facilities: top3.map(({ name, lga, address, phone, services }) => ({ name, lga, address, phone, services })),
+    facilities: said.map(publicFields),
+    others: [...filtered.slice(said.length), ...elsewhere].map(shortForm),
   };
 }

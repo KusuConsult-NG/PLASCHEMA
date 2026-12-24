@@ -75,12 +75,13 @@ describe('PLASCHEMA Deterministic Fast-Paths & Phone-ASR Normalizer', () => {
       expect(elapsed).toBeLessThan(200);
     });
 
-    it('answers LGA + category queries with crisp top-3 + total count and spoken-ready text', () => {
+    it('answers LGA + category queries with the total and ten of a long list, in words that can be spoken', () => {
       const res = searchPlaschemaFacilitiesFastPath('accredited drug stores in jos not');
       expect(res).not.toBeNull();
       expect(res!.matched).toBe(true);
       expect(res!.totalCount).toBeGreaterThan(0);
-      expect(res!.facilities.length).toBeLessThanOrEqual(3);
+      expect(res!.facilities).toHaveLength(10);
+      expect(res!.others).toHaveLength(res!.totalCount - 10);
       expect(res!.speak).toContain('Jos North');
       expect(res!.speak).not.toMatch(/\*\*|^#|\n-/m);
     });
@@ -88,11 +89,13 @@ describe('PLASCHEMA Deterministic Fast-Paths & Phone-ASR Normalizer', () => {
     it('gives places that are only a pharmacy or a laboratory first, and says the service asked for', () => {
       const pharmacy = searchPlaschemaFacilitiesFastPath('accredited pharmacy Jos South');
       expect(pharmacy?.categoryLabel).toBe('pharmacy');
-      expect(pharmacy?.facilities).toHaveLength(3);
+      expect(pharmacy?.facilities).toHaveLength(10);
       for (const f of pharmacy!.facilities) expect(f.services).toEqual(['PHARMACY']);
       expect(pharmacy!.speak).not.toMatch(/laborator|hospital/i);
       const lab = searchPlaschemaFacilitiesFastPath('laboratory in Jos South');
-      for (const f of lab!.facilities) expect(f.services).toEqual(['LABORATORY']);
+      // The laboratories first, then hospitals that have one.
+      expect(lab!.facilities[0].services).toEqual(['LABORATORY']);
+      for (const f of lab!.facilities) expect(f.services).toContain('LABORATORY');
       // Where a hospital is given for a service, that service is said first.
       const dental = searchPlaschemaFacilitiesFastPath('dental clinic in Jos North');
       if (dental?.facilities.length) expect(dental.speak).toMatch(/offering dental/i);

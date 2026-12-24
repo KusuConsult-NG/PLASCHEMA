@@ -21,7 +21,9 @@ PLASCHEMA stands for the **Plateau State Contributory Healthcare Management Agen
 - **Online Enrollment Portal:** https://enrollments.plaschema.app
 - **Office Hours:** Monday – Friday, 8:00 AM – 4:00 PM (WAT)
 
-## Enrollment Statistics (Current)
+## Enrollment Statistics
+
+These are the figures this helpline was given. They carry no date, so the numbers today are likely higher.
 
 | Category | Count |
 |---|---|
@@ -30,13 +32,13 @@ PLASCHEMA stands for the **Plateau State Contributory Healthcare Management Agen
 | Informal Sector Enrollments | 12,030 |
 | BHCPF Enrollments | 138,946 |
 | Equity Program Enrollments | 27,099 |
-| Principal Enrollees | 72,247 |
-| Spouse Enrollees | 18,604 |
-| Children Enrollees | 59,072 |
+| Formal Sector: principals | 72,247 |
+| Formal Sector: spouses | 18,604 |
+| Formal Sector: children | 59,072 |
 
 ## Provider Network
 
-PLASCHEMA has over **400+ accredited healthcare facilities** across all **17 Local Government Areas (LGAs)** of Plateau State, including hospitals, clinics, pharmacies, laboratories, and diagnostic centres.
+The register this helpline uses lists **181 accredited facilities** across all **17 Local Government Areas (LGAs)** of Plateau State, including hospitals, clinics, pharmacies, laboratories, and diagnostic centres.
 
 ## Key Officials
 

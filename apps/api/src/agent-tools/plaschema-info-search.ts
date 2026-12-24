@@ -26,6 +26,8 @@ export const NON_INFO_RE =
 interface InfoEntry {
   topic: string;
   matchRe: RegExp;
+  /** Words that show the question is about something else. */
+  notRe?: RegExp;
   speak: string;
 }
 
@@ -46,13 +48,13 @@ const INFO_ENTRIES: readonly InfoEntry[] = [
     topic: 'bhcpf_plan',
     matchRe: /\b(bhcpf|basic\s+healthcare\s+provision\s+fund)\b/i,
     speak:
-      'The Basic Healthcare Provision Fund, or BHCPF, is a free government-funded plan for vulnerable and very low-income households identified through community-based targeting. It provides free basic outpatient care, maternal and child health services, essential medicines, and referrals from designated Primary Healthcare Centres across all 17 LGAs. Contact your LGA office or PLASCHEMA headquarters on 0700-700-1111 to check eligibility.',
+      'The Basic Healthcare Provision Fund, or BHCPF, is a free government-funded plan for vulnerable and very low-income households identified through community-based targeting. It provides free basic outpatient care, maternal and child health services, essential medicines, and referrals from designated Primary Healthcare Centres across all 17 LGAs. Eligibility is decided by government targeting: PLASCHEMA\'s team or your LGA office can confirm it.',
   },
   {
     topic: 'equity_plan',
     matchRe: /\b(equity\s+plan|equity\s+program|vulnerable\s+group|vgship|pregnant\s+women\s+free|children\s+under\s+5|elderly\s+above\s+65|persons\s+with\s+disabilities)\b/i,
     speak:
-      'The PLASCHEMA Equity Program is completely free, funded by the Plateau State Government and partners for the poorest and most vulnerable residents — including pregnant women from low-income households, children under five, elderly persons over 65, and persons with disabilities. It covers essential healthcare, maternity care, and approved essential medicines across accredited facilities. Eligibility is determined through community-based targeting; call 0700-700-1111 or visit your LGA office to verify.',
+      'The PLASCHEMA Equity Program is completely free, funded by the Plateau State Government and partners for the poorest and most vulnerable residents — including pregnant women from low-income households, children under five, elderly persons over 65, and persons with disabilities. It covers essential healthcare, maternity care, and approved essential medicines across accredited facilities. Eligibility is decided through community-based targeting: PLASCHEMA\'s team or your LGA office can confirm it.',
   },
   {
     topic: 'tiship_plan',
@@ -61,22 +63,25 @@ const INFO_ENTRIES: readonly InfoEntry[] = [
       'TISHIP is the Tertiary Institutions Social Health Insurance Programme for students in accredited universities, polytechnics, and colleges of education in Plateau State. Registration and annual contributions are handled through your institution health centre, covering basic outpatient care, essential medicines, and referrals.',
   },
   {
-    topic: 'all_plans_pricing',
-    matchRe: /\b(how\s+much|premium|premiums|cost|price|pricing|what\s+plans|health\s+plans|schemes\s+do\s+you\s+offer|types\s+of\s+plan)\b/i,
-    speak:
-      'PLASCHEMA offers four main health plans in Plateau State. First, the Informal Sector Plan costs 12,000 naira per individual per year or 50,000 naira per year for a family of six. Second, the Formal Sector Plan is 5 percent of basic salary per month, split as 1.75 percent from the employee and 3.25 percent from the employer. Third, the BHCPF plan and fourth, the Equity Program, are both free for eligible vulnerable residents. Students in tertiary schools can enrol through TISHIP. Which plan would you like more details on?',
-  },
-  {
     topic: 'drug_copay',
     matchRe: /\b(co-?pay|copayment|10\s*percent|10%|drug\s+policy|out\s+of\s+stock|medicine\s+cost|pay\s+for\s+drugs|prescribed\s+medicines)\b/i,
     speak:
-      'Under PLASCHEMA, where drug cost-sharing applies, enrollees pay only 10 percent of the cost of prescribed formulary medicines and PLASCHEMA covers the remaining 90 percent. For BHCPF and Equity enrollees, approved essential medicines are free. If your hospital pharmacy is out of stock, take your doctor prescription and a photocopy of your PLASCHEMA ID card to any PLASCHEMA-accredited pharmacy.',
+      'For Formal and Informal Sector enrollees, covered medicines are given at no cost at the facility. For BHCPF and Equity enrollees, approved essential medicines are free. Where cost-sharing applies to a medicine, the enrollee pays only 10 percent and PLASCHEMA pays the remaining 90 percent. If your hospital pharmacy is out of stock, take your doctor prescription and a photocopy of your PLASCHEMA ID card to any PLASCHEMA-accredited pharmacy.',
   },
   {
     topic: 'enrolment_steps',
     matchRe: /\b(how\s+(?:do\s+i|to)\s+enrol|how\s+(?:do\s+i|to)\s+register|requirements\s+for\s+enrol|documents\s+needed\s+to\s+enrol|what\s+do\s+i\s+need\s+to\s+enrol)\b/i,
     speak:
-      'To enrol in PLASCHEMA, you need a passport photograph, a valid ID such as your National Identity Number, Voter Card, International Passport, Driver License, or Work ID, your chosen primary healthcare facility, and next-of-kin details. For the Informal Sector Plan, you can enrol online at enrollments.plaschema.app, pay 12,000 naira for an individual or 50,000 naira for a family of six, and receive your PLASCHEMA ID card. Would you like me to start your enrolment now?',
+      "To enrol in PLASCHEMA, you need a passport photograph, a valid ID card such as a NIN slip, voter's card, driver's licence or international passport, your National Identification Number, proof of residence, and birth certificates for any children under 18. You also choose your primary healthcare facility, and your fingerprints and photograph are taken. For the Informal Sector Plan, you can enrol online at enrollments.plaschema.app and pay 12,000 naira for one person or 50,000 naira for a family of six. I can also start your enrolment on this call.",
+  },
+  {
+    topic: 'all_plans_pricing',
+    matchRe:
+      /\b(how\s+much|premiums?|cost|price|pricing|health\s+plans|types?\s+of\s+(?:plan|scheme)|(?:what|which|list|all|any|different|available|other|your|the)\b[^?.]{0,30}\b(?:plans|schemes|packages))\b/i,
+    // The price of a treatment is not the price of a plan.
+    notRe: /\b(malaria|typhoid|treatment|treat|test|scan|x-?ray|surgery|operation|admission|delivery|caesarean|consultation|bill|charged?|teaching\s+hospital|juth)\b/i,
+    speak:
+      'PLASCHEMA has five plans. First, the Formal Sector Plan, for civil servants and staff of registered organisations: 5 percent of basic salary each month, 1.75 percent from the employee and 3.25 percent from the employer. Second, the Informal Sector Plan, for traders, artisans, farmers and the self-employed: 12,000 naira a year for one person, or 50,000 naira a year for a family of six. Third, the Basic Healthcare Provision Fund, BHCPF, free for vulnerable people. Fourth, the Equity Program, free for the poorest households, pregnant women, children under five, people over 65 and persons with disabilities among them. Fifth, TISHIP, for students of tertiary institutions, who pay a yearly contribution through their school.',
   },
   {
     topic: 'contact_and_hours',
@@ -95,7 +100,7 @@ export function searchPlaschemaInfoFastPath(rawQuery: string): PlaschemaInfoFast
   if (!normalized || NON_INFO_RE.test(normalized)) return null;
 
   for (const entry of INFO_ENTRIES) {
-    if (entry.matchRe.test(normalized)) {
+    if (entry.matchRe.test(normalized) && !entry.notRe?.test(normalized)) {
       return {
         matched: true,
         topic: entry.topic,

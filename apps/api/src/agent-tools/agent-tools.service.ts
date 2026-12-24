@@ -24,6 +24,7 @@
  * Tenant scoping comes from the agent key (see agent-key.guard.ts) and is passed
  * in as organizationId — never read from the request body.
  */
+import { FULL_ANSWER_NOTE } from './full-answers';
 import { reportRegisteredReply, urgentReportReply, spokenReference } from './spoken-replies';
 import { speakableHonours } from './spoken-names';
 import { BadRequestException, HttpException, HttpStatus, Injectable, Logger, OnModuleDestroy, OnModuleInit, Optional } from '@nestjs/common';
@@ -1947,8 +1948,10 @@ export class AgentToolsService implements OnModuleInit, OnModuleDestroy {
               lga: facilityHit.lgaLabel,
               category: facilityHit.categoryLabel,
               facilities: facilityHit.facilities,
+              others: facilityHit.others,
               instruction:
-                'Answer directly from this verified PLASCHEMA accredited facility register. Read out the facility names, addresses, and phone numbers clearly without inventing any extra facilities. ' +
+                'Answer directly from this verified PLASCHEMA accredited facility register. Say the facility names and places clearly without inventing any extra facilities. ' +
+                `${FULL_ANSWER_NOTE} ` +
                 SPOKEN_FORM_INSTRUCTION,
             },
           };
@@ -1963,7 +1966,8 @@ export class AgentToolsService implements OnModuleInit, OnModuleDestroy {
               source: 'fastpath:info',
               topic: infoHit.topic,
               instruction:
-                'Answer directly and concisely from this verified PLASCHEMA policy record. Do not invent extra figures or terms. ' +
+                'Answer directly from this verified PLASCHEMA policy record. Do not invent extra figures or terms. ' +
+                `${FULL_ANSWER_NOTE} ` +
                 SPOKEN_FORM_INSTRUCTION,
             },
           };
@@ -2015,8 +2019,8 @@ export class AgentToolsService implements OnModuleInit, OnModuleDestroy {
         .filter(Boolean);
       // Room for a whole list (every event of a lineup, every commissioner):
       // 1,200 characters stopped part-way through one, and the caller was given
-      // the first few as if they were all. The COMPLETE ANSWERS guardrail paces
-      // a long one on the call.
+      // the first few as if they were all. The COMPLETE ANSWERS guardrail says how
+      // much of a long one is said.
       const passage = relevantPassage(contents, q, SEARCH_KNOWLEDGE_PASSAGE_CHARS);
       if (faq) {
         const combined = combineFaqAndKnowledge(plainSpokenText(faq.answer), passage);
@@ -2027,9 +2031,8 @@ export class AgentToolsService implements OnModuleInit, OnModuleDestroy {
             source: combined === faq.answer.trim() ? 'faq' : 'faq+knowledge',
             instruction:
               'Give the agency answer first, then the further details, all of them. Say every name exactly as written here, ' +
-              'with all its titles and honours. For each event, state the event name, who it is organised by, the date, and the venue ' +
-              '(or say if it is to be announced/confirmed) before moving to the next event. ' +
-              'If there are more than three items, say how many, give two or three at a time (keep each spoken turn under 20 seconds so the phone line stays active), and ask whether to continue. ' +
+              'with all its titles and honours. ' +
+              `${FULL_ANSWER_NOTE} ` +
               SPOKEN_FORM_INSTRUCTION,
           },
         };
@@ -2045,8 +2048,7 @@ export class AgentToolsService implements OnModuleInit, OnModuleDestroy {
             instruction:
               'Say every name exactly as written here, with all its titles before and honours after. Do not shorten or drop any. ' +
               'Give the caller EVERY item and detail here that answers their question — dates, venues, organisers, offices, numbers. ' +
-              'For each event, state the event name, who it is organised by, the date, and the venue (or say if it is to be announced/confirmed) before moving to the next event. ' +
-              'If there are more than three items, say how many there are, give two or three at a time (keep each spoken turn under 20 seconds so the phone line stays active), and ask whether to continue. ' +
+              `${FULL_ANSWER_NOTE} ` +
               SPOKEN_FORM_INSTRUCTION,
           },
         };

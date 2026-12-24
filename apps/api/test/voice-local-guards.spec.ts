@@ -157,8 +157,8 @@ describe('helpers', () => {
     expect(readBackGuard('update-caller-profile', save, 'Where are you calling from?', 'No.')).toEqual({ args: save });
   });
 
-  it('a knowledge answer comes with how to speak it: three at a time, or no answer and a callback offer', () => {
-    expect(knowledgeGuidance({ ok: true, speak: 'Five events…', data: { found: true } })).toMatch(/more than three.*first three.*whether to continue/);
+  it('a knowledge answer comes with how to speak it: all of it at once, or no answer and a callback offer', () => {
+    expect(knowledgeGuidance({ ok: true, speak: 'Five events…', data: { found: true } })).toMatch(/COMPLETE ANSWERS: give every item/);
     // The owner's rule of 29 Nov 2026: the index only; nothing found -> say so and offer the callback, in the same reply.
     expect(knowledgeGuidance({ ok: true, speak: 'Five events…', data: { found: true } })).toMatch(/Answer ONLY from this result; add nothing from your own knowledge/);
     expect(knowledgeGuidance({ ok: true, speak: 'The Commissioner for Health…', data: { found: true } })).toMatch(/different office or topic, do NOT read it aloud — say plainly/);
@@ -513,7 +513,7 @@ describe('the session enforces it', () => {
     await t.say('What events are on in December?');
     await t.s.finish('completed');
     const toolMsg = t.messages().find((x) => x.role === 'tool');
-    expect(JSON.parse(String((toolMsg as any).content)).howToSpeakIt).toMatch(/first three/);
+    expect(JSON.parse(String((toolMsg as any).content)).howToSpeakIt).toMatch(/COMPLETE ANSWERS/);
   });
 
   it('saves the LGA the caller named when the agent moved on to ward and community without saving it', async () => {
