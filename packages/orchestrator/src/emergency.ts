@@ -30,7 +30,9 @@
  * a PROPOSED dependency in the PRD, not a built one). "Responders have been
  * dispatched" said by software that dispatched nobody is the worst possible
  * fabrication on this platform. The reply says an officer has been alerted —
- * which is true, because the thread is escalated — and nothing more.
+ * which is true, because the thread is escalated — and nothing more. On
+ * WhatsApp the thread is NOT escalated (owner, 25 Dec 2026), so there the reply
+ * is advice only and mentions no officer.
  *
  * Local contact numbers are never hardcoded here. A wrong number in an
  * emergency script is worse than none, and only the agency can vouch for
@@ -143,10 +145,37 @@ const TAIL: Record<Language, string> = {
 };
 
 /**
+ * On WhatsApp nobody is alerted and nothing is registered (owner, 25 Dec 2026,
+ * as on the phone line for a medical emergency), so the reply says neither and
+ * asks for no details.
+ */
+const ADVICE_TAIL: Record<Language, string> = {
+  en: "I can't send help myself, so please call 112 first.",
+  pcm: 'I no fit send people come by myself, so abeg call 112 first.',
+  ha: 'Ba zan iya tura masu ceto da kaina ba, don haka ka kira 112 da farko.',
+  ig: 'Enweghị m ike iziga ndị nnapụta, ya mere biko kpọọ 112 mbụ.',
+  yo: 'Èmi fúnra mi kò lè rán olùrànlọ́wọ́, nítorí náà jọ̀wọ́ pe 112 kọ́kọ́.',
+};
+
+/** Somebody ill or hurt. Hausa, Igbo and Yoruba await a native speaker's check. */
+const HOSPITAL: Record<Language, string> = {
+  en: 'Or get to the nearest hospital at once. In an emergency, any PLASCHEMA-accredited hospital must see you without a referral letter.',
+  pcm: 'Or make una reach the nearest hospital sharp sharp. For emergency, any PLASCHEMA hospital must see you without referral letter.',
+  ha: 'Ko kuma ka je asibiti mafi kusa nan take. A lokacin gaggawa ba a buƙatar takardar turawa (referral).',
+  ig: 'Ma ọ bụ gaa ụlọ ọgwụ kacha nso ozugbo. N\'oge mberede, akwụkwọ ntụaka (referral) adịghị mkpa.',
+  yo: 'Tàbí kí o lọ sí ilé ìwòsàn tó sún mọ́ ọ jùlọ lẹ́sẹ̀kẹsẹ̀. Nígbà pàjáwìrì, o kò nílò ìwé ìtọ́kasí (referral).',
+};
+
+/**
  * The reply. `contacts` is the agency's own approved text (one per line, e.g.
  * "Fire Service, Jos: 0803…"), shown verbatim; empty or absent adds nothing.
  */
-export function emergencyReply(lang: Language | null | undefined, contacts?: string | null): string {
+export function emergencyReply(
+  lang: Language | null | undefined,
+  contacts?: string | null,
+  /** `adviceOnly`: no officer was alerted, so none is mentioned. */
+  opts: { adviceOnly?: boolean; kind?: EmergencyKind } = {},
+): string {
   const l: Language = lang && LEAD[lang] ? lang : 'en';
   const lines = (contacts ?? '')
     .split(/\r?\n/)
@@ -155,6 +184,11 @@ export function emergencyReply(lang: Language | null | undefined, contacts?: str
     .slice(0, 12);
   const parts = [LEAD[l]];
   if (lines.length) parts.push(`${CONTACTS_LEAD[l]}\n${lines.map((s) => `• ${s}`).join('\n')}`);
-  parts.push(TAIL[l]);
+  if (opts.adviceOnly) {
+    if (opts.kind === 'medical' || opts.kind === 'accident') parts.push(HOSPITAL[l]);
+    parts.push(ADVICE_TAIL[l]);
+  } else {
+    parts.push(TAIL[l]);
+  }
   return parts.join('\n\n');
 }

@@ -93,10 +93,11 @@ const SERVICE_PROBLEMS = [
   new RegExp(String.raw`\b${PLACE}\b.{0,20}\b(?:has|have|had|get) no ${SUPPLY}\b`, 'i'),
   new RegExp(String.raw`\b(?:ran|run|running|is|are) out of ${SUPPLY}\b`, 'i'),
   /\brefus(?:ed|es|ing) (?:to (?:treat|attend|see|accept|take|give|admit)|(?:my|our|the|his|her) (?:plaschema )?card|(?:me|us|my \w+) (?:treatment|care|drugs))\b/i,
-  new RegExp(String.raw`\b(?:${PLACE}|nurses?|doctors?|staff|they)\b.{0,20}\b(?:charged|collected|demanded) (?:money|me|us|my \w+)\b`, 'i'),
+  new RegExp(String.raw`\b(?:${PLACE}|nurses?|doctors?|staff|they)\b.{0,20}\b(?:(?:charged|collected|demanded) (?:money|me|us|my \w+)|asked (?:me |us |him |her )?(?:for money|to pay))\b`, 'i'),
   /\bcard (?:(?:is|has|does) ?)?(?:not|n'?t)(?: yet)?(?: been)? (?:work(?:ing)?|activated|accepted|ready|printed)\b/i,
 ];
-const isServiceProblem = (text: string) => SERVICE_PROBLEMS.some((r) => r.test(text));
+/** A complaint about a facility or the card, which is PLASCHEMA's to act on. */
+export const isServiceProblem = (text: string) => SERVICE_PROBLEMS.some((r) => r.test(text));
 
 const CATEGORIES: Array<{ category: string; re: RegExp; sensitive?: boolean; priority?: ComplaintClass['priority']; days?: number }> = [
   { category: 'misconduct', re: /\b(bribe|bribery|extort\w*|corrupt\w*|misconduct|harass\w*|asked (me )?for money|demanded money|abuse of office)\b/i, sensitive: true, priority: 'HIGH', days: 14 },

@@ -9,6 +9,7 @@ it.each([
   'They refused to treat my wife at the hospital',
   'The nurse asked me for money before attending to my son',
   'the hospital charged me for drugs',
+  'The hospital asked us to pay before they would see him',
   'My card is not working',
   'Why has my card not been activated?',
   'My PLASCHEMA card has not been activated',

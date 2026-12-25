@@ -261,6 +261,53 @@ describe('questions go to the knowledge base, requests go to the tool', () => {
   });
 });
 
+describe('an emergency on WhatsApp is advised, never reported (owner, 25 Dec 2026)', () => {
+  it.each([
+    'My mother is not breathing',
+    'There is a fire outbreak in my street',
+    'Gunmen attacked our village',
+    'There is a serious accident on the road, people are injured',
+    'please this is an emergency',
+  ])('%j: 112 at once, no officer alerted, nothing registered', async (text) => {
+    const res = await say(text);
+    expect(res.intentDetected).toBe('EMERGENCY');
+    expect(res.replyText).toMatch(/112/);
+    expect(res.replyText).not.toMatch(/officer|flagged|alerted|tell me where/i);
+    expect(res.shouldHandoff).toBe(false);
+    expect(res.handoffReason).toBeUndefined();
+    expect(mockPrisma.ticket.create).not.toHaveBeenCalled();
+  });
+
+  it('somebody ill or hurt is sent to the nearest hospital too, and nobody else is', async () => {
+    expect((await say('My mother is not breathing')).replyText).toMatch(/nearest hospital[\s\S]*without a referral letter/i);
+    expect((await say('Gunmen attacked our village')).replyText).not.toMatch(/hospital/i);
+  });
+
+  it.each([
+    'The hospital refused to treat my mother and she is bleeding heavily',
+    'They refused my card and my wife is unconscious',
+    'The nurse asked for money first and my son is having a seizure',
+  ])('%j: the advice first, and the complaint about the hospital is still registered', async (text) => {
+    const res = await say(text);
+    expect(res.replyText).toMatch(/112[\s\S]*nearest hospital/i);
+    expect(mockPrisma.ticket.create).toHaveBeenCalledTimes(1);
+    expect(res.replyText).toContain(mockPrisma.ticket.create.mock.calls[0][0].data.ticketNumber);
+    expect(res.shouldHandoff).toBe(false);
+  });
+
+  it('the advice still goes out when the complaint cannot be saved, and does not claim it was', async () => {
+    mockPrisma.ticket.create.mockRejectedValue(new Error('database down'));
+    const res = await say('The hospital refused to treat my mother and she is bleeding heavily');
+    expect(res.replyText).toMatch(/112/);
+    expect(res.replyText).not.toMatch(/reference|registered/i);
+  });
+
+  it('a phone call is unchanged', async () => {
+    const res = await new ConversationOrchestrator().processIncomingMessage({ ...ctx(), channel: ChannelType.VOICE }, 'There is a fire outbreak in my street');
+    expect(res.shouldHandoff).toBe(true);
+  });
+});
+
 describe('a greeting is only a greeting', () => {
   it.each(['hello', 'Hi there!', 'Good morning sir', 'hey, good evening', 'Hello, how are you?', 'Hello 👋'])('%j is welcomed', async (text) => {
     expect((await say(text)).intentDetected).toBe('GREETING');
