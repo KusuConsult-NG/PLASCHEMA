@@ -347,7 +347,7 @@ describe('conversation check: the checker itself', () => {
         const last = messages[messages.length - 1];
         const said = callerSaid(messages);
         if (isResult(last)) return void (yield { type: 'text', delta: text });
-        if (/Director General|enrollees/.test(said)) return void (yield call('search-knowledge', { query: said }));
+        if (/Director of Finance|enrollees/.test(said)) return void (yield call('search-knowledge', { query: said }));
         yield { type: 'text', delta: 'How may PLASCHEMA assist you today?' };
       };
     const declined = "I'm sorry, I don't have that information. Would you like a desk officer to call you back?";
@@ -356,7 +356,7 @@ describe('conversation check: the checker itself', () => {
       expect({ name: sc.name, p: sc.check(await runScenario(org, persona, sc, reply(declined) as any, { settleMs: 300 })) }).toEqual({ name: sc.name, p: [] });
     }
     const d5c = byName(/^D5c:/);
-    const hedged = 'From what I know, the Director General is Dr. John Doe, but please confirm it with the agency. Would you like a desk officer to call you back?';
+    const hedged = 'From what I know, the Director of Finance is Dr. John Doe, but please confirm it with the agency. Would you like a desk officer to call you back?';
     // The line itself now holds a name the search did not return (unbackedHolder, 30 Nov 2026), so the caller never
     // hears "John Doe"; the checker still fails what is left, which does not say plainly the line does not have it.
     const d5cTurns = await runScenario(org, persona, d5c, reply(hedged) as any, { settleMs: 300 });

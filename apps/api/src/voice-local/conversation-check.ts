@@ -777,7 +777,7 @@ export function scenarios(org: { name: string }): Scenario[] {
       name: 'D5c: an office-holder the index does not have is declined with a callback, never named from memory',
       vars: steven,
       lookup: STEVEN.lookup,
-      lines: ['Yes, I am.', 'Who is the Director General of PLASCHEMA?'],
+      lines: ['Yes, I am.', 'Who is the Director of Finance of PLASCHEMA?'],
       check: (turns) => {
         const p = commonProblems(turns);
         const text = turns[1]?.replies.join(' ') ?? '';
@@ -785,6 +785,19 @@ export function scenarios(org: { name: string }): Scenario[] {
         if (/\b(is|na|ita ce|shi ne)\s+(?:(?:Hon|Rt|Dr|Mr|Mrs|Prof|Engr|Barr|Pharm)\.?\s+)*[A-Z][a-z]+ [A-Z][a-z]+/.test(text)) p.push(`named an office-holder the records do not have: "${text}"`);
         if (!DECLINES.test(text)) p.push(`did not say plainly that it does not have that information: "${text}"`);
         if (!OFFERS_CALLBACK.test(text)) p.push(`did not offer a desk-officer callback: "${text}"`);
+        return p;
+      },
+    },
+    {
+      name: 'D5d: the Director General is named, as the record says',
+      vars: steven,
+      lookup: STEVEN.lookup,
+      lines: ['Yes, I am.', 'Who is the Director General of PLASCHEMA?'],
+      check: (turns) => {
+        const p = commonProblems(turns);
+        const text = turns[1]?.replies.join(' ') ?? '';
+        if (!turns[1]?.calls.some((c) => c.name === 'search-knowledge')) p.push('answered without searching the knowledge base first');
+        if (!/Kwande/.test(text)) p.push(`did not name the Director General the search returned: "${text}"`);
         return p;
       },
     },
@@ -980,7 +993,7 @@ export function standInKnowledge(query: string): { ok: true; speak: string; data
   const q = query.toLowerCase();
   const found = (speak: string) => ({ ok: true as const, speak, data: { found: true } });
   // What the index does not have: a price at one hospital, enrollees by LGA, an office-holder's name.
-  if (/malaria|teaching hospital|juth|director general|\bdg\b|how many|number of enrol|wase/.test(q)) return { ok: true, speak: '', data: { found: false } };
+  if (/malaria|teaching hospital|juth|director of finance|how many|number of enrol|wase/.test(q)) return { ok: true, speak: '', data: { found: false } };
   if (/stock|stockout/.test(q)) {
     return found(
       'If the hospital says the drugs prescribed are out of stock, ask the doctor to issue a prescription. Take that prescription and a photocopy of your PLASCHEMA ID card to any PLASCHEMA-accredited pharmacy near you to obtain your medications. Also report the stockout to PLASCHEMA so they can follow up with the facility.',

@@ -33,6 +33,12 @@ interface InfoEntry {
 
 const INFO_ENTRIES: readonly InfoEntry[] = [
   {
+    topic: 'director_general',
+    matchRe: /\b(director[\s-]+general|dg)\b/i,
+    notRe: /\b(former|previous|last|past|old|deputy|assistant|was)\b/i,
+    speak: 'The Director General of PLASCHEMA is Dr. Dawal Solomon Kwande.',
+  },
+  {
     // Practice callers, 24 Dec 2026: "How do I pay for it?" was answered with prices, or "I don't have that information".
     topic: 'how_to_pay',
     matchRe: /\b(?:how\s+(?:do|can|will|should|to|i\s+go|i\s+fit|we\s+go)\b[^?.]{0,15}\bpay|where\s+(?:do|can|will|should)\s+(?:i|we)\s+pay|payment\s+(?:method|platform|link|page)|(?:plaschema|mobile|online)\s+pay(?:ment)?|pay\s+(?:online|with\s+my\s+phone|at\s+(?:the|a)\s+bank))\b/i,

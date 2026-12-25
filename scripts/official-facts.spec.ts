@@ -23,6 +23,7 @@ it.each([
   ['an email', 'Write to help@plaschema.pl.gov.ng.', /help@/],
   ['the old email', 'Write to info@plaschema.pl.gov.ng.', /info@plaschema\.pl/],
   ['the old enrolment figure', 'There are 327,998 people enrolled.', /327,998/],
+  ['an official', 'The Director General is Dr. John Doe.', /John Doe/],
   ['a website', 'Visit https://plaschema.gov.ng today.', /plaschema\.gov\.ng/],
   ['office hours', 'We open from 9:00 AM.', /9:00 AM/],
   ['the number of facilities', 'There are over 400 accredited healthcare facilities.', /400/],
@@ -34,6 +35,7 @@ it.each([
   'The Informal Sector Plan costs ₦12,000 for one person or 50,000 naira for a family.',
   '1.75% from you and 3.25 percent from your employer, 5% in all.',
   'There are about 200 accredited facilities. PLASCHEMA has five plans.',
+  'The Director General of PLASCHEMA is Dr. Dawal Solomon Kwande.',
   'More than 500,000 people are enrolled. Students pay from 5,000 naira a year.',
   'Call 0700-700-1111 or 0700-257-4222, or +234 700 700 1111, Monday to Friday, 8:00 AM to 4:00 PM.',
 ])('passes what is in it: %s', (text) => expect(wrong(text)).toBe(''));

@@ -80,14 +80,15 @@ function checkText(where, text, { facts }) {
   for (const m of text.matchAll(/\b\d{1,2}(?::\d{2})? ?[AP]M\b/g)) if (!hours.has(m[0])) say('the hour', m[0], [...hours].join(' to '));
   for (const m of text.matchAll(/\b(\d{2,4})\+?\s*(?:\*\*)?(?:(?:accredited|healthcare|health) )*(?:facilities|providers|hospitals)\b/gi)) if (Number(m[1]) !== facts.facilities.about) say('the number of facilities', m[0], `about ${facts.facilities.about}`);
   for (const m of text.matchAll(/\b(\d{2,3},\d{3})\+? (?:people|enrol+ees|citizens|members)\b/gi)) if (number(m[1]) !== enrolled.moreThan) say('the number enrolled', m[0], `more than ${enrolled.moreThan}`);
+  for (const m of text.matchAll(/\bDirector[- ]General\b[^.?!\n]{0,40}?\b(?:is|:)\**\s*((?:Dr|Mr|Mrs|Ms|Prof|Pharm|Barr|Engr|Hon)\.? [A-Z][\w'’-]+(?: [A-Z][\w'’-]+)*)/g)) if (!facts.leadership.some((l) => l.name === m[1])) say('the Director General', m[1], facts.leadership.map((l) => l.name).join(', '));
   for (const m of text.matchAll(/\b(zero|one|two|three|four|six|seven|eight|nine|ten|\d) (?:(?:main|distinct|different|health|healthcare) )+plans\b/gi)) say('the number of plans', m[0], `${COUNTS[plans.length]}`);
   return out;
 }
 
 /** Facts that say neither where they came from nor why there is no source yet. */
 function unsourced({ facts }) {
-  const { plans, medicines, documents, contacts, times, enrolled, facilities } = facts;
-  const all = [...plans.map((p) => [p.name, p]), ['medicines', medicines], ['documents', documents], ['times', times], ['enrolled', enrolled], ['facilities', facilities], ...Object.entries(contacts)];
+  const { plans, medicines, documents, contacts, times, enrolled, facilities, leadership } = facts;
+  const all = [...plans.map((p) => [p.name, p]), ['medicines', medicines], ['documents', documents], ['times', times], ['enrolled', enrolled], ['facilities', facilities], ...leadership.map((l) => [l.role, l]), ...Object.entries(contacts)];
   return all.filter(([, f]) => !f.source && !f.awaitingSource).map(([what]) => `${what} has no source: say where it comes from, or why there is none yet in awaitingSource`);
 }
 

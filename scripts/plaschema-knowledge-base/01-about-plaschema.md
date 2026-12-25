@@ -30,6 +30,7 @@ PLASCHEMA has **about 200 accredited facilities** across all **17 Local Governme
 
 ## Key Officials
 
+- **Director General:** Dr. Dawal Solomon Kwande
 - **Director of Operations** — Oversees general operations
 - **Director of Health Services, Standards and Quality Control** — Handles provider quality and grievances
 

@@ -22,6 +22,8 @@ it.each([
   ['What is not covered?', /Cosmetic/],
   ['How many people are enrolled?', /more than 500,000/i],
   ['How many hospitals are accredited?', /about 200/],
+  ['Who is the Director General of PLASCHEMA?', /^The Director General of PLASCHEMA is Dr\. Dawal Solomon Kwande/],
+  ['What is the name of your DG?', /Dawal Solomon Kwande/],
   ['What is your email address?', /info@plaschema\.gov\.ng/],
   ['How do I renew my plan?', /once a year[\s\S]*enrollments\.plaschema\.app/],
   ['Can I change my hospital?', /at enrollment renewal/],
@@ -44,4 +46,8 @@ it('the answer to the question asked comes first', () => {
 
 it('asking which facilities there are still gets the directory', () => {
   for (const q of ['Which accredited hospitals do you have?', 'How do I find an accredited hospital near me?']) expect(answer(q)).toMatch(/17 LGAs/);
+});
+
+it('an office-holder the record does not name is not answered with the Director General', () => {
+  for (const q of ['Who is the Director of Finance?', 'Who was the former Director General?', 'Who is the deputy Director General?']) expect(searchPlaschemaInfoFastPath(q)?.speak ?? '').not.toMatch(/Kwande/);
 });
