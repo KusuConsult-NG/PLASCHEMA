@@ -82,6 +82,22 @@ export interface ComplaintClass {
   serviceDays: number;
 }
 
+/**
+ * What enrollees report about their cover, in their own words. Tighter than the
+ * `health` words below: "My doctor said I should not eat salt" reports nothing.
+ */
+const PLACE = String.raw`(?:hospital|clinic|health cent(?:er|re)|facility|pharmacy|dispensary|phc)`;
+const SUPPLY = String.raw`(?:drugs?|medicines?|medication|doctors?|nurses?|staff|lab|laboratory)`;
+const SERVICE_PROBLEMS = [
+  new RegExp(String.raw`\b(?:no|not enough) ${SUPPLY}\b.{0,30}\b${PLACE}\b`, 'i'),
+  new RegExp(String.raw`\b${PLACE}\b.{0,20}\b(?:has|have|had|get) no ${SUPPLY}\b`, 'i'),
+  new RegExp(String.raw`\b(?:ran|run|running|is|are) out of ${SUPPLY}\b`, 'i'),
+  /\brefus(?:ed|es|ing) (?:to (?:treat|attend|see|accept|take|give|admit)|(?:my|our|the|his|her) (?:plaschema )?card|(?:me|us|my \w+) (?:treatment|care|drugs))\b/i,
+  new RegExp(String.raw`\b(?:${PLACE}|nurses?|doctors?|staff|they)\b.{0,20}\b(?:charged|collected|demanded) (?:money|me|us|my \w+)\b`, 'i'),
+  /\bcard (?:(?:is|has|does) ?)?(?:not|n'?t)(?: yet)?(?: been)? (?:work(?:ing)?|activated|accepted|ready|printed)\b/i,
+];
+const isServiceProblem = (text: string) => SERVICE_PROBLEMS.some((r) => r.test(text));
+
 const CATEGORIES: Array<{ category: string; re: RegExp; sensitive?: boolean; priority?: ComplaintClass['priority']; days?: number }> = [
   { category: 'misconduct', re: /\b(bribe|bribery|extort\w*|corrupt\w*|misconduct|harass\w*|asked (me )?for money|demanded money|abuse of office)\b/i, sensitive: true, priority: 'HIGH', days: 14 },
   { category: 'security', re: /\b(security|insecurity|thieves|theft|robbery|attack|cult(ists)?|gunmen|kidnap\w*|vigilante)\b/i, sensitive: true, priority: 'HIGH', days: 3 },
@@ -103,6 +119,7 @@ export function classifyComplaint(text: string): ComplaintClass {
       return { category: c.category, sensitive: !!c.sensitive, priority: c.priority ?? 'MEDIUM', serviceDays: c.days ?? 14 };
     }
   }
+  if (isServiceProblem(text)) return { category: 'health', sensitive: false, priority: 'HIGH', serviceDays: 7 };
   return { category: 'other', sensitive: false, priority: 'MEDIUM', serviceDays: 14 };
 }
 
@@ -114,5 +131,6 @@ export function wantsAnonymity(text: string): boolean {
 /** Is this message a report that should become a case? */
 export function looksLikeComplaint(text: string): boolean {
   if (/\b(file a complaint|make a complaint|lodge a complaint|i want to complain|report (a|an|the)\b|complaint|petition)\b/i.test(text)) return true;
+  if (isServiceProblem(text)) return true;
   return CATEGORIES.slice(0, 8).some((c) => c.re.test(text)) && /\b(there is|there's|we have|our|my|in (our|my)|since|for (\d+|two|three|many) (days|weeks|months))\b/i.test(text);
 }
