@@ -49,5 +49,30 @@ it('asking which facilities there are still gets the directory', () => {
 });
 
 it('an office-holder the record does not name is not answered with the Director General', () => {
-  for (const q of ['Who is the Director of Finance?', 'Who was the former Director General?', 'Who is the deputy Director General?']) expect(searchPlaschemaInfoFastPath(q)?.speak ?? '').not.toMatch(/Kwande/);
+  for (const q of ['Who is the Director of Finance?', 'Who was the former Director General?', 'Who is the deputy Director General?', 'Who is the Director General of NHIA?', 'Who is the DG for NAFDAC?', 'Who was the DG before this one?', 'Who is the head of the hospital?', 'Who is in charge of Plateau Specialist Hospital?', 'I want to speak to the Director General', 'I want to report the DG', 'Who appointed the DG?', "What is the DG's phone number?"]) expect(searchPlaschemaInfoFastPath(q)?.speak ?? '').not.toMatch(/Kwande/);
+});
+
+it('the Director General is named however the question is put', () => {
+  for (const q of ['Who is the Director General?', 'who be the DG for PLASCHEMA', 'What is the name of the head of PLASCHEMA?', 'Who is in charge of PLASCHEMA?', 'Who heads your agency?', 'Who is your boss?', 'DG of PLASCHEMA', 'Tell me the name of the Director-General', 'Wanene shugaban PLASCHEMA?'])
+    expect({ q, said: searchPlaschemaInfoFastPath(q)?.speak ?? '' }).toEqual({ q, said: expect.stringMatching(/Dawal Solomon Kwande/) });
+});
+
+// The official website's plan table and FAQs (owner, 25 Dec 2026: "use what is on the document or website").
+it.each([
+  ['Is maternity covered on the student plan?', /does not cover maternity or dental/i],
+  ['Is there a plan for secondary school students?', /secondary/],
+  ['Is dental covered?', /Dental care is covered on the Formal Sector Plan and the family plan/],
+  ['Do you cover eyeglasses?', /eye care on the Formal Sector Plan and the student plan/i],
+  ['Does the informal plan cover dental?', /dental care.*family/i],
+  ['How do I pay?', /cash.*PLASCHEMA office/i],
+  ['What time do you close?', /8:00 AM to 4:00 PM/],
+  ['Are you open on Saturday?', /Monday to Friday/],
+  ['What is your address in Jos?', /headquarters is in Jos/],
+  ['I am 70 years old, is it free?', /over 65/],
+  ['My mother is 72, is there a free plan for her?', /over 65/],
+  ['I am a pensioner, which plan can I join?', /over 65/],
+])('"%s" is answered from the website or the documents', (q, right) => expect(searchPlaschemaInfoFastPath(q)?.speak ?? '').toMatch(right));
+
+it('the opening hours of a hospital are not given as the office\'s', () => {
+  for (const q of ['What time does the hospital close?', 'Is the clinic open on Saturday?']) expect(answer(q)).not.toMatch(/8:00 AM to 4:00 PM/);
 });

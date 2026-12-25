@@ -8,7 +8,7 @@
 A: PLASCHEMA stands for the Plateau State Contributory Healthcare Management Agency. It is the government agency responsible for implementing the Contributory Healthcare Scheme in Plateau State, Nigeria, to provide affordable and accessible healthcare for all residents.
 
 **Q: Who can enroll in PLASCHEMA?**
-A: Any resident of Plateau State can enroll. There are plans for formal sector employees, informal sector workers (traders, artisans, farmers, etc.), vulnerable populations (BHCPF), and the poorest groups (Equity Program). Students in tertiary institutions can enroll via TISHIP.
+A: Any resident of Plateau State can enroll. There are plans for formal sector employees, informal sector workers (traders, artisans, farmers, etc.), vulnerable populations (BHCPF), and the poorest groups (Equity Program). Students in tertiary and secondary institutions can enroll via TISHIP, the student plan.
 
 **Q: Is PLASCHEMA only for Plateau State indigenes?**
 A: No. Any resident living and working in Plateau State can enroll, regardless of their state of origin.

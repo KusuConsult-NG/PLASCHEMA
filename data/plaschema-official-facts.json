@@ -5,7 +5,7 @@
     { "name": "Informal Sector Plan", "for": "traders, artisans, farmers and the self-employed", "individualNairaPerYear": 12000, "familyNairaPerYear": 50000, "family": "the principal, a spouse and up to four biological children under 18", "source": "https://enrollments.plaschema.app/pay/informal, read 24 Dec 2026" },
     { "name": "Basic Healthcare Provision Fund (BHCPF)", "for": "vulnerable people", "cost": "free", "source": "https://plaschema.pl.gov.ng/health-plans, read 24 Dec 2026" },
     { "name": "Equity Program", "for": "the poorest households, pregnant women, children under five, people over 65 and persons with disabilities among them", "cost": "free", "source": "https://plaschema.pl.gov.ng/health-plans, read 24 Dec 2026" },
-    { "name": "TISHIP", "for": "students of tertiary institutions", "cost": "a yearly contribution, paid through the school", "fromNairaPerYear": 5000, "source": "https://plaschema.pl.gov.ng/health-plans (Student Plan), read 25 Dec 2026; owner, 25 Dec 2026: use what the website says" }
+    { "name": "TISHIP", "for": "students of tertiary and secondary institutions", "notCovered": ["maternity", "dental"], "cost": "a yearly contribution, paid through the school", "fromNairaPerYear": 5000, "source": "https://plaschema.pl.gov.ng/health-plans (Student Plan), read 25 Dec 2026; owner, 25 Dec 2026: use what the website says" }
   ],
   "medicines": { "enrolleePercent": 10, "schemePercent": 90, "applies": "only where cost-sharing applies to a medicine; covered medicines are otherwise given at no cost", "source": "The material this service was set up with; owner, 25 Dec 2026: use what the documents say" },
   "documents": { "items": ["passport photograph", "valid ID card", "National Identification Number", "proof of residence", "birth certificates for children"], "source": "https://plaschema.pl.gov.ng/faqs (ID, photograph, proof of residence), read 24 Dec 2026; NIN and birth certificates from the material this service was set up with" },
@@ -17,6 +17,8 @@
   },
   "times": { "enrolmentWorkingDays": "1–3", "complaintAcknowledgedHours": 24, "complaintResolvedWorkingDays": "5–10", "awaitingSource": "From the material this service was set up with. Not found on any official page." },
   "enrolled": { "moreThan": 500000, "source": "https://plaschema.pl.gov.ng (home and about pages), read 25 Dec 2026; owner, 25 Dec 2026" },
+  "extraCover": { "dental": ["Formal Sector Plan", "Informal Sector Plan, family"], "eye": ["Formal Sector Plan", "TISHIP"], "yearlyHealthCheck": "every plan", "source": "https://plaschema.pl.gov.ng/health-plans, Benefits Comparison, read 25 Dec 2026" },
+  "payment": { "online": ["card", "bank transfer"], "offices": "cash", "source": "https://plaschema.pl.gov.ng/faqs, read 25 Dec 2026" },
   "facilities": { "about": 200, "source": "https://plaschema.pl.gov.ng/news/200-healthcare-facilities-now-accredited, 26 Nov 2026; owner, 25 Dec 2026. The register the line searches (data/plaschema-facilities.json) names 181 of them." },
   "leadership": [
     { "role": "Director General", "name": "Dr. Dawal Solomon Kwande", "source": "https://plaschema.pl.gov.ng/about, read 25 Dec 2026; owner, 25 Dec 2026" }

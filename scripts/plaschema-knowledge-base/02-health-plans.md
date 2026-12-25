@@ -2,7 +2,7 @@
 
 ## Overview
 
-PLASCHEMA offers five health plans: the Formal Sector Plan, the Informal Sector Plan, the Basic Healthcare Provision Fund (BHCPF), the Equity Program, and TISHIP for students of tertiary institutions. Each is for people in different circumstances.
+PLASCHEMA offers five health plans: the Formal Sector Plan, the Informal Sector Plan, the Basic Healthcare Provision Fund (BHCPF), the Equity Program, and TISHIP, the student plan, for students of tertiary and secondary institutions. Each is for people in different circumstances.
 
 ---
 
@@ -42,7 +42,7 @@ Traders, artisans, farmers, transport workers, market vendors, self-employed ind
 - **₦50,000 per family of 6 per year** (principal + spouse + up to 4 biological children under 18)
 
 **Payment Method:**
-Pay online via the **PLASCHEMA Pay** digital platform at **https://enrollments.plaschema.app/pay/informal**
+Pay online via the **PLASCHEMA Pay** digital platform at **https://enrollments.plaschema.app/pay/informal**, by card or bank transfer. PLASCHEMA offices also take cash.
 
 **Key Benefits:**
 - Access to accredited healthcare providers across Plateau State
@@ -127,6 +127,14 @@ Eligibility is determined by community-based targeting. Contact the PLASCHEMA he
 
 ---
 
+## Dental care, eye care and health checks
+
+- **Dental care:** covered on the Formal Sector Plan and on the family cover of the Informal Sector Plan. Not covered for one person on the Informal Sector Plan, for students, or under BHCPF and the Equity Program.
+- **Eye care:** covered on the Formal Sector Plan and the student plan only.
+- **Yearly health check:** covered on every plan.
+
+---
+
 ## How to Enroll (General Steps)
 
 1. **Choose Your Plan** — Select the plan that fits your situation
@@ -148,12 +156,13 @@ Eligibility is determined by community-based targeting. Contact the PLASCHEMA he
 
 ## 5. TISHIP — Tertiary Institutions Social Health Insurance Programme
 
-**Who is it for?** Students in accredited tertiary institutions in Plateau State (universities, polytechnics, colleges of education).
+**Who is it for?** Students in tertiary and secondary institutions in Plateau State (universities, polytechnics, colleges of education and secondary schools).
 
 **How it works:**
 - Registration is handled through the institution's health centre
 - Student plans start from **₦5,000 a year**; your institution's health office gives the exact amount
-- Coverage includes basic outpatient services, essential medicines, and referrals
+- Coverage includes outpatient care, hospital admission, emergency care, prescribed medicines, referrals, eye care and a yearly health check
+- Maternity and dental care are not included
 - Students receive a health insurance ID card upon enrollment
 
 Contact your school's health centre or call PLASCHEMA at **0700-700-1111** for more details.
