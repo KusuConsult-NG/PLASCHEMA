@@ -381,15 +381,31 @@ function escapeRe(s: string): string {
 }
 
 export function resolvePlateauLocation(query: string): ResolvedLocation {
-  const q = String(query ?? '').toLowerCase().replace(/’/g, "'");
+  const q = String(query ?? '')
+    .toLowerCase()
+    .replace(/’/g, "'")
+    // "Langtang North and South", "Jos North or East": both named, the second without its first word.
+    .replace(/\b(jos|langtang) (north|south|east)((?:\s*,\s*|\s+(?:and|or)\s+)(?:north|south|east)\b)+/g, (all, town) => all.replace(/\b(north|south|east)\b/g, `${town} $1`).replace(`${town} ${town}`, town));
   if (!q.trim()) return { lgas: [], community: null, ambiguousJos: false };
 
-  // 1. Direct canonical LGA match (longest names first so "Jos North" beats "Jos")
-  const sortedLgas = [...PLATEAU_CANONICAL_LGAS].sort((a, b) => b.length - a.length);
-  for (const lga of sortedLgas) {
-    if (new RegExp(`\\b${escapeRe(lga.toLowerCase())}\\b`, 'i').test(q)) {
-      return { lgas: [lga], community: null, ambiguousJos: false };
-    }
+  // 1. Every LGA named, and the LGA of every community named besides, in the order they were said. Only the
+  // longest-named LGA was taken: "Bokkos first, then Qua'an Pan and Langtang South" was answered for one of the
+  // three (practice caller, 24 Dec 2026).
+  let rest = q;
+  const at = new Map<string, number>();
+  const take = (words: string, lga: string): boolean => {
+    const m = new RegExp(`\\b${escapeRe(words)}\\b`).exec(rest);
+    if (!m) return false;
+    at.set(lga, Math.min(at.get(lga) ?? Infinity, m.index));
+    rest = rest.replace(new RegExp(`\\b${escapeRe(words)}\\b`, 'g'), (w) => ' '.repeat(w.length));
+    return true;
+  };
+  for (const lga of [...PLATEAU_CANONICAL_LGAS].sort((a, b) => b.length - a.length)) take(lga.toLowerCase(), lga);
+  const lgaNamed = at.size > 0;
+  // Short community names are also words ("fan", "du", "chip"): alone they are looked at below, never added to others.
+  for (const comm of Object.keys(COMMUNITY_TO_LGA).filter((c) => c.length > 4).sort((a, b) => b.length - a.length)) take(comm, COMMUNITY_TO_LGA[comm]);
+  if (lgaNamed || at.size > 1) {
+    return { lgas: [...at].sort((a, b) => a[1] - b[1]).map(([lga]) => lga), community: null, ambiguousJos: false };
   }
 
   // 2. Community / ward match (longest first)
@@ -415,6 +431,12 @@ export function resolvePlateauLocation(query: string): ResolvedLocation {
   }
 
   return { lgas: [], community: null, ambiguousJos: false };
+}
+
+/** Every community in the sentence, as said (short names, which are also words, left out). */
+export function communitiesNamed(query: string): string[] {
+  const q = String(query ?? '').toLowerCase().replace(/’/g, "'");
+  return Object.keys(COMMUNITY_TO_LGA).filter((c) => c.length > 4 && new RegExp(`\\b${escapeRe(c)}\\b`).test(q));
 }
 
 /** Whether these words are a community, ward or LGA on PLASCHEMA's map: how a place is known when recognition writes no capitals (Hausa). */

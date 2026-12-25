@@ -68,6 +68,21 @@ describe('a reply OpenAI fails because it is busy is asked once more', () => {
       expect(r.events).toEqual([{ type: 'text', delta: 'Hello.' }]);
     }
   });
+  // PLASCHEMA's practice callers, same day: five at once filled the allowance for longer than one retry, and calls were lost.
+  it('still over the limit: asked up to four times in all, then it fails', async () => {
+    const http = () => new Response(JSON.stringify({ error: { code: 'rate_limit_exceeded', message: limited } }), { status: 429 });
+    const inStream = () => sse({ type: 'response.failed', response: { error: { code: 'rate_limit_exceeded', message: limited } } });
+    for (const busy of [http, inStream]) {
+      const ok = fetchSeq(busy, busy, busy, () => sse(text('Hello.'), done));
+      const r = await drain(streamChat(MSGS, [], new AbortController().signal, ok));
+      expect(r.error).toBeNull();
+      expect(ok).toHaveBeenCalledTimes(4);
+      const never = fetchSeq(busy);
+      const f = await drain(streamChat(MSGS, [], new AbortController().signal, never));
+      expect(f.error?.message).toMatch(/rate.limit/i);
+      expect(never).toHaveBeenCalledTimes(4);
+    }
+  }, 20_000);
   it('no credit left, or a wait too long for a caller: not asked again', async () => {
     for (const [code, message] of [['insufficient_quota', 'You exceeded your current quota.'], ['rate_limit_exceeded', 'Please try again in 20s.']]) {
       const f = fetchSeq(() => new Response(JSON.stringify({ error: { code, message } }), { status: 429 }));

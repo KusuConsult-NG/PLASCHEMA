@@ -62,6 +62,8 @@ exten => s,1,NoOp(Inbound from PBX: caller=${CALLERID(num)} dialled=${EXTEN})
  same => n,GotoIf($["${LVO:0:9}" = "transfer "]?human-transfer)
  same => n,GotoIf($["${LVO}" = "fallback"]?unavailable)
  same => n,GotoIf($["${LVO}" = "unknown"]?unavailable)
+ ; Nothing back: the API died with the call. The caller hears the message, never a bare hang-up.
+ same => n,GotoIf($["${LVO}" = ""]?unavailable)
  same => n,Hangup()
 
  ; ── Live human agent takeover (PBX extension / forwarding number) ────────

@@ -210,11 +210,17 @@ const TRANSIENT_LLM_STATUSES = new Set([500, 502, 503, 504]);
 /** Codes OpenAI sends in a failed stream when the fault is on its side, and asking again may well succeed. */
 const PROVIDER_BUSY_CODES = new Set(['server_is_overloaded', 'server_error']);
 const BUSY_RETRY_WAIT_MS = 300;
+/** A full per-minute allowance frees a little at a time: asked up to this often, for no longer than a caller will wait. */
+const LIMITED_TRIES = 4;
+const LIMITED_MAX_MS = 5_000;
 
 /** A reply the provider gave up on because it was overloaded, over its per-minute limit, or failed on its side. */
 class ProviderBusyError extends Error {
-  constructor(readonly code: string, message: string) {
+  /** Set when it was the per-minute allowance: how long to wait before asking again. */
+  readonly limitedMs: number | null;
+  constructor(readonly code: string, message: string, detail = message) {
     super(message);
+    this.limitedMs = rateLimitWaitMs(detail);
   }
 }
 
@@ -471,11 +477,12 @@ async function* streamResponses(
   if (!res.ok && !signal.aborted) {
     const status = res.status;
     const text = await res.text().catch(() => '');
-    const limited = status === 429 ? rateLimitWaitMs(text) : null;
-    if (TRANSIENT_LLM_STATUSES.has(status) || limited !== null) {
+    // Over the per-minute allowance: streamChat asks again, more than once.
+    if (status === 429 && rateLimitWaitMs(text) !== null) throw new ProviderBusyError('rate_limit_exceeded', `Language model refused (HTTP 429) ${text.slice(0, 200)}`, text);
+    if (TRANSIENT_LLM_STATUSES.has(status)) {
       // eslint-disable-next-line no-console
       console.warn(`voice_local_llm_retry status=${status} model=${model} reason=${text.replace(/\s+/g, ' ').slice(0, 120)}`);
-      await waitAbortable(limited ?? BUSY_RETRY_WAIT_MS, signal);
+      await waitAbortable(BUSY_RETRY_WAIT_MS, signal);
       if (!signal.aborted) res = await doFetch();
     } else {
       res = new Response(text, { status, statusText: res.statusText });
@@ -574,6 +581,8 @@ export async function* streamChat(
   if (!apiKey) throw new Error('No language model key is configured');
   const model = voiceModel();
   const ms = llmStallMs();
+  const started = Date.now();
+  let limitedTimes = 0;
   for (let attempt = 1; ; attempt++) {
     let yielded = false;
     let refused = false;
@@ -598,10 +607,21 @@ export async function* streamChat(
         }
         throw new Error(`Language model stalled: nothing for ${ms} ms`);
       }
-      if (err instanceof ProviderBusyError && !yielded && attempt === 1 && !signal.aborted) {
+      if (err instanceof ProviderBusyError && err.limitedMs !== null && !yielded && !signal.aborted) {
+        // A little longer each time, so that calls turned away together do not all come back together.
+        const pause = err.limitedMs + limitedTimes * BUSY_RETRY_WAIT_MS;
+        if (++limitedTimes < LIMITED_TRIES && Date.now() - started + pause < LIMITED_MAX_MS) {
+          // eslint-disable-next-line no-console
+          console.warn(`voice_local_llm_busy_retry model=${model} code=${err.code} try=${limitedTimes} wait_ms=${pause}`);
+          await waitAbortable(pause, signal);
+          // Not one of the tries a stalled or refused reply has.
+          attempt--;
+          if (!signal.aborted) continue;
+        }
+      } else if (err instanceof ProviderBusyError && !yielded && attempt === 1 && !signal.aborted) {
         // eslint-disable-next-line no-console
         console.warn(`voice_local_llm_busy_retry model=${model} code=${err.code}`);
-        await waitAbortable(rateLimitWaitMs(err.message) ?? BUSY_RETRY_WAIT_MS, signal);
+        await waitAbortable(BUSY_RETRY_WAIT_MS, signal);
         if (!signal.aborted) continue;
       }
       throw err;

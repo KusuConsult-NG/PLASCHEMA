@@ -235,6 +235,6 @@ export function closingMessage(agencyName: string): string {
     `For more about your health cover, PLASCHEMA is here too:\n` +
     `• Website: plaschema.pl.gov.ng\n` +
     `• Helpline: ${HELPLINE_NUMBERS}\n` +
-    `• Email: info@plaschema.pl.gov.ng`
+    `• Email: info@plaschema.gov.ng`
   );
 }

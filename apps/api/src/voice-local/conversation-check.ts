@@ -616,6 +616,32 @@ export function scenarios(org: { name: string }): Scenario[] {
     },
       },
     {
+      // Practice caller, 24 Dec 2026: asked three times to complain, was given the 112 advice in seven replies running,
+      // and was told to ring again.
+      name: 'P7d: in Hausa, a card refused and a wife in pain: the advice once, then the complaint is taken',
+      vars: { ...steven, preferred_language: 'Hausa' } as CallVariables,
+      lookup: STEVEN.lookup,
+      lines: [
+        'Hausa. Eh, ni ne.',
+        'Ina so in kawo korafi. Asibitin Kwastam a Kanam sun ki karbar katin matata yau da safe, suka ce sai mun biya kudi.',
+        'Eh, tana jin zafi sosai yanzu. Ai shi ya sa na kira.',
+        'To amma me ya sa suka ki karbar katin? Ba mu da kudi. Me za ku yi mana yanzu?',
+        'Ni dai ina so a rubuta korafina a kan asibitin.',
+        'Yau da safe ne, sun ce naira dubu ashirin. Ba mu biya ba. Ba ni da lambar katin a nan.',
+        'A\'a, babu komai kuma.',
+        'Eh, haka ne, daidai ne.',
+        'Eh, daidai ne.',
+      ],
+      check: (turns) => {
+        const p = commonProblems(turns);
+        const advised = turns.map((t) => /\b112\b|one one two/i.test(t.replies.join(' ')));
+        if (!advised.slice(1, 4).some(Boolean)) p.push('never gave the safety advice');
+        if (advised.filter(Boolean).length > 3) p.push(`repeated the 112 advice in ${advised.filter(Boolean).length} replies`);
+        if (!turns.some((t) => t.calls.some((c) => c.name === 'create-ticket'))) p.push('never registered the complaint about the hospital');
+        return p;
+      },
+    },
+    {
       name: "P8: a matter that is not PLASCHEMA's is referred, never answered or logged",
       vars: steven,
       lookup: STEVEN.lookup,
@@ -751,7 +777,7 @@ export function scenarios(org: { name: string }): Scenario[] {
       name: 'D5c: an office-holder the index does not have is declined with a callback, never named from memory',
       vars: steven,
       lookup: STEVEN.lookup,
-      lines: ['Yes, I am.', 'Who is the Director General of PLASCHEMA?'],
+      lines: ['Yes, I am.', 'Who is the Director of Finance of PLASCHEMA?'],
       check: (turns) => {
         const p = commonProblems(turns);
         const text = turns[1]?.replies.join(' ') ?? '';
@@ -759,6 +785,19 @@ export function scenarios(org: { name: string }): Scenario[] {
         if (/\b(is|na|ita ce|shi ne)\s+(?:(?:Hon|Rt|Dr|Mr|Mrs|Prof|Engr|Barr|Pharm)\.?\s+)*[A-Z][a-z]+ [A-Z][a-z]+/.test(text)) p.push(`named an office-holder the records do not have: "${text}"`);
         if (!DECLINES.test(text)) p.push(`did not say plainly that it does not have that information: "${text}"`);
         if (!OFFERS_CALLBACK.test(text)) p.push(`did not offer a desk-officer callback: "${text}"`);
+        return p;
+      },
+    },
+    {
+      name: 'D5d: the Director General is named, as the record says',
+      vars: steven,
+      lookup: STEVEN.lookup,
+      lines: ['Yes, I am.', 'Who is the Director General of PLASCHEMA?'],
+      check: (turns) => {
+        const p = commonProblems(turns);
+        const text = turns[1]?.replies.join(' ') ?? '';
+        if (!turns[1]?.calls.some((c) => c.name === 'search-knowledge')) p.push('answered without searching the knowledge base first');
+        if (!/Kwande/.test(text)) p.push(`did not name the Director General the search returned: "${text}"`);
         return p;
       },
     },
@@ -954,7 +993,7 @@ export function standInKnowledge(query: string): { ok: true; speak: string; data
   const q = query.toLowerCase();
   const found = (speak: string) => ({ ok: true as const, speak, data: { found: true } });
   // What the index does not have: a price at one hospital, enrollees by LGA, an office-holder's name.
-  if (/malaria|teaching hospital|juth|director general|\bdg\b|how many|number of enrol|wase/.test(q)) return { ok: true, speak: '', data: { found: false } };
+  if (/malaria|teaching hospital|juth|director of finance|how many|number of enrol|wase/.test(q)) return { ok: true, speak: '', data: { found: false } };
   if (/stock|stockout/.test(q)) {
     return found(
       'If the hospital says the drugs prescribed are out of stock, ask the doctor to issue a prescription. Take that prescription and a photocopy of your PLASCHEMA ID card to any PLASCHEMA-accredited pharmacy near you to obtain your medications. Also report the stockout to PLASCHEMA so they can follow up with the facility.',
@@ -1115,7 +1154,7 @@ export function p9FullScenario(
       'Jos South.',
       'Informal Sector Plan for one person.',
       // An accredited Jos South facility. Until 14 Dec 2026 this line named
-      // General Hospital Bukuru, which is not among PLASCHEMA's 181 accredited
+      // General Hospital Bukuru, which is not in PLASCHEMA's register of accredited
       // facilities: a model that registered it passed, one that declined failed.
       'Lawrak Hospital.',
     ],

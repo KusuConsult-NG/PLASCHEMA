@@ -17,7 +17,7 @@ require(path.join(__dirname, '..', 'apps', 'api', 'dist', 'config', 'load-env.js
 
 const { PrismaClient } = require('@prisma/client');
 
-const { liveDifferences, wantedDocuments } = require('./check-live-facts');
+const { liveDifferences, sections, wantedDocuments } = require('./check-live-facts');
 const { syncIndex } = require('./sync-qdrant-from-db');
 
 const prisma = new PrismaClient();
@@ -55,7 +55,7 @@ An enrollee with an active plan must not be refused care at an accredited facili
 ## Key PLASCHEMA Information
 
 - **Helpline**: 0700-700-1111 or 0700-257-4222 (24/7)
-- **Email**: info@plaschema.pl.gov.ng
+- **Email**: info@plaschema.gov.ng
 - **Website**: https://plaschema.pl.gov.ng
 - **Enrolment portal**: https://enrollments.plaschema.app
 - **Office hours**: Monday to Friday, 8:00 AM to 4:00 PM`;
@@ -65,7 +65,7 @@ const WELCOME_MESSAGE = `{greeting}! Thank you for calling the Plass-chema Helpl
 // ── PLASCHEMA FAQs ─────────────────────────────────────────────────────────────
 const FAQS = [
   { q: 'What is PLASCHEMA?', a: 'PLASCHEMA stands for the Plateau State Contributory Healthcare Management Agency. It is the government agency that provides affordable and accessible health insurance coverage to all residents of Plateau State, Nigeria.', cat: 'General' },
-  { q: 'Who can enroll in PLASCHEMA?', a: 'Any resident of Plateau State can enroll. There are plans for formal sector employees, informal sector workers (traders, artisans, farmers), vulnerable populations (BHCPF), the poorest households (Equity Program), and tertiary students (TISHIP).', cat: 'Enrollment' },
+  { q: 'Who can enroll in PLASCHEMA?', a: 'Any resident of Plateau State can enroll. There are plans for formal sector employees, informal sector workers (traders, artisans, farmers), vulnerable populations (BHCPF), the poorest households (Equity Program), and students of tertiary and secondary institutions (TISHIP).', cat: 'Enrollment' },
   { q: 'How do I enroll in PLASCHEMA?', a: 'To enroll: (1) Choose your plan — Formal, Informal, BHCPF, or Equity. (2) Fill the enrollment form online at https://enrollments.plaschema.app or visit any PLASCHEMA office. (3) Submit your documents: passport photo, valid ID, NIN, proof of residence, and birth certificates for children. (4) Pay your premium where applicable. (5) Complete biometric capture. (6) Receive your PLASCHEMA ID card and choose your Primary Healthcare Facility.', cat: 'Enrollment' },
   { q: 'How much does the informal sector plan cost?', a: 'The Informal Sector Plan costs ₦12,000 per individual per year or ₦50,000 per family of 6 per year (principal + spouse + up to 4 biological children under 18). Pay online at https://enrollments.plaschema.app/pay/informal.', cat: 'Payment' },
   { q: 'How do formal sector employees contribute?', a: 'Formal sector employees contribute 1.75% of their basic salary monthly, while their employer contributes 3.25% — totalling 5% of the basic salary. Contributions are deducted automatically from your payroll.', cat: 'Payment' },
@@ -74,16 +74,17 @@ const FAQS = [
   { q: 'Is emergency care covered?', a: 'Yes. In a genuine emergency, you can go directly to ANY PLASCHEMA-accredited hospital — you do NOT need a referral letter. Always present your PLASCHEMA ID card.', cat: 'Benefits' },
   { q: 'Does PLASCHEMA cover maternity and childbirth?', a: 'Yes. Antenatal care, normal delivery, caesarean section (where medically required), and postnatal care are all covered for enrolled mothers.', cat: 'Benefits' },
   { q: 'How do I find an accredited hospital near me?', a: 'Visit https://plaschema.pl.gov.ng/providers and filter by your Local Government Area (LGA) and facility type. You can also call 0700-700-1111 and a desk officer will help you locate the nearest accredited facility.', cat: 'Facilities' },
-  { q: 'The hospital is demanding payment even though I have a PLASCHEMA card. What do I do?', a: 'This is a violation of your rights as a PLASCHEMA enrollee. Do not pay. Call 0700-700-1111 immediately. Note the facility name, location, staff name if possible, date and time, and the amount demanded. Email the details to info@plaschema.pl.gov.ng. This will be escalated to the Director of Health Services, Standards and Quality Control.', cat: 'Complaints' },
+  { q: 'The hospital is demanding payment even though I have a PLASCHEMA card. What do I do?', a: 'This is a violation of your rights as a PLASCHEMA enrollee. Do not pay. Call 0700-700-1111 immediately. Note the facility name, location, staff name if possible, date and time, and the amount demanded. Email the details to info@plaschema.gov.ng. This will be escalated to the Director of Health Services, Standards and Quality Control.', cat: 'Complaints' },
   { q: 'The hospital says the drugs are out of stock. What do I do?', a: 'Ask your doctor for a written prescription. Take the prescription plus a photocopy of your PLASCHEMA ID card to any PLASCHEMA-accredited pharmacy nearby to get your medicines. Also call 0700-700-1111 to report the stockout so PLASCHEMA can follow up with the facility.', cat: 'Complaints' },
-  { q: 'How do I file a complaint with PLASCHEMA?', a: 'To file a complaint: Call 0700-700-1111 or 0700-257-4222 (available 24/7), email info@plaschema.pl.gov.ng or support@plaschema.pl.gov.ng, or visit PLASCHEMA headquarters in Jos, Plateau State. Have ready: your PLASCHEMA ID, the facility name and location, date of incident, and a clear description of what happened.', cat: 'Complaints' },
+  { q: 'How do I file a complaint with PLASCHEMA?', a: 'To file a complaint: Call 0700-700-1111 or 0700-257-4222 (available 24/7), email info@plaschema.gov.ng, or visit PLASCHEMA headquarters in Jos, Plateau State. Have ready: your PLASCHEMA ID, the facility name and location, date of incident, and a clear description of what happened.', cat: 'Complaints' },
   { q: 'Can I go to any hospital, or must I use a specific one?', a: 'You must access care through your registered Primary Healthcare Facility (PHCP) first. Your PHCP doctor will issue a referral to a secondary or tertiary hospital if needed. Exception: In an emergency, go directly to the nearest PLASCHEMA-accredited hospital — no referral is needed.', cat: 'Facilities' },
   { q: 'How do I verify my PLASCHEMA enrollment status?', a: 'You can verify your enrollment by calling 0700-700-1111, checking the PLASCHEMABeneficiary+ portal at https://plaschema.pl.gov.ng, or visiting any PLASCHEMA office.', cat: 'Enrollment' },
   { q: 'I lost my PLASCHEMA ID card. What do I do?', a: 'Call the PLASCHEMA helpline, 0700-700-1111, to request a replacement card on the call. You are asked your full name, your date of birth and your PLASCHEMA enrolment number or NIN, which are checked against your enrolment records; you do not need to visit an office. A PLASCHEMA officer then contacts you about your new card.', cat: 'Enrollment' },
-  { q: 'What are the PLASCHEMA contact details?', a: 'PLASCHEMA contact details: Helpline (24/7, calls are not free): 0700-700-1111 or 0700-257-4222, Email: info@plaschema.pl.gov.ng, Website: https://plaschema.pl.gov.ng, Enrollment portal: https://enrollments.plaschema.app, Address: Jos, Plateau State, Nigeria. Office hours: Monday to Friday, 8:00 AM – 4:00 PM.', cat: 'General' },
+  { q: 'Who is the Director General of PLASCHEMA?', a: 'The Director General of PLASCHEMA is Dr. Dawal Solomon Kwande.', cat: 'General' },
+  { q: 'What are the PLASCHEMA contact details?', a: 'PLASCHEMA contact details: Helpline (24/7, calls are not free): 0700-700-1111 or 0700-257-4222, Email: info@plaschema.gov.ng, Website: https://plaschema.pl.gov.ng, Enrollment portal: https://enrollments.plaschema.app, Address: Jos, Plateau State, Nigeria. Office hours: Monday to Friday, 8:00 AM – 4:00 PM.', cat: 'General' },
   { q: 'What is the Equity Program?', a: 'The Equity Program is a free healthcare plan funded by the Plateau State Government for the poorest and most vulnerable residents: pregnant women from the poorest households, children under 5 years, elderly persons above 65, and persons with disabilities. Eligibility is determined through government community targeting.', cat: 'Benefits' },
   { q: 'What is BHCPF?', a: 'BHCPF stands for Basic Healthcare Provision Fund. It is a free plan for vulnerable populations who cannot afford regular premiums. It covers basic outpatient services, essential medicines, maternal and child health, and referrals. Access is through designated Primary Healthcare Centres across all 17 LGAs.', cat: 'Benefits' },
-  { q: 'How many healthcare facilities does PLASCHEMA have?', a: 'The register this helpline uses lists 181 accredited facilities across all 17 Local Government Areas of Plateau State, including hospitals, clinics, pharmacies, laboratories, and diagnostic centres.', cat: 'Facilities' },
+  { q: 'How many healthcare facilities does PLASCHEMA have?', a: 'PLASCHEMA has about 200 accredited facilities across all 17 Local Government Areas of Plateau State, including hospitals, clinics, pharmacies, laboratories, and diagnostic centres.', cat: 'Facilities' },
 ];
 
 // -- Guard -------------------------------------------------------------------
@@ -215,7 +216,8 @@ async function main() {
   console.log('📚  Step 3: Loading knowledge base documents...');
   const kbFiles = wantedDocuments();
   for (const { file, title, content } of kbFiles) {
-    const row = { fileName: file, fileSize: Buffer.byteLength(content, 'utf8'), status: 'INDEXED', chunkCount: 1 };
+    const parts = sections(content);
+    const row = { fileName: file, fileSize: Buffer.byteLength(content, 'utf8'), status: 'INDEXED', chunkCount: parts.length };
     const existing = await prisma.knowledgeDocument.findFirst({ where: { organizationId: org.id, title } });
     const doc = existing
       ? await prisma.knowledgeDocument.update({ where: { id: existing.id }, data: row })
@@ -223,7 +225,9 @@ async function main() {
           data: { ...row, organizationId: org.id, title, mimeType: 'text/markdown', storageUrl: `local://plaschema-knowledge-base/${file}` },
         });
     await prisma.documentChunk.deleteMany({ where: { documentId: doc.id } });
-    await prisma.documentChunk.create({ data: { documentId: doc.id, organizationId: org.id, chunkIndex: 0, content } });
+    await prisma.documentChunk.createMany({
+      data: parts.map((part, chunkIndex) => ({ documentId: doc.id, organizationId: org.id, chunkIndex, content: part })),
+    });
     console.log(`  ✅  ${existing ? 'Updated' : 'Created'}: "${title}"`);
   }
   console.log(`✅  ${kbFiles.length} knowledge base documents loaded.\n`);

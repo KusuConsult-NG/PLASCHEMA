@@ -21,12 +21,12 @@ const KB = 'scripts/plaschema-knowledge-base';
 function loadRecords() {
   return {
     facts: JSON.parse(read('data/plaschema-official-facts.json')),
-    facilities: JSON.parse(read('data/plaschema-facilities.json')).facilities.length,
   };
 }
 
 /** Code that states a fact to somebody. */
 const CODE = [
+  'apps/api/src/agent-tools/plaschema-facility-search.ts',
   'apps/api/src/agent-tools/plaschema-info-search.ts',
   'apps/api/src/helpline.ts',
   'apps/api/src/voice-local/conversation-check.ts',
@@ -52,9 +52,9 @@ const digits = (s) => String(s).replace(/\D/g, '').replace(/^234/, '0');
 const COUNTS = ['zero', 'one', 'two', 'three', 'four', 'five', 'six', 'seven', 'eight', 'nine', 'ten'];
 
 /** What a text says that the record does not. */
-function checkText(where, text, { facts, facilities }) {
-  const { plans, medicines, contacts } = facts;
-  const naira = new Set(plans.flatMap((p) => [p.individualNairaPerYear, p.familyNairaPerYear]).filter(Boolean));
+function checkText(where, text, { facts }) {
+  const { plans, medicines, contacts, enrolled } = facts;
+  const naira = new Set(plans.flatMap((p) => [p.individualNairaPerYear, p.familyNairaPerYear, p.fromNairaPerYear]).filter(Boolean));
   const percents = new Set([...plans.flatMap((p) => [p.employeePercent, p.employerPercent, p.totalPercent]), medicines.enrolleePercent, medicines.schemePercent].filter(Boolean));
   const phones = new Set(contacts.helpline.numbers.map(digits));
   const emails = new Set(contacts.emails.values);
@@ -78,15 +78,17 @@ function checkText(where, text, { facts, facilities }) {
     if (!sites.has(m[1].toLowerCase().replace(/^www\./, ''))) say('the website', m[1], [...sites].join(', '));
   }
   for (const m of text.matchAll(/\b\d{1,2}(?::\d{2})? ?[AP]M\b/g)) if (!hours.has(m[0])) say('the hour', m[0], [...hours].join(' to '));
-  for (const m of text.matchAll(/\b(\d{2,4})\+?\s*(?:\*\*)?(?:(?:accredited|healthcare|health) )*(?:facilities|providers|hospitals)\b/gi)) if (Number(m[1]) !== facilities) say('the number of facilities', m[0], `the register has ${facilities}`);
+  for (const m of text.matchAll(/\b(\d{2,4})\+?\s*(?:\*\*)?(?:(?:accredited|healthcare|health) )*(?:facilities|providers|hospitals)\b/gi)) if (Number(m[1]) !== facts.facilities.about) say('the number of facilities', m[0], `about ${facts.facilities.about}`);
+  for (const m of text.matchAll(/\b(\d{2,3},\d{3})\+? (?:people|enrol+ees|citizens|members)\b/gi)) if (number(m[1]) !== enrolled.moreThan) say('the number enrolled', m[0], `more than ${enrolled.moreThan}`);
+  for (const m of text.matchAll(/\bDirector[- ]General\b[^.?!\n]{0,40}?\b(?:is|:)\**\s*((?:Dr|Mr|Mrs|Ms|Prof|Pharm|Barr|Engr|Hon)\.? [A-Z][\w'’-]+(?: [A-Z][\w'’-]+)*)/g)) if (!facts.leadership.some((l) => l.name === m[1])) say('the Director General', m[1], facts.leadership.map((l) => l.name).join(', '));
   for (const m of text.matchAll(/\b(zero|one|two|three|four|six|seven|eight|nine|ten|\d) (?:(?:main|distinct|different|health|healthcare) )+plans\b/gi)) say('the number of plans', m[0], `${COUNTS[plans.length]}`);
   return out;
 }
 
 /** Facts that say neither where they came from nor why there is no source yet. */
 function unsourced({ facts }) {
-  const { plans, medicines, documents, contacts, times, enrolled } = facts;
-  const all = [...plans.map((p) => [p.name, p]), ['medicines', medicines], ['documents', documents], ['times', times], ['enrolled', enrolled], ...Object.entries(contacts)];
+  const { plans, medicines, documents, contacts, times, enrolled, facilities, leadership } = facts;
+  const all = [...plans.map((p) => [p.name, p]), ['medicines', medicines], ['documents', documents], ['times', times], ['enrolled', enrolled], ['facilities', facilities], ...leadership.map((l) => [l.role, l]), ...Object.entries(contacts)];
   return all.filter(([, f]) => !f.source && !f.awaitingSource).map(([what]) => `${what} has no source: say where it comes from, or why there is none yet in awaitingSource`);
 }
 

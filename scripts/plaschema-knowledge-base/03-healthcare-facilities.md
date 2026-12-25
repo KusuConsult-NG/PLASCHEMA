@@ -2,7 +2,7 @@
 
 ## Overview
 
-PLASCHEMA maintains a network of accredited healthcare providers across all **17 Local Government Areas (LGAs)** of Plateau State. The register this helpline uses lists 181 of them. The network includes:
+PLASCHEMA maintains a network of accredited healthcare providers across all **17 Local Government Areas (LGAs)** of Plateau State. There are about 200 of them. The network includes:
 
 - **Primary Healthcare Centres (PHCs)** — First point of contact for all enrollees
 - **Secondary Hospitals** — For referrals and moderate-complexity care
@@ -97,7 +97,7 @@ If a facility refuses to treat you, demands illegal out-of-pocket payments, or d
 
 1. Call **0700-700-1111** immediately (24/7)
 2. Report: facility name, LGA, date, and nature of the problem
-3. Email: **info@plaschema.pl.gov.ng** or **support@plaschema.pl.gov.ng**
+3. Email: **info@plaschema.gov.ng**
 4. Escalate to the **Director of Health Services, Standards and Quality Control** at PLASCHEMA headquarters if unresolved
 
 ---
@@ -105,7 +105,7 @@ If a facility refuses to treat you, demands illegal out-of-pocket payments, or d
 ## Becoming an Accredited Provider
 
 Healthcare facilities wishing to join the PLASCHEMA network should:
-1. Contact PLASCHEMA headquarters (0700-700-1111 or info@plaschema.pl.gov.ng)
+1. Contact PLASCHEMA headquarters (0700-700-1111 or info@plaschema.gov.ng)
 2. Submit accreditation application with required documentation
 3. Facility inspection and quality assessment will be conducted
 4. Approval and listing in the provider directory upon successful evaluation

@@ -22,7 +22,7 @@ As a registered PLASCHEMA enrollee, you have the following rights:
 - Refuse to pay if the service is covered under your plan
 - Note the exact amount requested, the name of the staff member (if possible), and the date/time
 - Call **0700-700-1111** immediately
-- Email details to **info@plaschema.pl.gov.ng**
+- Email details to **info@plaschema.gov.ng**
 
 ### 2. Refusal of Care
 **What it is:** A PLASCHEMA-accredited facility refuses to treat you or register you as an enrollee.
@@ -47,7 +47,7 @@ As a registered PLASCHEMA enrollee, you have the following rights:
 **What to do:**
 - Report to the facility's management first
 - If unresolved, call **0700-700-1111**
-- File a formal written complaint to **info@plaschema.pl.gov.ng**
+- File a formal written complaint to **info@plaschema.gov.ng**
 
 ---
 
@@ -62,7 +62,7 @@ The desk officer will:
 - Escalate urgent cases immediately
 
 ### Step 2 — Email Your Complaint
-Send an email to **info@plaschema.pl.gov.ng** or **support@plaschema.pl.gov.ng** with the following details:
+Send an email to **info@plaschema.gov.ng** with the following details:
 
 - Your full name
 - Your PLASCHEMA ID number / enrollment number
@@ -85,8 +85,7 @@ If the complaint is not resolved within 5–10 working days:
 | Contact | Details |
 |---|---|
 | **PLASCHEMA Helpline** | 0700-700-1111 or 0700-257-4222 (24 hours, 7 days a week) |
-| **Email** | info@plaschema.pl.gov.ng |
-| **Support Email** | support@plaschema.pl.gov.ng |
+| **Email** | info@plaschema.gov.ng |
 | **Address** | PLASCHEMA Headquarters, Jos, Plateau State |
 
 ---

@@ -2251,6 +2251,9 @@ export class VoiceSession {
         const earlier = [
           sys.includes('## This call') ? sys.slice(sys.indexOf('## This call')) : '',
           ...this.messages.filter((m) => m.role === 'user' || m.role === 'assistant').map((m) => String(m.content ?? '')),
+          // What this call's tools returned: a booking's reference and its 48 hours were held as made up when a search
+          // had run in the same reply, and the caller heard neither (practice callers, 24 Dec 2026).
+          issuedText(this.messages),
         ].join(' ');
         const emit = (written: string) => {
           const raw = plainOffer(written);
@@ -2878,8 +2881,9 @@ export class VoiceSession {
 
   /** Queue a sentence: synthesised in parallel, pre-buffered so multi-sentence replies play seamlessly without mid-speech gaps. */
   private say(sentence: string, signal: AbortSignal): void {
-    const text = speakable(sentence);
-    if (!text) return;
+    const raw = speakable(sentence);
+    if (!raw) return;
+    const text = this.activeLanguage === 'ha' ? enforceHausaSingular(raw, this.callerGender) : raw;
     splitLongSentence(text).forEach((part, i) => this.sayPart(part, i > 0, signal));
   }
 
@@ -3392,7 +3396,9 @@ export function unbackedFacts(sentence: string, result: string, earlier: string)
   const known = (w: string) => res.includes(w) || said.includes(w) || spelledOut.has(w);
   // 112 is the national emergency number, never a fact from the records: held, a caller whose mother could not breathe was
   // left without it whenever a search had run in the same turn (24 Dec 2026).
-  const unbackedNumbers = numbers.filter((d) => d !== '112' && !resDigits.replace(/\s/g, '').includes(d) && !saidDigits.replace(/\s/g, '').includes(d));
+  // Nor are the 48 hours every callback is promised within (the owner's rule), said as hours.
+  const promise = /\b48[\s-]*(?:hours?|hrs?)\b|\bawa(?:nni)?\s+48\b/i.test(sentence);
+  const unbackedNumbers = numbers.filter((d) => d !== '112' && !(promise && d === '48') && !resDigits.replace(/\s/g, '').includes(d) && !saidDigits.replace(/\s/g, '').includes(d));
   const unbackedNames = names.filter((w) => !known(w));
   const namesResult = names.some((w) => res.includes(w));
   if (unbackedNumbers.length) return [...unbackedNumbers, ...unbackedNames];
@@ -3742,6 +3748,43 @@ export function openingSegments(opening: string): OpeningSegment[] {
     last = re.lastIndex;
   }
   pushText(opening.slice(last));
+  return out;
+}
+
+/**
+ * Enforce singular 2nd-person Hausa address on outgoing Hausa replies so the
+ * model never slips into plural pronouns ("sunanku", "muku", "kuke", "kuna",
+ * "naku", "za ku") when speaking to a single caller. Uses feminine singular
+ * when callerGender === 'female', and masculine singular by default.
+ */
+export function enforceHausaSingular(text: string, gender: CallerGender | null = null): string {
+  const fem = gender === 'female';
+  const matchCase = (src: string, rep: string) =>
+    src[0] && src[0] === src[0].toUpperCase() ? rep[0].toUpperCase() + rep.slice(1) : rep;
+  const rules: Array<[RegExp, string]> = [
+    [/\bsunanku\b/gi, fem ? 'sunanki' : 'sunanka'],
+    [/\blambarku\b/gi, fem ? 'lambarki' : 'lambarka'],
+    [/\bunguwarku\b/gi, fem ? 'unguwarki' : 'unguwarka'],
+    [/\bhukumarku\b/gi, fem ? 'hukumarki' : 'hukumarka'],
+    [/\bmuku\b/gi, fem ? 'miki' : 'maka'],
+    [/\bkuke\b/gi, fem ? 'kike' : 'kake'],
+    [/\bkuna\b/gi, fem ? 'kina' : 'kana'],
+    [/\bnaku\b/gi, fem ? 'naki' : 'naka'],
+    [/\btaku\b/gi, fem ? 'taki' : 'taka'],
+    [/\bza\s+ku\b/gi, fem ? 'za ki' : 'za ka'],
+    [/\bkun\b/gi, fem ? 'kin' : 'ka'],
+    // Whatever is theirs: "katinku", "asibitinku", "lambarku".
+    [/\b([\p{L}]{3,}[nr])ku\b/giu, fem ? '$1ki' : '$1ka'],
+    // "ku je", "za mu kira ku"; "ku duka" and "ku biyu" really are several people.
+    [/\bku\b(?!\s+(?:duka|dukka|dukkan|biyu)\b)/gi, fem ? 'ki' : 'ka'],
+  ];
+  let out = text;
+  for (const [re, rep] of rules) {
+    out = out.replace(re, (m, ...args) => {
+      const replaced = rep.replace(/\$1/g, typeof args[0] === 'string' ? args[0] : '');
+      return matchCase(m, replaced);
+    });
+  }
   return out;
 }
 
