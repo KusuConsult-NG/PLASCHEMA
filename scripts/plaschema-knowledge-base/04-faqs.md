@@ -17,10 +17,10 @@ A: No. Any resident living and working in Plateau State can enroll, regardless o
 A: Call the helpline **0700-700-1111**, visit the PLASCHEMA website at https://plaschema.pl.gov.ng, or check the PLASCHEMABeneficiary+ portal online. You can also visit any PLASCHEMA office.
 
 **Q: How many people are enrolled in PLASCHEMA?**
-A: The figures this helpline was given show 327,998 people: 149,923 in the Formal Sector, 12,030 in the Informal Sector, 138,946 under BHCPF and 27,099 in the Equity Program. They carry no date, so the number today is likely higher.
+A: More than 500,000 people are enrolled. This helpline has no current figure for each plan.
 
 **Q: How does a hospital, clinic or pharmacy become an accredited provider?**
-A: Contact PLASCHEMA headquarters (0700-700-1111 or info@plaschema.pl.gov.ng) and submit an accreditation application with the required documents. The facility is then inspected and assessed, and is listed in the provider directory once approved.
+A: Contact PLASCHEMA headquarters (0700-700-1111 or info@plaschema.gov.ng) and submit an accreditation application with the required documents. The facility is then inspected and assessed, and is listed in the provider directory once approved.
 
 ---
 
@@ -118,7 +118,7 @@ A: Visit https://plaschema.pl.gov.ng/providers and filter by your LGA and catego
 A: Ask to see the facility's enrollment agreement or call PLASCHEMA immediately at 0700-700-1111 to verify whether the facility is accredited and to report the issue.
 
 **Q: What if the hospital is demanding money even though I have a PLASCHEMA card?**
-A: This is a violation of your rights as an enrollee. Call **0700-700-1111 immediately** and report the facility name, location, date, and what happened. You can also email info@plaschema.pl.gov.ng. This will be escalated to the Director of Health Services, Standards and Quality Control.
+A: This is a violation of your rights as an enrollee. Call **0700-700-1111 immediately** and report the facility name, location, date, and what happened. You can also email info@plaschema.gov.ng. This will be escalated to the Director of Health Services, Standards and Quality Control.
 
 **Q: What if the hospital says the drugs prescribed are out of stock?**
 A: Ask the doctor to issue a prescription. Take that prescription and a photocopy of your PLASCHEMA ID card to any PLASCHEMA-accredited pharmacy near you to obtain your medications. Also report the stockout to PLASCHEMA at 0700-700-1111 so they can follow up with the facility.
@@ -136,7 +136,7 @@ A: Yes, but changes are typically allowed at enrollment renewal or under special
 **Q: How do I file a complaint?**
 A:
 - **Call (24/7):** 0700-700-1111 or 0700-257-4222
-- **Email:** info@plaschema.pl.gov.ng or support@plaschema.pl.gov.ng
+- **Email:** info@plaschema.gov.ng
 - **Visit:** PLASCHEMA Headquarters, Jos, Plateau State
 - **Online:** Via the PLASCHEMA website contact form
 
@@ -162,5 +162,5 @@ A: Contact your HR department first to confirm your enrollment form was submitte
 
 - **Website:** https://plaschema.pl.gov.ng
 - **Phone:** 0700-700-1111 or 0700-257-4222 (24/7; calls are not free)
-- **Email:** info@plaschema.pl.gov.ng
+- **Email:** info@plaschema.gov.ng
 - **Enrollment Portal:** https://enrollments.plaschema.app

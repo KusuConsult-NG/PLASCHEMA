@@ -152,7 +152,7 @@ Eligibility is determined by community-based targeting. Contact the PLASCHEMA he
 
 **How it works:**
 - Registration is handled through the institution's health centre
-- Students pay an annual contribution (verify exact amount with your institution's health office)
+- Student plans start from **₦5,000 a year**; your institution's health office gives the exact amount
 - Coverage includes basic outpatient services, essential medicines, and referrals
 - Students receive a health insurance ID card upon enrollment
 

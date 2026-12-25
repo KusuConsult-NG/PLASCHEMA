@@ -1141,7 +1141,7 @@ export function p9FullScenario(
       'Jos South.',
       'Informal Sector Plan for one person.',
       // An accredited Jos South facility. Until 14 Dec 2026 this line named
-      // General Hospital Bukuru, which is not among PLASCHEMA's 181 accredited
+      // General Hospital Bukuru, which is not in PLASCHEMA's register of accredited
       // facilities: a model that registered it passed, one that declined failed.
       'Lawrak Hospital.',
     ],

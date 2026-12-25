@@ -20,7 +20,9 @@ it.each([
   ['What documents do I need to enrol?', /passport photograph.*proof of residence.*birth certificates/i],
   ['How long does a complaint take?', /within 24 hours.*5–10 working days/],
   ['What is not covered?', /Cosmetic/],
-  ['How many people are enrolled?', /327,998/],
+  ['How many people are enrolled?', /more than 500,000/i],
+  ['How many hospitals are accredited?', /about 200/],
+  ['What is your email address?', /info@plaschema\.gov\.ng/],
   ['How do I renew my plan?', /once a year[\s\S]*enrollments\.plaschema\.app/],
   ['Can I change my hospital?', /at enrollment renewal/],
   ['How do I become an accredited provider?', /accreditation application/i],
@@ -33,7 +35,7 @@ it('a question about one plan gets that plan, not all five', () => {
   expect(answer('How much is the family plan?')).toMatch(/50,000 naira/);
   for (const q of ['How much is the family plan?', 'What plans do you have for students?', 'student plan price']) expect(answer(q)).not.toMatch(/five plans/);
   expect(answer('What plans do you have for students?')).toMatch(/TISHIP/);
-  expect(answer('student plan price')).toMatch(/institution.*exact amount/i);
+  expect(answer('student plan price')).toMatch(/5,000 naira a year.*institution/i);
 });
 
 it('the answer to the question asked comes first', () => {

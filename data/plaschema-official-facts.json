@@ -1,24 +1,25 @@
 {
   "about": "The one official record of what PLASCHEMA callers are told. Change a fact here first, with its source, then every copy that `npm run facts:check` names. A fact with no source yet says why in awaitingSource. The accredited facilities have their own record: data/plaschema-facilities.json.",
   "plans": [
-    { "name": "Formal Sector Plan", "for": "civil servants and staff of registered organisations", "employeePercent": 1.75, "employerPercent": 3.25, "totalPercent": 5, "of": "basic salary, each month", "source": "PLASCHEMA plans page (plaschema.pl.gov.ng/plans, since removed), read from a search copy on 24 Dec 2026", "confirm": "The page is gone and no other official page gives the split. PLASCHEMA should confirm it is still right." },
+    { "name": "Formal Sector Plan", "for": "civil servants and staff of registered organisations", "employeePercent": 1.75, "employerPercent": 3.25, "totalPercent": 5, "of": "basic salary, each month", "source": "PLASCHEMA plans page (plaschema.pl.gov.ng/plans, since removed), read from a search copy on 24 Dec 2026; owner, 25 Dec 2026: use what the documents say" },
     { "name": "Informal Sector Plan", "for": "traders, artisans, farmers and the self-employed", "individualNairaPerYear": 12000, "familyNairaPerYear": 50000, "family": "the principal, a spouse and up to four biological children under 18", "source": "https://enrollments.plaschema.app/pay/informal, read 24 Dec 2026" },
     { "name": "Basic Healthcare Provision Fund (BHCPF)", "for": "vulnerable people", "cost": "free", "source": "https://plaschema.pl.gov.ng/health-plans, read 24 Dec 2026" },
     { "name": "Equity Program", "for": "the poorest households, pregnant women, children under five, people over 65 and persons with disabilities among them", "cost": "free", "source": "https://plaschema.pl.gov.ng/health-plans, read 24 Dec 2026" },
-    { "name": "TISHIP", "for": "students of tertiary institutions", "cost": "a yearly contribution, paid through the school", "source": "https://plaschema.pl.gov.ng/health-plans (Student Plan), read 24 Dec 2026", "confirm": "That page says from 5,000 naira a year. Callers are not told the amount until PLASCHEMA confirms it." }
+    { "name": "TISHIP", "for": "students of tertiary institutions", "cost": "a yearly contribution, paid through the school", "fromNairaPerYear": 5000, "source": "https://plaschema.pl.gov.ng/health-plans (Student Plan), read 25 Dec 2026; owner, 25 Dec 2026: use what the website says" }
   ],
-  "medicines": { "enrolleePercent": 10, "schemePercent": 90, "awaitingSource": "From the material this service was set up with. Not found on any official page. It also says covered medicines are given at no cost, so PLASCHEMA should say when the 10 percent applies." },
+  "medicines": { "enrolleePercent": 10, "schemePercent": 90, "applies": "only where cost-sharing applies to a medicine; covered medicines are otherwise given at no cost", "source": "The material this service was set up with; owner, 25 Dec 2026: use what the documents say" },
   "documents": { "items": ["passport photograph", "valid ID card", "National Identification Number", "proof of residence", "birth certificates for children"], "source": "https://plaschema.pl.gov.ng/faqs (ID, photograph, proof of residence), read 24 Dec 2026; NIN and birth certificates from the material this service was set up with" },
   "contacts": {
     "helpline": { "numbers": ["0700-700-1111", "0700-257-4222"], "hours": "24 hours a day, 7 days a week; calls are not free", "source": "Owner, 24 Dec 2026" },
-    "office": { "opens": "8:00 AM", "closes": "4:00 PM", "days": "Monday to Friday", "address": "Jos, Plateau State", "source": "https://plaschema.pl.gov.ng/contact, read from a search copy on 24 Dec 2026", "confirm": "An old page gives 53 Hospital Place, behind Plateau State Specialist Hospital, Jos. PLASCHEMA should confirm the street address so callers can be told." },
-    "emails": { "values": ["info@plaschema.pl.gov.ng", "support@plaschema.pl.gov.ng"], "awaitingSource": "From the material this service was set up with. The official contact page now shows info@plaschema.gov.ng, another address, so PLASCHEMA should say which is read." },
+    "office": { "opens": "8:00 AM", "closes": "4:00 PM", "days": "Monday to Friday", "address": "Jos, Plateau State", "source": "https://plaschema.pl.gov.ng/contact: the address read 25 Dec 2026, the hours from a search copy on 24 Dec 2026 (the page no longer shows them); owner, 25 Dec 2026: use the contacts on the website" },
+    "emails": { "values": ["info@plaschema.gov.ng"], "source": "https://plaschema.pl.gov.ng/contact, read 25 Dec 2026; owner, 25 Dec 2026: use the contacts on the website" },
     "websites": { "values": ["plaschema.pl.gov.ng", "enrollments.plaschema.app"], "source": "Both opened 24 Dec 2026" }
   },
   "times": { "enrolmentWorkingDays": "1–3", "complaintAcknowledgedHours": 24, "complaintResolvedWorkingDays": "5–10", "awaitingSource": "From the material this service was set up with. Not found on any official page." },
-  "enrolled": { "total": 327998, "formal": 149923, "informal": 12030, "bhcpf": 138946, "equity": 27099, "formalPrincipals": 72247, "formalSpouses": 18604, "formalChildren": 59072, "awaitingSource": "From the material this service was set up with, which gives no date. The official website now says more than 500,000." },
+  "enrolled": { "moreThan": 500000, "source": "https://plaschema.pl.gov.ng (home and about pages), read 25 Dec 2026; owner, 25 Dec 2026" },
+  "facilities": { "about": 200, "source": "https://plaschema.pl.gov.ng/news/200-healthcare-facilities-now-accredited, 26 Nov 2026; owner, 25 Dec 2026. The register the line searches (data/plaschema-facilities.json) names 181 of them." },
   "notGivenToCallers": [
-    { "what": "The Director General's name", "why": "The official website names one person and a December 2026 newspaper report another. PLASCHEMA should confirm." }
+    { "what": "The Director General's name", "why": "The official website names Dr. Dawal Solomon Kwande (read 25 Dec 2026). A December 2026 sports report names Dr. Agabus Manasseh, who held the post before. The owner is to confirm." }
   ],
   "withdrawn": {
     "08000000000": "Placeholder on the official contact page, not a working number (24 Dec 2026)"

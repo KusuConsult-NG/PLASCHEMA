@@ -325,7 +325,7 @@ export function searchPlaschemaFacilitiesFastPath(rawQuery: string): FacilityFas
   if (!lgaLabel && !serviceFilter) {
     return {
       matched: true,
-      speak: `PLASCHEMA has ${facilities.length} accredited facilities in our verified register across all 17 LGAs of Plateau State, including primary healthcare centres, general and teaching hospitals, accredited pharmacies, laboratories, and dental clinics. Tell me your LGA or community — for example Jos North, Jos South, Mangu, Pankshin, or Shendam — and whether you need a hospital, pharmacy, or lab, and I will read out the nearest ones.`,
+      speak: `PLASCHEMA has about 200 accredited facilities across all 17 LGAs of Plateau State, including primary healthcare centres, general and teaching hospitals, accredited pharmacies, laboratories, and dental clinics. Tell me your LGA or community — for example Jos North, Jos South, Mangu, Pankshin, or Shendam — and whether you need a hospital, pharmacy, or lab, and I will read out the nearest ones.`,
       totalCount: facilities.length,
       lgaLabel: null,
       categoryLabel: null,

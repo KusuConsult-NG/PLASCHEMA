@@ -77,7 +77,7 @@ const INFO_ENTRIES: readonly InfoEntry[] = [
     topic: 'tiship_plan',
     matchRe: /\b(tiship|students?|tertiary\s+institution|university\s+student|polytechnic\s+student|student\s+plan)\b/i,
     speak:
-      'TISHIP is the Tertiary Institutions Social Health Insurance Programme for students in accredited universities, polytechnics, and colleges of education in Plateau State. Registration and the yearly contribution are handled through your institution health centre. Ask your institution\'s health office for the exact amount. It covers basic outpatient care, essential medicines, and referrals.',
+      'TISHIP is the Tertiary Institutions Social Health Insurance Programme for students in accredited universities, polytechnics, and colleges of education in Plateau State. Student plans start from 5,000 naira a year. Registration and payment are handled through your institution health centre, which gives the exact amount. It covers basic outpatient care, essential medicines, and referrals.',
   },
   {
     topic: 'drug_copay',
@@ -106,13 +106,13 @@ const INFO_ENTRIES: readonly InfoEntry[] = [
     // The price of a treatment is not the price of a plan, nor is a dose ("how much should I take?").
     notRe: /\b((?:should|can|do|must)\s+(?:i|he|she|we|they)\s+(?:take|give)|malaria|typhoid|treatment|treat|test|scan|x-?ray|surgery|operation|admission|delivery|caesarean|consultation|bill|charged?|teaching\s+hospital|juth)\b/i,
     speak:
-      'PLASCHEMA has five plans. First, the Formal Sector Plan, for civil servants and staff of registered organisations: 5 percent of basic salary each month, 1.75 percent from the employee and 3.25 percent from the employer. Second, the Informal Sector Plan, for traders, artisans, farmers and the self-employed: 12,000 naira a year for one person, or 50,000 naira a year for a family of six. Third, the Basic Healthcare Provision Fund, BHCPF, free for vulnerable people. Fourth, the Equity Program, free for the poorest households, pregnant women, children under five, people over 65 and persons with disabilities among them. Fifth, TISHIP, for students of tertiary institutions, who pay a yearly contribution through their school.',
+      'PLASCHEMA has five plans. First, the Formal Sector Plan, for civil servants and staff of registered organisations: 5 percent of basic salary each month, 1.75 percent from the employee and 3.25 percent from the employer. Second, the Informal Sector Plan, for traders, artisans, farmers and the self-employed: 12,000 naira a year for one person, or 50,000 naira a year for a family of six. Third, the Basic Healthcare Provision Fund, BHCPF, free for vulnerable people. Fourth, the Equity Program, free for the poorest households, pregnant women, children under five, people over 65 and persons with disabilities among them. Fifth, TISHIP, for students of tertiary institutions, from 5,000 naira a year, paid through their school.',
   },
   {
     topic: 'contact_and_hours',
     matchRe: /\b(toll[\s-]*free|free\s+(?:to\s+)?call|(?:call|line|number)\s+(?:is\s+)?free|airtime|call\s+credit|charged\s+for\s+(?:this|the)\s+call|office\s+hours|where\s+(?:is|are)\s+(?:your|the|plaschema)\b.{0,20}\b(?:offices?|located|headquarters)|your\s+offices?|opening\s+hours|when\s+are\s+you\s+open|helpline\s+number|phone\s+number|headquarters|office\s+address|email\s+address|website|how\s+to\s+contact\s+plaschema)\b/i,
     speak:
-      `PLASCHEMA headquarters is in Jos, Plateau State, with office hours Monday to Friday from 8:00 AM to 4:00 PM West Africa Time. The helpline (not free to call) is ${HELPLINE_NUMBERS}, open 24 hours a day, seven days a week. You can also email info@plaschema.pl.gov.ng, visit plaschema.pl.gov.ng, or enrol online at enrollments.plaschema.app.`,
+      `PLASCHEMA headquarters is in Jos, Plateau State, with office hours Monday to Friday from 8:00 AM to 4:00 PM West Africa Time. The helpline (not free to call) is ${HELPLINE_NUMBERS}, open 24 hours a day, seven days a week. You can also email info@plaschema.gov.ng, visit plaschema.pl.gov.ng, or enrol online at enrollments.plaschema.app.`,
   },
 ];
 
