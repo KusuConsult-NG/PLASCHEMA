@@ -1,3 +1,5 @@
+import { isServiceProblem } from '@ace/database';
+
 /**
  * What KIND of message this is: a question to look up, or something to act on.
  *
@@ -17,6 +19,8 @@ const QUESTION = [
   // "When it rains the drain in our street floods" is a report.
   /^(?:where|when) (?:is|are|was|were|will|do|does|did|can|could|would|should|has|have|exactly)\b/i,
   /^(?:(?:is|are|was|were|does|did|has) (?!not\b)|(?:do|have) (?:you|we|i|they|people|the)\b)/i,
+  // "Do hospitals charge money?" asks for the rule.
+  /^(?:do|does|will|would|can|could|should|must|may) (?:an?|the|any|all|every|they|hospitals?|clinics?|doctors?|nurses?|pharmac(?:y|ies)|facilit(?:y|ies))\b[^.]*\?$/i,
   /^(?:can|could|would|will) (?:you|someone) (?:please |kindly )?(?:tell|explain|let me know|give me (?:information|details))\b/i,
   /^(?:tell|remind) (?:me|us) (?:about|more|who|what|where|when|why|which|how|if|whether|the)\b/i,
   /^(?:i|we)(?: want|'?d like| would like| need) to (?:know|find out|ask)\b/i,
@@ -54,7 +58,7 @@ const HOW_TO = /^(?:how|where|who|when) (?:do|can|could|should|would|may|must) (
  */
 export function reportedPart(text: string): string {
   return sentencesOf(text)
-    .filter((s) => !isQuestionSentence(s) || (!HOW_TO.test(s) && PROBLEM.test(s)))
+    .filter((s) => !isQuestionSentence(s) || (!HOW_TO.test(s) && PROBLEM.test(s)) || (/^why\b/i.test(s) && isServiceProblem(s)))
     .join(' ');
 }
 
@@ -109,7 +113,19 @@ export function isOnlyGreeting(text: string): boolean {
 const REFERENCE = String.raw`(?:REF-(?:BK|RS)-)?(?<![\da-z₦#,.])#?(?:[1-9]\d{4,5})(?!\d|[.,]\d|\s*(?:naira|people|persons|households|litres|k\b))`;
 const CASE_WORD = String.raw`(?:complaints?|petitions?|tickets?|case|report)`;
 const UPDATE =
-  /\b(?:updates?|status|progress|news|outcome|result|stage|track|check|follow(?:ing)?[- ]?up|feedback|heard|how far|what (?:has )?happen(?:ed|ing)|what about|resolved|solved|treated|attended|handled|received|assigned|looked into)\b/i;
+  /\b(?:updates?|status|progress|news|outcome|result|stage|track|follow(?:ing)?[- ]?up|feedback|heard|how far|what (?:has )?happen(?:ed|ing)|what about|resolved|solved|assigned|looked into)\b/i;
+/**
+ * Words that ask after a case only beside it: "has my complaint been attended
+ * to". "The nurse treated me badly" and "nobody attended to me" are complaints.
+ */
+const UPDATE_BESIDE = new RegExp(
+  String.raw`\b${CASE_WORD}(?: (?:that |which )?(?:i|we) \w+)?(?: (?:has|have|is|was|been|being|not|yet|still|never|be|hasn'?t|isn'?t|wasn'?t))+ (?:treated|attended|received|handled)\b|` +
+    String.raw`\b(?:check(?:ing)?|results?|receive[ds]?|treat(?:ed|ing)?|attend(?:ed|ing)?|handl(?:e|ed|ing))\b(?: \w+){0,2} (?:my|our|the) (?:\w+ )?${CASE_WORD}\b`,
+  'i'
+);
+/** Making one now: "I want to make my complaint: ...", "My complaint is the hospital ...". */
+const MAKING_ONE =
+  /\b(?:to|please|let me|can i) (?:make|file|lodge|register|submit|open|log|send|drop) (?:my|our|this|a|an) (?:\w+ )?(?:complaint|petition|report|case)\b|\bhere is (?:my|our) (?:complaint|report|case)\b|\bmy (?:complaint|report|case) is (?!not|still|yet|pending|open|closed|resolved|solved|treated|under|with|being|delayed|assigned)/i;
 
 const digitsOf = (s: string) => s.replace('#', '').toUpperCase();
 
@@ -135,10 +151,19 @@ export function asksAboutExistingCase(text: string): boolean {
     if (UPDATE.test(text) && new RegExp(String.raw`\b(?:on|for|of|about)\s+${REFERENCE}\W*$`, 'i').test(text)) return true;
   }
 
-  if (!UPDATE.test(text) || /\bmy (?:complaint|report|case) is (?:about|that|on|against)\b/i.test(text)) return false;
+  if (MAKING_ONE.test(text) || !(UPDATE.test(text) || UPDATE_BESIDE.test(text))) return false;
   return (
     // "my complaint", "our last petition"; never "my court case", "my police report".
-    /\b(?<!\bin )(?:my|our) (?:(?:last|earlier|previous|first|water|road|refund) )*(?:complaints?|petitions?|tickets?|case|report|refund(?: request)?)\b(?! (?:card|sheet)\b)/i.test(text) ||
+    /\b(?<!\bin )(?:my|our) (?:(?:last|earlier|previous|first|water|road|refund) )*(?:complaints?|petitions?|tickets?|case|report|refund(?: request)?)\b(?! (?:card|sheet|file)\b)/i.test(text) ||
     /\b(?:complaint|petition|ticket|case|report) (?:that |which )?(?:i|we) (?:made|filed|sent|lodged|submitted|raised|gave|opened|reported)\b/i.test(text)
+  );
+}
+
+/** "Does the plan cover snake bite?" asks what is covered. Nobody in it is ill now. */
+export function asksWhatIsCovered(text: string): boolean {
+  return (
+    isInformationQuestion(text) &&
+    /\b(?:cover(?:s|ed|age)?|plans?|benefits?|insurance)\b/i.test(text) &&
+    !/\b(?:(?:my|our) (?!plans?\b|cover\b|card\b|insurance\b|scheme\b|benefits?\b)\w+|he|she|him|her|they|someone|somebody|i am|i'm|now|just)\b/i.test(text)
   );
 }

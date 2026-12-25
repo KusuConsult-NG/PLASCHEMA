@@ -76,3 +76,17 @@ it.each([
 it('the opening hours of a hospital are not given as the office\'s', () => {
   for (const q of ['What time does the hospital close?', 'Is the clinic open on Saturday?']) expect(answer(q)).not.toMatch(/8:00 AM to 4:00 PM/);
 });
+
+it('a hospital asked for politely is one in the place named, not a pharmacy with "you" in its name', () => {
+  for (const [q, lga] of [['Can you give me the phone number of the hospital in Wase', 'Wase'], ['Can you give me a hospital in Wase', 'Wase'], ['Can you please tell me the hospitals in Shendam', 'Shendam'], ['I need a hospital in Pankshin', 'Pankshin']]) {
+    const r = searchPlaschemaFacilitiesFastPath(q)!;
+    expect({ q, lgas: [...new Set(r.facilities.map((f) => f.lga))] }).toEqual({ q, lgas: [lga] });
+  }
+  expect(searchPlaschemaFacilitiesFastPath('Is Healthy You Pharmacy accredited?')?.speak).toMatch(/Healthy You Pharmacy/);
+});
+
+it('a community and an LGA named together are both answered', () => {
+  const said = searchPlaschemaFacilitiesFastPath('hospitals in Bukuru and Pankshin')!.speak;
+  expect(said).toMatch(/In Jos South/);
+  expect(said).toMatch(/In Pankshin/);
+});

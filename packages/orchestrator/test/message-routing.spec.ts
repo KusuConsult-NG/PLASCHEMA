@@ -13,6 +13,7 @@ const mockPrisma = {
   reservation: { findFirst: jest.fn(), findMany: jest.fn(), create: jest.fn(), update: jest.fn() },
   contact: { findFirst: jest.fn(), create: jest.fn(), update: jest.fn(), findUnique: jest.fn() },
   ticket: { create: jest.fn(), findMany: jest.fn() },
+  caseEvent: { create: jest.fn() },
   callbackRequest: { findFirst: jest.fn() },
   deal: { findMany: jest.fn() },
   documentChunk: { findMany: jest.fn() },
@@ -218,6 +219,134 @@ describe('asking about a case already reported', () => {
   });
 });
 
+// A review of 25 Dec 2026 sent each of these in: the caller was given advice, a status or a form, and nobody saw the complaint.
+describe('a complaint is never lost', () => {
+  it.each([
+    'The hospital is asking for money before they treat my wife, she is bleeding heavily',
+    'The hospital is demanding money first and my wife is bleeding heavily',
+    'The hospital will not treat my son, he is unconscious, they want money first',
+    'They refuse to treat my son and he is unconscious',
+    'Dem dey ask for money before dem go treat my wife, blood dey commot',
+    'The nurses no gree attend to my brother, im don faint',
+    'The hospital did not attend to my wife while she was dying. I want to lodge a complaint',
+    'My father was in a car accident last month and the hospital has still not treated him. I want to file a complaint',
+  ])('%j gets the 112 advice and is recorded', async (text) => {
+    const res = await say(text);
+    expect(res).toMatchObject({ intentDetected: 'EMERGENCY', shouldHandoff: false });
+    expect(res.replyText).toMatch(/112/);
+    expect(mockPrisma.ticket.create).toHaveBeenCalledTimes(1);
+    expect(mockPrisma.ticket.create.mock.calls[0][0].data.category).toMatch(/health|misconduct/);
+  });
+
+  it.each(['My wife is bleeding heavily', 'There was a car accident on our road', 'My son fainted and he is not breathing, the hospital is far'])(
+    '%j is advice only', async (text) => {
+      expect((await say(text)).intentDetected).toBe('EMERGENCY');
+      expect(mockPrisma.ticket.create).not.toHaveBeenCalled();
+    });
+
+  it('the same complaint sent again in an emergency is added to the first, not opened twice', async () => {
+    const text = 'The hospital refused to treat my wife. She is bleeding heavily';
+    await say(text);
+    mockPrisma.ticket.findMany.mockResolvedValue([{ id: 't1', ticketNumber: '48213', caseStage: 'CLASSIFIED' }]);
+    const res = await say(text + ' please');
+    expect(mockPrisma.ticket.create).toHaveBeenCalledTimes(1);
+    expect(res.replyText).toMatch(/48213/);
+    expect(mockPrisma.caseEvent.create.mock.calls[0][0].data).toMatchObject({ ticketId: 't1', type: 'NOTE', body: expect.stringContaining('please') });
+    const { where } = mockPrisma.ticket.findMany.mock.calls.at(-1)![0];
+    expect(where).toMatchObject({ organizationId: 'org_1', createdAt: { gte: expect.any(Date) } });
+    expect(where.contact.phoneNumber.in).toContain(CALLER);
+  });
+
+  it.each([
+    'They refuse to attend to my wife since morning',
+    'They refuse my wife because we have no money',
+    'They refuse to accept me since last month',
+    'The nurses refuse to treat my wife at Bukuru',
+    'I want to make my complaint: the nurse treated me badly at Plateau Hospital',
+    'My complaint is the hospital has not attended to me since morning',
+    'Here is my complaint. I went to Bukuru hospital and nobody attended to me',
+    'The hospital lost my case file and I was not attended to',
+    'Why did the hospital refuse to treat my wife?',
+    'Why did the hospital charge me 5000 naira when I have a card?',
+    'Why did the clinic ask me to pay for my drugs?',
+    'I want to register a complaint about Plateau Hospital',
+    'I want to register my complaint. The hospital charged me money',
+    'My enrolment card was refused at the hospital',
+  ])('%j opens one', async (text) => {
+    expect((await say(text)).intentDetected).toBe('CREATE_TICKET');
+    expect(mockPrisma.ticket.create).toHaveBeenCalledTimes(1);
+    expect(mockPrisma.ticket.create.mock.calls[0][0].data.category).not.toBe('waste');
+  });
+
+  it.each([
+    'Has my complaint been attended to?',
+    'Did you receive my complaint?',
+    'Please check my complaint',
+    'My complaint has not been treated',
+    'What is the result of my complaint?',
+    'My complaint was not attended to',
+  ])('%j still asks about the one they have', async (text) => {
+    expect((await say(text)).intentDetected).toBe('CASE_STATUS');
+    expect(mockPrisma.ticket.create).not.toHaveBeenCalled();
+  });
+
+  it.each(['I want to register', 'I want to enrol my wife and children', 'Please register me for the informal plan'])('%j still starts the form', async (text) => {
+    await say(text);
+    expect(mockPrisma.ticket.create).not.toHaveBeenCalled();
+  });
+  it.each([
+    'They no gree treat my pikin',
+    'Doctor no dey attend to us since morning',
+    'We were asked to pay before treatment at the clinic',
+    'I was asked to pay for drugs at General Hospital Pankshin',
+    'The pharmacy collected 3000 naira from me',
+    'The hospital said I must pay',
+    'Hospital say make I pay first',
+    'They sent me away from the hospital',
+    'They turned us back at the clinic',
+    'The hospital rejected my card',
+    'They said my card is not valid',
+    'The nurse insulted my mother',
+    'They shouted at me at the hospital',
+    'Asibiti sun ki karbar ni',
+    'Sun nemi kudi a asibiti',
+    'The doctor was rude to me',
+    'I have been waiting at the hospital since 7am',
+    'They detained my wife because we have not paid the bill',
+  ])('%j opens one without the model', async (text) => {
+    expect((await say(text)).intentDetected).toBe('CREATE_TICKET');
+  });
+
+  it.each([
+    'Do hospitals charge money?',
+    'Will the hospital ask me to pay?',
+    'They want me to pay the premium, how do I do it?',
+    'My office said they want me to pay my contribution',
+    'I want to pay for my wife',
+    'The doctor asked me to pay attention to my diet',
+    'They asked me to pay 12000 for the plan',
+    'Can the doctor admit me without a card?',
+    'I have never been admitted',
+    'My mother is not treated with malaria drugs',
+    'Does the clinic treat children?',
+    'What happens if a hospital refuses to treat me?',
+    'Can a hospital refuse me?',
+    'The staff were very helpful, they attended to me quickly',
+    'I want my family to be attended to at Bukuru',
+    'How do I collect my card?',
+    'I need money for my wife',
+    'Is there a doctor who will see me today?',
+    'My son has never had malaria',
+    'They ask me for my NIN',
+    'The nurse asked me for my card',
+    'The hospital wants my enrolment number',
+    'She did not get admission to the university',
+  ])('%j reports nothing, and opens none', async (text) => {
+    await say(text);
+    expect(mockPrisma.ticket.create).not.toHaveBeenCalled();
+  });
+});
+
 describe('a matter that is not PLASCHEMA\'s (the phone line\'s rule, now on WhatsApp too)', () => {
   it.each([
     'There is no water in our area in Jos South for three weeks now',
@@ -416,5 +545,21 @@ describe('a stalled search provider', () => {
       new Response(JSON.stringify({ data: [{ index: 0, embedding: [0.1] }] }), { status: 200 })) as any;
     await new QdrantRAGService().upsertChunks('org_1', [{ chunkId: 'c', documentId: 'd', chunkIndex: 0, content: 'x' }]);
     expect(Math.min(...limits)).toBeGreaterThan(3_000);
+  });
+});
+
+describe('emergency words', () => {
+  it.each(['my child is convulsing', 'My son is having convulsions', 'Emergency! my wife is bleeding', 'He is having seizures', 'She has been bitten by a snake'])('%j is one', async (text) => {
+    expect((await say(text)).intentDetected).toBe('EMERGENCY');
+  });
+
+  it.each(['Is seizure covered?', 'Does the plan cover road accident?', 'Does my insurance cover snake bite?'])('%j is a question about cover, and is answered', async (text) => {
+    knows('seizure road accident snake bite plan cover insurance covered: THE ANSWER');
+    const res = await say(text);
+    expect(res.intentDetected).not.toBe('EMERGENCY');
+  });
+
+  it.each(['Is it covered, my wife is bleeding heavily?', 'Does the plan cover this, he is unconscious?', 'Is seizure covered? My son is having a seizure now'])('%j is still an emergency', async (text) => {
+    expect((await say(text)).intentDetected).toBe('EMERGENCY');
   });
 });

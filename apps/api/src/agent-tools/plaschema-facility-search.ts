@@ -12,7 +12,7 @@ import * as fs from 'fs';
 import * as path from 'path';
 import { ALL_AT_ONCE, MAIN_ONES, WITH_DETAILS } from './full-answers';
 import { normalizePlaschemaAsrQuery } from './plaschema-asr-normalizer';
-import { resolvePlateauLocation } from './plaschema-locations';
+import { communitiesNamed, resolvePlateauLocation } from './plaschema-locations';
 
 export interface FacilityRecord {
   name: string;
@@ -222,13 +222,14 @@ export function searchPlaschemaFacilitiesFastPath(rawQuery: string): FacilityFas
           'what', 'which', 'where', 'show', 'list', 'find', 'give', 'tell', 'about', 'can', 'use',
           'plaschema', 'accredited', 'facility', 'facilities', 'hospital', 'hospitals', 'clinic',
           'clinics', 'pharmacy', 'pharmacies', 'centre', 'center', 'medical', 'health', 'plateau',
+          'you', 'your', 'please', 'want', 'need', 'have', 'get', 'got', 'one', 'some', 'all', 'our', 'from', 'could', 'would',
           'state', 'lga', 'jos', 'north', 'south', 'east', 'west', 'phone', 'number', 'address',
         ].includes(t),
     );
 
   // The place asked about is not a facility's name: "hospitals in Wase" found only General Hospital Wase, one of
   // the places there. It counts as a name only when the whole name was said ("Nasarawa Medical Centre").
-  const placeWords = new Set([...loc.lgas, loc.community ?? ''].join(' ').toLowerCase().split(/[^a-z]+/));
+  const placeWords = new Set([...loc.lgas, loc.community ?? '', ...communitiesNamed(normalized)].join(' ').toLowerCase().split(/[^a-z]+/));
   // Nor is the kind of service: "dental clinic" gave only the three with "dental" in their names.
   const nameTokens = tokens.filter((t) => !placeWords.has(t) && !SERVICE_FILTERS.some((s) => s.queryRe.test(t)));
   const plain = (s: string) => ` ${s.toLowerCase().replace(/[^a-z0-9]+/g, ' ').trim()} `;
@@ -248,7 +249,8 @@ export function searchPlaschemaFacilitiesFastPath(rawQuery: string): FacilityFas
       return nameTokens.every(has) || (nameTokens.length >= 2 && nameTokens.filter(has).length >= 2);
     });
     const here = byToken.filter((f) => loc.lgas.includes(f.lga));
-    const nameMatches = saidInFull.length > 0 ? saidInFull : here.length > 0 ? here : byToken;
+    // In the place named, or nowhere: a like-sounding name in another town is not what was asked for.
+    const nameMatches = saidInFull.length > 0 ? saidInFull : loc.lgas.length > 0 && !/\b(?:accredited|approved)\b/i.test(normalized) ? here : here.length > 0 ? here : byToken;
     if (nameMatches.length > 0 && nameMatches.length <= 5) {
       const top = nameMatches;
       const summary = top.map((f) => formatFacilityForSpeech(f, serviceFilter?.serviceRe ?? null)).join('. ');

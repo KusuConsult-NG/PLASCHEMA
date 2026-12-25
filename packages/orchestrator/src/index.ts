@@ -4,9 +4,9 @@ import {
   HandoffReason,
   ChannelType,
 } from '@ace/shared-types';
-import { createSelfieRequest, prisma, selfieUploadUrl, withWhatsAppCredentials, normalizePhoneNumber, phoneNumberVariants, createTicketWithUniqueNumber, upsertEnrollee, Prisma, isOverlapViolation as isSlotTakenError, withDeadlockRetry, findAvailableSlots, serviceHoursFrom, callbackReference, bookingReference, newReference, nextServiceTime, outboundContactHoursFrom, ensureContactForPhone, loadServiceCatalogue, seedCatalogue, canRegister, formatLagos, BUSY_BOOKING_STATUSES, recordAgencyAuditBestEffort, isPlaceholderContactName, classifyComplaint, wantsAnonymity, looksLikeComplaint, isServiceProblem, isNotPlaschemas, PLATEAU_LGAS, recordKnowledgeGap, bestFaqMatch, combineFaqAndKnowledge, stitchChunks, callbackPromise, withCitizenCallbackLock } from '@ace/database';
+import { createSelfieRequest, prisma, selfieUploadUrl, withWhatsAppCredentials, normalizePhoneNumber, phoneNumberVariants, createTicketWithUniqueNumber, upsertEnrollee, Prisma, isOverlapViolation as isSlotTakenError, withDeadlockRetry, findAvailableSlots, serviceHoursFrom, callbackReference, bookingReference, newReference, nextServiceTime, outboundContactHoursFrom, ensureContactForPhone, loadServiceCatalogue, seedCatalogue, canRegister, formatLagos, BUSY_BOOKING_STATUSES, recordAgencyAuditBestEffort, isPlaceholderContactName, classifyComplaint, wantsAnonymity, looksLikeComplaint, isServiceProblem, isAboutCare, isNotPlaschemas, PLATEAU_LGAS, recordKnowledgeGap, bestFaqMatch, combineFaqAndKnowledge, stitchChunks, callbackPromise, withCitizenCallbackLock } from '@ace/database';
 import {
-  asksAboutExistingCase, asksForAnAppointment, asksToRegister, caseReferencesIn,
+  asksAboutExistingCase, asksForAnAppointment, asksToRegister, asksWhatIsCovered, caseReferencesIn,
   isInformationQuestion, isOnlyGreeting, reportedPart, wantsAPerson,
 } from './message-shape';
 import {
@@ -1505,15 +1505,17 @@ export class ConversationOrchestrator {
     // On WhatsApp it is advice only (owner, 25 Dec 2026): no officer is alerted
     // and the emergency is not registered. A hospital that refused care or asked
     // for money first is still a complaint, and is registered after the advice.
-    const emergency = detectEmergency(cleanInput);
+    // "Does the plan cover road accident?" is a question, and is answered below.
+    const emergency = asksWhatIsCovered(cleanInput) ? null : detectEmergency(cleanInput);
     if (emergency && context.channel === ChannelType.WHATSAPP) {
       const parts = [
         emergencyReply(lang, await this.getEmergencyContacts(context.organizationId), { adviceOnly: true, kind: emergency }),
       ];
-      let complaint: Awaited<ReturnType<typeof this.executeCreateTicket>> | null = null;
-      if (isServiceProblem(cleanInput)) {
+      let complaint: { ticketNumber: string } | null = null;
+      const said = reportedPart(cleanInput);
+      if (isServiceProblem(said) || (/\bcomplain/i.test(said) && isAboutCare(said))) {
         try {
-          complaint = await this.executeCreateTicket(context, cleanInput);
+          complaint = (await this.addToRecentCase(context, cleanInput)) ?? (await this.executeCreateTicket(context, cleanInput));
           parts.push(`I've also recorded your complaint. The reference is *${complaint.ticketNumber}*; please keep it.`);
         } catch (err) {
           // The advice must go out whatever happens to the complaint.
@@ -1687,6 +1689,8 @@ export class ConversationOrchestrator {
     // ── 2d. Starting one ────────────────────────────────────────────────────
     if (
       ENROLLMENT_ENTRY.some((r) => r.test(cleanInput)) &&
+      // "I want to register a complaint", "my enrolment card was refused".
+      !looksLikeComplaint(reportedPart(cleanInput)) &&
       (!isQuestion || (asksToRegister(cleanInput) && !(await answeredByRecords())))
     ) {
       const started = await this.startFlow(context, ENROLLMENT_FLOW, lang);
@@ -3369,6 +3373,31 @@ export class ConversationOrchestrator {
         shouldHandoff: false,
       };
     });
+  }
+
+  /**
+   * People in distress send the same thing again. Within three hours it goes
+   * on the health complaint they already have, as a note, and opens no second.
+   */
+  private async addToRecentCase(context: ConversationContext, text: string): Promise<{ ticketNumber: string } | null> {
+    if (!context.customerPhoneNumber) return null;
+    const [recent] = await prisma.ticket.findMany({
+      where: {
+        organizationId: context.organizationId,
+        contact: { phoneNumber: { in: phoneNumberVariants(context.customerPhoneNumber) } },
+        channel: String(context.channel),
+        category: classifyComplaint(text).category,
+        createdAt: { gte: new Date(Date.now() - 3 * 3_600_000) },
+      },
+      orderBy: { createdAt: 'desc' },
+      take: 1,
+      select: { id: true, ticketNumber: true },
+    });
+    if (!recent) return null;
+    await prisma.caseEvent.create({
+      data: { organizationId: context.organizationId, ticketId: recent.id, type: 'NOTE', actorLabel: 'system:assistant', body: `They wrote again: ${text}` },
+    });
+    return { ticketNumber: recent.ticketNumber };
   }
 
   private async executeCreateTicket(context: ConversationContext, subjectText: string) {

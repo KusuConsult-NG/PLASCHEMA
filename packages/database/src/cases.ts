@@ -88,13 +88,37 @@ export interface ComplaintClass {
  */
 const PLACE = String.raw`(?:hospital|clinic|health cent(?:er|re)|facility|pharmacy|dispensary|phc)`;
 const SUPPLY = String.raw`(?:drugs?|medicines?|medication|doctors?|nurses?|staff|lab|laboratory)`;
+const KIN = String.raw`(?:wife|husband|son|daughter|child(?:ren)?|baby|mother|father|mum|dad|brother|sister|family|parents?|relative|grand\w+|uncle|aunt|patient)`;
+/** Whoever should have given the care, in English or Pidgin. */
+const CARER = String.raw`(?:${PLACE}s?|nurses?|doctors?|staff|they|dem)`;
+/** Paying to join or renew, and "pay attention", are not being charged for care. */
+const NOT_TO_JOIN = String.raw`(?! attention)(?!.{0,40}\b(?:premium|contribution|renew\w*|enrol\w*|plans?|scheme|registration)\b)`;
 const SERVICE_PROBLEMS = [
   new RegExp(String.raw`\b(?:no|not enough) ${SUPPLY}\b.{0,30}\b${PLACE}\b`, 'i'),
   new RegExp(String.raw`\b${PLACE}\b.{0,20}\b(?:has|have|had|get) no ${SUPPLY}\b`, 'i'),
   new RegExp(String.raw`\b(?:ran|run|running|is|are) out of ${SUPPLY}\b`, 'i'),
-  /\brefus(?:ed|es|ing) (?:to (?:treat|attend|see|accept|take|give|admit)|(?:my|our|the|his|her) (?:plaschema )?card|(?:me|us|my \w+) (?:treatment|care|drugs))\b/i,
-  new RegExp(String.raw`\b(?:${PLACE}|nurses?|doctors?|staff|they)\b.{0,20}\b(?:(?:charged|collected|demanded) (?:money|me|us|my \w+)|asked (?:me |us |him |her )?(?:for money|to pay))\b`, 'i'),
+  new RegExp(String.raw`(?<!\bi )\brefus(?:e|ed|es|ing) (?:to (?:treat|attend|see|accept|take|give|admit|help|serve)\b|(?:my|our|the|his|her) (?:plaschema )?card\b|(?:me|us)\b|(?:my|his|her|our) ${KIN}\b|my \w+ (?:treatment|care|drugs))`, 'i'),
+  // "did not attend to", "has still not treated", "won't admit", "nobody attended to me", "I was not attended to".
+  new RegExp(String.raw`\b${CARER}\b.{0,30}\b(?:(?:did|do|does|will|would|has|have|is|are)(?: still| yet| even)*(?: ?n[o']?t)|won'?t|never|no (?:gree|wan|want|fit|dey))(?: still| yet| even| been| want to)* (?:attend|treat|admit)(?:ed|ing)?\b`, 'i'),
+  /\b(?:nobody|no one|no doctor|no nurse)\b.{0,15}\battend(?:ed|s|ing)?\b/i,
+  /\b(?:was|were|been|am|is|are) (?:still |yet )?(?:not|never) (?:yet |been )*(?:attended to|treated|admitted)\b(?! with\b)/i,
+  // Paid for what the cover should pay; what is paid to join is not that.
+  new RegExp(
+    String.raw`\b${CARER}\b.{0,20}\b(?:(?:charg|collect|demand)(?:e|ed|es|s|ing)? (?:money|cash|payment|me|us|(?:my|his|her|our) \w+)|(?:ask(?:ed|s|ing)?|want(?:s|ed)?|insist(?:s|ed|ing)?)(?: on)?(?: me| us| him| her| my \w+)? ?(?:for )?(?:money|cash|payment|(?:to|make \w+) pay)|(?:said|say|says|insist\w*)(?: that)? (?:i|we|he|she|make (?:i|we)) (?:must |should |have to |has to |go )?pay)\b${NOT_TO_JOIN}`,
+    'i'
+  ),
   /\bcard (?:(?:is|has|does) ?)?(?:not|n'?t)(?: yet)?(?: been)? (?:work(?:ing)?|activated|accepted|ready|printed)\b/i,
+  new RegExp(String.raw`\b${CARER}\b.{0,20}\b(?:charged|collected|demanded|took) (?:n|₦)?\d[\d,.]*k?\b${NOT_TO_JOIN}`, 'i'),
+  new RegExp(String.raw`\b(?:was|were) (?:asked|told|made|forced) to pay\b${NOT_TO_JOIN}`, 'i'),
+  /\bcard (?:was|is|has been|got|don) (?:refused|rejected|declined|invalid|not valid)\b/i,
+  /\brejected (?:my|our|his|her|the) (?:plaschema )?card\b/i,
+  // Sent away, detained, or treated without respect.
+  /\b(?:sent|turned|drove|chased) (?:me|us|him|her|my \w+) (?:away|back|out)\b/i,
+  new RegExp(String.raw`\b${CARER}\b.{0,15}\b(?:detained|insulted|abused|slapped|shouted at|(?:was|were|is|are) (?:very |so )?rude)\b`, 'i'),
+  new RegExp(String.raw`\bwaiting (?:at|in) (?:the |your |this )?(?:\w+ )?${PLACE}\b.{0,15}\bsince\b`, 'i'),
+  // Hausa: they refused me; they asked for money.
+  /\bsun (?:ki|ƙi) (?:kar[bɓ]a\w*|duba|kula|yi)\b/i,
+  /\bsun (?:nemi|tambayi|karbi|karɓi) (?:ku[dɗ]i|ku[dɗ]in)\b/i,
 ];
 /** A complaint about a facility or the card, which is PLASCHEMA's to act on. */
 export const isServiceProblem = (text: string) => SERVICE_PROBLEMS.some((r) => r.test(text));
@@ -105,7 +129,7 @@ const CATEGORIES: Array<{ category: string; re: RegExp; sensitive?: boolean; pri
   { category: 'environment', re: /\b(erosion|gully|deforest\w*|pollution|oil spill|mining pit|flooding|drainage blocked|blocked drain)\b/i, priority: 'HIGH', days: 7 },
   { category: 'water', re: /\b(no water|water shortage|water supply|borehole|pipe burst|burst pipe|tap water|water board)\b/i, priority: 'MEDIUM', days: 7 },
   { category: 'roads', re: /\b(pot ?holes?|damaged road|bad road|road (is|has) (damaged|collapsed|broken|washed)|bridge (collapsed|broken|damaged)|road repair)\b/i, priority: 'MEDIUM', days: 30 },
-  { category: 'waste', re: /\b(refuse|waste|rubbish|garbage|dump(site|ing)?|sanitation)\b/i, priority: 'MEDIUM', days: 7 },
+  { category: 'waste', re: /\b((?<!\b(?:they|dem|nurses?|doctors?|staff|hospital|clinic|always|still|i|we|you) )refuse(?! (?:to|me|us|him|her|them|my|our|his|the|treatment|care))|waste|rubbish|garbage|dump(site|ing)?|sanitation)\b/i, priority: 'MEDIUM', days: 7 },
   { category: 'electricity', re: /\b(no light|power outage|transformer|electricity|street ?lights?)\b/i, priority: 'MEDIUM', days: 14 },
   { category: 'project', re: /\b(abandoned project|project (was |has been )?abandoned|uncompleted project|contractor (left|abandoned))\b/i, priority: 'MEDIUM', days: 30 },
   { category: 'health', re: /\b(hospital|clinic|health cent(er|re)|no drugs|nurses?|doctors?) .*(not|no|never|refus|closed|absent)/i, priority: 'HIGH', days: 7 },
@@ -115,12 +139,14 @@ const CATEGORIES: Array<{ category: string; re: RegExp; sensitive?: boolean; pri
 
 /** Classify a citizen's report from their own words. Defaults to 'other'. */
 export function classifyComplaint(text: string): ComplaintClass {
+  // "They refuse to treat my wife" is about care, whatever other word is in it; only misconduct comes before it.
+  const care = !CATEGORIES[0].re.test(text) && isServiceProblem(text);
+  if (care) return { category: 'health', sensitive: false, priority: 'HIGH', serviceDays: 7 };
   for (const c of CATEGORIES) {
     if (c.re.test(text)) {
       return { category: c.category, sensitive: !!c.sensitive, priority: c.priority ?? 'MEDIUM', serviceDays: c.days ?? 14 };
     }
   }
-  if (isServiceProblem(text)) return { category: 'health', sensitive: false, priority: 'HIGH', serviceDays: 7 };
   return { category: 'other', sensitive: false, priority: 'MEDIUM', serviceDays: 14 };
 }
 
@@ -131,6 +157,7 @@ export function classifyComplaint(text: string): ComplaintClass {
 const NOT_PLASCHEMA = new Set(['security', 'environment', 'water', 'roads', 'waste', 'electricity', 'project', 'education']);
 const CARE_OR_COVER =
   /\b(hospitals?|clinics?|health|facilit(?:y|ies)|pharmac(?:y|ies)|dispensary|phc|wards?|maternity|labou?r room|theatre|laborator(?:y|ies)|patients?|treatment|drugs?|medicines?|doctors?|nurses?|midwi(?:fe|ves)|plaschema|cards?|enrol\w*|premiums?|insurance|cover(?:age)?)\b/i;
+export const isAboutCare = (text: string) => CARE_OR_COVER.test(text);
 export function isNotPlaschemas(text: string): boolean {
   return NOT_PLASCHEMA.has(classifyComplaint(text).category) && !CARE_OR_COVER.test(text);
 }

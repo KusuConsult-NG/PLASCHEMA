@@ -32,3 +32,19 @@ it('every Hausa line the call keeps on disk is already in the singular, so the s
   expect(lines.length).toBeGreaterThan(5);
   for (const line of lines) expect(enforceHausaSingular(line, null)).toBe(line);
 });
+
+it.each([
+  ['Don Allah ku je asibiti mafi kusa yanzu.', 'Don Allah ka je asibiti mafi kusa yanzu.', 'Don Allah ki je asibiti mafi kusa yanzu.'],
+  ['Ku tafi asibiti nan take.', 'Ka tafi asibiti nan take.', 'Ki tafi asibiti nan take.'],
+  ['Kun biya kudi?', 'Ka biya kudi?', 'Kin biya kudi?'],
+  ['Za mu kira ku nan ba da jimawa ba.', 'Za mu kira ka nan ba da jimawa ba.', 'Za mu kira ki nan ba da jimawa ba.'],
+  ['Katinku bai yi aiki ba?', 'Katinka bai yi aiki ba?', 'Katinki bai yi aiki ba?'],
+  ['Asibitinku yana Wase.', 'Asibitinka yana Wase.', 'Asibitinki yana Wase.'],
+])('"%s" is said to one person', (plural, man, woman) => {
+  expect(enforceHausaSingular(plural, null)).toBe(man);
+  expect(enforceHausaSingular(plural, 'female')).toBe(woman);
+});
+
+it('"all of you" and "two of you" stay plural', () => {
+  for (const s of ['Ku duka kuna da kati.', 'Ku biyu.']) expect(enforceHausaSingular(s, null)).toMatch(/^Ku /);
+});

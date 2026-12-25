@@ -58,7 +58,7 @@ interface Rule {
 // "heart attack" is medical, not violence — order resolves that (medical first).
 const RULES: Rule[] = [
   // ── medical ───────────────────────────────────────────────────────────────
-  { kind: 'medical', pattern: /\b(heart attack|not breathing|stopped breathing|can'?t breathe|cannot breathe|unconscious|fainted and|collapsed and|bleeding (heavily|badly|a lot|seriously)|seizure|convuls|overdose|poisoned|snake ?bite|in labou?r and|dying)\b/i },
+  { kind: 'medical', pattern: /\b(heart attack|not breathing|stopped breathing|can'?t breathe|cannot breathe|unconscious|fainted and|collapsed and|bleeding (heavily|badly|a lot|seriously)|(?<!\bgums? )(is|are|she'?s|he'?s|still|keeps?|started) bleeding|seizures?|convuls\w*|overdose|poisoned|snake ?bites?|bitten by a snake|in labou?r and|dying)\b/i },
   { kind: 'medical', pattern: /\b(no dey breathe|e no fit breathe|blood dey commot|im don faint)\b/i },
   { kind: 'medical', pattern: /\b(ba ya numfashi|ba ta numfashi|jini na zuba)\b/i },
 
@@ -78,7 +78,8 @@ const RULES: Rule[] = [
   { kind: 'collapse', pattern: /\b(building (has )?collapsed|collapsed building|building collapse|house (has )?collapsed|roof (has )?collapsed|trapped under|gini ya rushe)\b/i },
 
   // ── said outright ─────────────────────────────────────────────────────────
-  { kind: 'general', pattern: /\b(this is an emergency|it'?s an emergency|emergency!+|life[- ]threatening|someone is dying|please help us now|send help|gaggawa)\b/i },
+  { kind: 'general', pattern: /\bemergency ?!/i },
+  { kind: 'general', pattern: /\b(this is an emergency|it'?s an emergency|life[- ]threatening|someone is dying|please help us now|send help|gaggawa)\b/i },
 ];
 
 /** The kind of emergency described, or null. Never throws. */

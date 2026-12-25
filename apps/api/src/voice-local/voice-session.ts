@@ -3771,9 +3771,12 @@ export function enforceHausaSingular(text: string, gender: CallerGender | null =
     [/\bkuna\b/gi, fem ? 'kina' : 'kana'],
     [/\bnaku\b/gi, fem ? 'naki' : 'naka'],
     [/\btaku\b/gi, fem ? 'taki' : 'taka'],
-    [/\bgare\s+ku\b/gi, fem ? 'gare ki' : 'gare ka'],
     [/\bza\s+ku\b/gi, fem ? 'za ki' : 'za ka'],
-    [/\bku\s+(yi|ba|faɗa|fada|gaya|turo|kira|sake|maimaita|sanar|taimaka|jira)\b/gi, fem ? 'ki $1' : 'ka $1'],
+    [/\bkun\b/gi, fem ? 'kin' : 'ka'],
+    // Whatever is theirs: "katinku", "asibitinku", "lambarku".
+    [/\b([\p{L}]{3,}[nr])ku\b/giu, fem ? '$1ki' : '$1ka'],
+    // "ku je", "za mu kira ku"; "ku duka" and "ku biyu" really are several people.
+    [/\bku\b(?!\s+(?:duka|dukka|dukkan|biyu)\b)/gi, fem ? 'ki' : 'ka'],
   ];
   let out = text;
   for (const [re, rep] of rules) {

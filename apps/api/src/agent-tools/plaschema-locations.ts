@@ -433,6 +433,12 @@ export function resolvePlateauLocation(query: string): ResolvedLocation {
   return { lgas: [], community: null, ambiguousJos: false };
 }
 
+/** Every community in the sentence, as said (short names, which are also words, left out). */
+export function communitiesNamed(query: string): string[] {
+  const q = String(query ?? '').toLowerCase().replace(/’/g, "'");
+  return Object.keys(COMMUNITY_TO_LGA).filter((c) => c.length > 4 && new RegExp(`\\b${escapeRe(c)}\\b`).test(q));
+}
+
 /** Whether these words are a community, ward or LGA on PLASCHEMA's map: how a place is known when recognition writes no capitals (Hausa). */
 export function isKnownPlace(words: string): boolean {
   return resolveCommunityToLocation(words) !== null || resolvePlateauLocation(words).lgas.length === 1;
