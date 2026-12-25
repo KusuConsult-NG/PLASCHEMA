@@ -218,6 +218,47 @@ describe('asking about a case already reported', () => {
   });
 });
 
+describe('a matter that is not PLASCHEMA\'s (the phone line\'s rule, now on WhatsApp too)', () => {
+  it.each([
+    'There is no water in our area in Jos South for three weeks now',
+    'I want to report a bad road in our village',
+    'I want to file a complaint about refuse in our street',
+    'The transformer in my area is broken',
+    'I want to complain, teachers in our school have not come for two weeks',
+    'Report a case of thieves in our area',
+  ])('%j opens no case and says who can help', async (text) => {
+    const res = await say(text);
+    expect(mockPrisma.ticket.create).not.toHaveBeenCalled();
+    expect(res).toMatchObject({ intentDetected: 'NOT_PLASCHEMA', shouldHandoff: false });
+    expect(res.replyText).toMatch(/PLASCHEMA health insurance helpline/);
+    expect(res.replyText).toMatch(/Plateau State Government/);
+  });
+
+  it.each([
+    'There is no water at our hospital since last week',
+    'There is no light in the maternity ward, my wife delivered in the dark',
+    'I want to complain, my PLASCHEMA card was taken by thieves',
+    'I want to report the school that has not paid our health insurance premium',
+  ])('%j is about care or cover, and still opens one', async (text) => {
+    expect((await say(text)).intentDetected).toBe('CREATE_TICKET');
+    expect(mockPrisma.ticket.create).toHaveBeenCalledTimes(1);
+  });
+
+  it('opens no case when the model calls it a complaint either', async () => {
+    process.env.OPENAI_API_KEY = 'sk-test';
+    const realFetch = globalThis.fetch;
+    globalThis.fetch = (async () => new Response(JSON.stringify({
+      choices: [{ message: { content: '{"intent":"CREATE_TICKET","confidence":0.95}' } }],
+    }), { status: 200 })) as any;
+    try {
+      expect((await say('Potholes everywhere, NEPA street lights dead')).intentDetected).toBe('NOT_PLASCHEMA');
+    } finally {
+      globalThis.fetch = realFetch;
+    }
+    expect(mockPrisma.ticket.create).not.toHaveBeenCalled();
+  });
+});
+
 describe('questions go to the knowledge base, requests go to the tool', () => {
   it.each([
     'Who is the PLASCHEMA representative in Mangu?',

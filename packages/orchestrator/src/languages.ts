@@ -302,7 +302,7 @@ type Params = Record<string, string>;
  */
 type EnglishOnlyKey =
   // ── Asking about a case already reported ────────────────────────────────
-  | 'case_status' | 'case_status_many' | 'case_not_found' | 'case_none_open'
+  | 'not_plaschema' | 'case_status' | 'case_status_many' | 'case_not_found' | 'case_none_open'
   | 'case_stage_received' | 'case_stage_assigned' | 'case_stage_review'
   | 'case_stage_action' | 'case_stage_resolved' | 'case_stage_closed' | 'case_stage_reopened';
 
@@ -458,6 +458,8 @@ const TEMPLATES: { en: Record<AnyKey, string> } & Record<Language, Record<Templa
       'Case *{ref}*: {status}\n\nTo add something or talk to a person, say *"speak to an agent"*.',
     case_status_many:
       'These are the cases reported from this number:\n\n{list}\n\nTo add something or talk to a person, say *"speak to an agent"*.',
+    not_plaschema:
+      'I am sorry to hear that. This is the PLASCHEMA health insurance helpline, so we cannot act on that matter and I have not opened a case. The Plateau State Government\'s own offices can help you with it. Is there anything about your health cover I can help with?',
     case_not_found:
       'I can\'t find case *{ref}* for this phone number. Please check the reference, or write from the number you reported it with. You can also say *"speak to an agent"*.',
     case_none_open:

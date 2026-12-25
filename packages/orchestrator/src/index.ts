@@ -4,7 +4,7 @@ import {
   HandoffReason,
   ChannelType,
 } from '@ace/shared-types';
-import { createSelfieRequest, prisma, selfieUploadUrl, withWhatsAppCredentials, normalizePhoneNumber, phoneNumberVariants, createTicketWithUniqueNumber, upsertEnrollee, Prisma, isOverlapViolation as isSlotTakenError, withDeadlockRetry, findAvailableSlots, serviceHoursFrom, callbackReference, bookingReference, newReference, nextServiceTime, outboundContactHoursFrom, ensureContactForPhone, loadServiceCatalogue, seedCatalogue, canRegister, formatLagos, BUSY_BOOKING_STATUSES, recordAgencyAuditBestEffort, isPlaceholderContactName, classifyComplaint, wantsAnonymity, looksLikeComplaint, isServiceProblem, PLATEAU_LGAS, recordKnowledgeGap, bestFaqMatch, combineFaqAndKnowledge, stitchChunks, callbackPromise, withCitizenCallbackLock } from '@ace/database';
+import { createSelfieRequest, prisma, selfieUploadUrl, withWhatsAppCredentials, normalizePhoneNumber, phoneNumberVariants, createTicketWithUniqueNumber, upsertEnrollee, Prisma, isOverlapViolation as isSlotTakenError, withDeadlockRetry, findAvailableSlots, serviceHoursFrom, callbackReference, bookingReference, newReference, nextServiceTime, outboundContactHoursFrom, ensureContactForPhone, loadServiceCatalogue, seedCatalogue, canRegister, formatLagos, BUSY_BOOKING_STATUSES, recordAgencyAuditBestEffort, isPlaceholderContactName, classifyComplaint, wantsAnonymity, looksLikeComplaint, isServiceProblem, isNotPlaschemas, PLATEAU_LGAS, recordKnowledgeGap, bestFaqMatch, combineFaqAndKnowledge, stitchChunks, callbackPromise, withCitizenCallbackLock } from '@ace/database';
 import {
   asksAboutExistingCase, asksForAnAppointment, asksToRegister, caseReferencesIn,
   isInformationQuestion, isOnlyGreeting, reportedPart, wantsAPerson,
@@ -55,6 +55,14 @@ import { chatCompletionsUrl, embeddingsUrl, llmConfig } from './llm';
 
 export * from './llm';
 import { detectEmergency, emergencyReply } from './emergency';
+
+/** Roads, water, schools…: said plainly, and no case nobody here can act on. */
+const notPlaschemasReply = (lang: Parameters<typeof t>[0]) => ({
+  replyText: t(lang, 'not_plaschema'),
+  intentDetected: 'NOT_PLASCHEMA',
+  confidenceScore: 0.95,
+  shouldHandoff: false,
+});
 
 /**
  * What a citizen is told when their report becomes a case. Promises exactly
@@ -1820,6 +1828,7 @@ export class ConversationOrchestrator {
       try {
         const known = await this.ownCaseMentioned(context, cleanInput, lang);
         if (known) return known;
+        if (isNotPlaschemas(reported)) return notPlaschemasReply(lang);
         const ticketResult = await this.executeCreateTicket(context, cleanInput);
         return {
           replyText: caseOpenedReply(ticketResult),
@@ -3825,6 +3834,7 @@ export class ConversationOrchestrator {
           if (!reportedPart(cleanInput)) return null;
           const known = await this.ownCaseMentioned(context, cleanInput, lang);
           if (known) return known;
+          if (isNotPlaschemas(cleanInput)) return notPlaschemasReply(lang);
           const result = await this.executeCreateTicket(context, cleanInput);
           return {
             replyText: `I've opened support ticket *#${result.ticketNumber}* for your inquiry. Our team has been notified and will follow up with you shortly.`,

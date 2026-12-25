@@ -124,6 +124,17 @@ export function classifyComplaint(text: string): ComplaintClass {
   return { category: 'other', sensitive: false, priority: 'MEDIUM', serviceDays: 14 };
 }
 
+/**
+ * Matters PLASCHEMA cannot act on, however real: the phone line says so and
+ * logs nothing, and so does WhatsApp. "No water at our hospital" is about care.
+ */
+const NOT_PLASCHEMA = new Set(['security', 'environment', 'water', 'roads', 'waste', 'electricity', 'project', 'education']);
+const CARE_OR_COVER =
+  /\b(hospitals?|clinics?|health|facilit(?:y|ies)|pharmac(?:y|ies)|dispensary|phc|wards?|maternity|labou?r room|theatre|laborator(?:y|ies)|patients?|treatment|drugs?|medicines?|doctors?|nurses?|midwi(?:fe|ves)|plaschema|cards?|enrol\w*|premiums?|insurance|cover(?:age)?)\b/i;
+export function isNotPlaschemas(text: string): boolean {
+  return NOT_PLASCHEMA.has(classifyComplaint(text).category) && !CARE_OR_COVER.test(text);
+}
+
 /** Words that mean "do not use my name". */
 export function wantsAnonymity(text: string): boolean {
   return /\b(anonymous(ly)?|don'?t (use|mention|reveal|give) my name|do not (use|mention|reveal|give) my name|keep my name|without my name|hide my (name|identity))\b/i.test(text);
