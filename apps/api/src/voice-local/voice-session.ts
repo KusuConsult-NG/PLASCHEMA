@@ -2251,6 +2251,9 @@ export class VoiceSession {
         const earlier = [
           sys.includes('## This call') ? sys.slice(sys.indexOf('## This call')) : '',
           ...this.messages.filter((m) => m.role === 'user' || m.role === 'assistant').map((m) => String(m.content ?? '')),
+          // What this call's tools returned: a booking's reference and its 48 hours were held as made up when a search
+          // had run in the same reply, and the caller heard neither (practice callers, 24 Dec 2026).
+          issuedText(this.messages),
         ].join(' ');
         const emit = (written: string) => {
           const raw = plainOffer(written);
@@ -3392,7 +3395,9 @@ export function unbackedFacts(sentence: string, result: string, earlier: string)
   const known = (w: string) => res.includes(w) || said.includes(w) || spelledOut.has(w);
   // 112 is the national emergency number, never a fact from the records: held, a caller whose mother could not breathe was
   // left without it whenever a search had run in the same turn (24 Dec 2026).
-  const unbackedNumbers = numbers.filter((d) => d !== '112' && !resDigits.replace(/\s/g, '').includes(d) && !saidDigits.replace(/\s/g, '').includes(d));
+  // Nor are the 48 hours every callback is promised within (the owner's rule), said as hours.
+  const promise = /\b48[\s-]*(?:hours?|hrs?)\b|\bawa(?:nni)?\s+48\b/i.test(sentence);
+  const unbackedNumbers = numbers.filter((d) => d !== '112' && !(promise && d === '48') && !resDigits.replace(/\s/g, '').includes(d) && !saidDigits.replace(/\s/g, '').includes(d));
   const unbackedNames = names.filter((w) => !known(w));
   const namesResult = names.some((w) => res.includes(w));
   if (unbackedNumbers.length) return [...unbackedNumbers, ...unbackedNames];

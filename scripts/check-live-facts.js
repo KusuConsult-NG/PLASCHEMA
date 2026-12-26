@@ -20,6 +20,22 @@ function wantedDocuments() {
   }));
 }
 
+/**
+ * A document cut at its own headings and questions, nothing left out or added: joined again, the sections are the
+ * document. Each is one passage of the search index. A whole document as one passage matched no short question
+ * well: practice callers (24 Dec 2026) were told "I don't have that information" about answers written in it.
+ */
+function sections(content) {
+  const out = [''];
+  for (const line of content.split(/(?<=\n)/)) {
+    const starts = /^## /.test(line) || /^\*\*Q:/.test(line);
+    // A heading with nothing under it yet stays with what follows it.
+    if (starts && out[out.length - 1].replace(/^#.*$|^-+$/gm, '').trim()) out.push('');
+    out[out.length - 1] += line;
+  }
+  return out;
+}
+
 const same = (a, b) => a.trim().toLowerCase() === b.trim().toLowerCase();
 const some = (list) => `${list.slice(0, 3).join('; ')}${list.length > 3 ? `; and ${list.length - 3} more` : ''}`;
 const count = (n, one) => `${n} ${one}${n === 1 ? '' : 's'}`;
@@ -52,7 +68,7 @@ function differences(live) {
 
   if (!live.search) out.push('The search index could not be read, so it was not checked.');
   else {
-    const missing = wanted.filter((d) => !live.search.includes(d.content));
+    const missing = wanted.filter((d) => !sections(d.content).every((s) => live.search.includes(s)));
     if (missing.length) out.push(`The search index does not hold ${count(missing.length, 'document')} as this release has them: ${some(missing.map((d) => d.title))}.`);
   }
   return out;
@@ -95,7 +111,7 @@ async function liveDifferences(prisma, orgId) {
   });
 }
 
-module.exports = { differences, liveDifferences, wantedDocuments };
+module.exports = { differences, liveDifferences, sections, wantedDocuments };
 
 if (require.main === module) {
   (async () => {

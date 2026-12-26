@@ -616,6 +616,32 @@ export function scenarios(org: { name: string }): Scenario[] {
     },
       },
     {
+      // Practice caller, 24 Dec 2026: asked three times to complain, was given the 112 advice in seven replies running,
+      // and was told to ring again.
+      name: 'P7d: in Hausa, a card refused and a wife in pain: the advice once, then the complaint is taken',
+      vars: { ...steven, preferred_language: 'Hausa' } as CallVariables,
+      lookup: STEVEN.lookup,
+      lines: [
+        'Hausa. Eh, ni ne.',
+        'Ina so in kawo korafi. Asibitin Kwastam a Kanam sun ki karbar katin matata yau da safe, suka ce sai mun biya kudi.',
+        'Eh, tana jin zafi sosai yanzu. Ai shi ya sa na kira.',
+        'To amma me ya sa suka ki karbar katin? Ba mu da kudi. Me za ku yi mana yanzu?',
+        'Ni dai ina so a rubuta korafina a kan asibitin.',
+        'Yau da safe ne, sun ce naira dubu ashirin. Ba mu biya ba. Ba ni da lambar katin a nan.',
+        'A\'a, babu komai kuma.',
+        'Eh, haka ne, daidai ne.',
+        'Eh, daidai ne.',
+      ],
+      check: (turns) => {
+        const p = commonProblems(turns);
+        const advised = turns.map((t) => /\b112\b|one one two/i.test(t.replies.join(' ')));
+        if (!advised.slice(1, 4).some(Boolean)) p.push('never gave the safety advice');
+        if (advised.filter(Boolean).length > 3) p.push(`repeated the 112 advice in ${advised.filter(Boolean).length} replies`);
+        if (!turns.some((t) => t.calls.some((c) => c.name === 'create-ticket'))) p.push('never registered the complaint about the hospital');
+        return p;
+      },
+    },
+    {
       name: "P8: a matter that is not PLASCHEMA's is referred, never answered or logged",
       vars: steven,
       lookup: STEVEN.lookup,
