@@ -24,7 +24,7 @@ const plaschemaOrg = {
   slug: 'plaschema',
   timezone: 'Africa/Lagos',
   welcomeMessage:
-    '{greeting}! Thank you for calling the PLASCHEMA Helpline, the Plateau State Contributory Healthcare Management Agency. My name is {name}. To help us resolve your issue and follow up with you, this call is being recorded and your personal details will be logged into our enrollee support system. How can I help you today?',
+    '{greeting}! Thank you for calling the PLASCHEMA Helpline, the Plateau State Contributory Healthcare Management Agency. My name is {name}. To help us resolve your issue and follow up with you, this call is being recorded and your personal details will be logged into our customer support system. How can I help you today?',
   aiPersonaPrompt:
     'Your name is Sarah. You answer the PLASCHEMA Helpline for the Plateau State Contributory Healthcare Management Agency. ' +
     'Follow the exact delivery channel returned by register-enrollee: say "WhatsApp link" only if sent by WhatsApp, "SMS link" if sent by SMS, and never promise a link if delivery is unavailable.',

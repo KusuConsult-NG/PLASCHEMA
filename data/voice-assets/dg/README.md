@@ -1,0 +1,15 @@
+# The Director General's welcome
+
+The voice line plays these three files at the start of every call it answers. They must be the DG's own recordings, never a synthesised or cloned voice.
+
+| File | Words, exactly |
+|---|---|
+| `good-morning.wav` | Good morning, and welcome to the PLASCHEMA customer support helpline. Our virtual assistant is here to help you. |
+| `good-afternoon.wav` | Good afternoon, and welcome to the PLASCHEMA customer support helpline. Our virtual assistant is here to help you. |
+| `good-evening.wav` | Good evening, and welcome to the PLASCHEMA customer support helpline. Our virtual assistant is here to help you. |
+
+All three are needed: with one missing, the assistant says the words itself. Format: 8 kHz, 16-bit, mono WAV, with no long silence at either end, at about -24 LUFS (the level of the assistant's voice).
+
+From a phone recording:
+
+    ffmpeg -i morning.m4a -af "silenceremove=start_periods=1:start_threshold=-45dB,areverse,silenceremove=start_periods=1:start_threshold=-45dB,areverse,loudnorm=I=-24:TP=-3" -ar 8000 -ac 1 -c:a pcm_s16le good-morning.wav

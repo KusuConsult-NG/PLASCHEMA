@@ -65,6 +65,8 @@ jest.mock('@ace/database', () => ({
   Prisma: { DbNull: null },
 }));
 
+import { readFileSync } from 'fs';
+import { join } from 'path';
 import { ConversationOrchestrator } from '../src/index';
 import { ChannelType, MessageSender } from '@ace/shared-types';
 
@@ -122,6 +124,15 @@ describe('ConversationOrchestrator', () => {
     });
 
     orchestrator = new ConversationOrchestrator();
+  });
+
+  // The call greeting is the same text (owner, 31 Dec 2026): a chat sees no voice marks and is not asked where it is "calling from".
+  it('says the agency greeting in a chat, without what belongs to a call', async () => {
+    mockPrisma.organization.findUnique.mockResolvedValue({ name: 'PLASCHEMA', timezone: 'Africa/Lagos', welcomeMessage: /WELCOME_MESSAGE = `([^`]*)`/.exec(readFileSync(join(__dirname, '../../../scripts/setup-plaschema.js'), 'utf8'))![1] });
+    const r = await orchestrator.processIncomingMessage(baseContext(), 'hello');
+    expect(r.replyText).toMatch(/^Good (morning|afternoon|evening), and welcome to the PLASCHEMA customer support helpline\. Our virtual assistant is here to help you\. I'm Sarah, the virtual assistant with the PLASCHEMA\. /);
+    expect(r.replyText).toMatch(/this conversation is being recorded .* How can I help you today\?$/);
+    expect(r.replyText).not.toMatch(/[<>{}]|calling from/);
   });
 
   describe('AI disclosure', () => {

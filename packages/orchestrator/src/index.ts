@@ -2040,7 +2040,11 @@ export class ConversationOrchestrator {
           .replace(/\{greeting\}/g, tod)
           .replace(/\{name\}/g, 'Sarah')
           .replace(/<break\s+[^>]*\/>/gi, ' ')
-          .replace(/<\/?governor>/gi, ' ')
+          // The Director General's part is a recording on calls; in chat it is only words, in the agency's own spelling.
+          .replace(/<\/?dg>/gi, ' ')
+          .replace(/Plass-chema/g, 'PLASCHEMA')
+          // The name and place are asked on calls; a chat is asked what it is about.
+          .replace(/\bMay I have your full name\b[^.?!]*\?\s*$/i, 'How can I help you today?')
           .replace(/Our virtual assistant,\s*[^.,]+,\s*will help you now\.\s*/gi, '')
           .replace(/\bthis call is being recorded\b/gi, 'this conversation is being recorded')
           .replace(/\s+/g, ' ')

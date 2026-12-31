@@ -21,6 +21,7 @@
  * compares them.
  */
 import { prisma } from '@ace/database';
+import { openingForUnknownCaller, renderWelcome, type AgentOrganization } from '../agent-tools/agent-tool-catalog';
 
 /**
  * The fallback when an agency has configured nothing.
@@ -29,6 +30,19 @@ import { prisma } from '@ace/database';
  * phone call alike.
  */
 export const DEFAULT_WELCOME_MESSAGE = 'Hello! Thank you for calling. How can I help you today?';
+
+/**
+ * The agency's greeting as words to say: its name and time of day filled in,
+ * its voice marks (`<dg>`, `<break>`) gone, and a closing question about the
+ * caller's name replaced, because these channels do not take one.
+ */
+export function renderedWelcome(org: AgentOrganization, now: Date = new Date()): string {
+  return openingForUnknownCaller(renderWelcome(org, now))
+    .replace(/\{\{\s*sip_welcome\s*\}\}/g, 'How can I help you today?')
+    .replace(/<\/?[a-z][^>]*>/gi, ' ')
+    .replace(/\s+/g, ' ')
+    .trim();
+}
 
 /**
  * The agency's greeting, or the default.
@@ -43,10 +57,9 @@ export async function welcomeMessageFor(organizationId: string | null | undefine
   try {
     const org = await prisma.organization.findUnique({
       where: { id: organizationId },
-      select: { welcomeMessage: true },
+      select: { name: true, slug: true, timezone: true, welcomeMessage: true, aiPersonaPrompt: true },
     });
-    const configured = org?.welcomeMessage?.trim();
-    return configured || DEFAULT_WELCOME_MESSAGE;
+    return (org?.welcomeMessage?.trim() && renderedWelcome(org)) || DEFAULT_WELCOME_MESSAGE;
   } catch {
     return DEFAULT_WELCOME_MESSAGE;
   }

@@ -60,7 +60,10 @@ An enrollee with an active plan must not be refused care at an accredited facili
 - **Enrolment portal**: https://enrollments.plaschema.app
 - **Office hours**: Monday to Friday, 8:00 AM to 4:00 PM`;
 
-const WELCOME_MESSAGE = `{greeting}! Thank you for calling the Plass-chema Helpline, the Plateau State Contributory Healthcare Management Agency. My name is {name}. To help us resolve your issue and follow up with you, this call is being recorded and your personal details will be logged into our enrollee support system. How can I help you today?`;
+// The owner's words (31 Dec 2026). <dg> is the Director General's part: played
+// from the DG's own recordings only (apps/api/src/voice-local/dg-greeting.ts, whose
+// lines must match it word for word), and never made by a machine.
+const WELCOME_MESSAGE = `<dg>{greeting}, and welcome to the Plass-chema customer support helpline. Our virtual assistant is here to help you.</dg> <break time="1.0s" /> I'm {name}, the virtual assistant with the Plass-chema. To help us resolve your issue and follow up with you, this call is being recorded and your personal details will be logged into our customer support system. May I have your full name and where you are calling from?`;
 
 // ── PLASCHEMA FAQs ─────────────────────────────────────────────────────────────
 const FAQS = [

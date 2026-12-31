@@ -12,6 +12,7 @@ export type CallLanguage = 'en' | 'ha' | 'pcm';
 import { pronounced } from './pronounce';
 import { callerGenderNote, VoiceGender, type CallerGender } from './voice-gender';
 import { LANGUAGE_QUESTION, withoutWelcomeBack } from './call-setup';
+import type { DgRecording } from './dg-greeting';
 import { smartTurnMode, smartTurnQuietMs, smartTurnThreshold, type SmartTurnJudge } from './smart-turn';
 import { nameLooksWrong } from '../agent-tools/plateau-vocabulary';
 import { isKnownPlace, samePlace } from '../agent-tools/plaschema-locations';
@@ -59,6 +60,8 @@ export interface SessionDeps {
   hausaVoice?: CachedSpeech | null;
   /** The owner's recording of the Hausa welcome (8 kHz slin); null or absent synthesises it in the Hausa voice. */
   hausaWelcome?: Buffer | null;
+  /** The Director General's own recordings, for the `<dg>` part of the opening (dg-greeting.ts). Null or absent: the assistant says it. */
+  dgRecording?: DgRecording | null;
   llm(messages: ChatMessage[], tools: OpenAiTool[], signal: AbortSignal, onUsage?: OnUsage): AsyncIterable<LlmEvent>;
   tools: OpenAiTool[];
   /** Optional: prime the model provider's prompt cache while the opening plays. */
@@ -3057,6 +3060,11 @@ export class VoiceSession {
       if (seg.kind === 'break') return { seg, promise: null as Promise<Buffer> | null };
       const voice = this.deps.assistantVoice;
       const promise = (async () => {
+        const recorded = seg.kind === 'dg' ? this.deps.dgRecording?.(seg.text) : null;
+        if (recorded) {
+          this.deps.log('voice_local_opening_part', { part: 'dg', cached: true, ms: this.now() - openingStarted, chars: seg.text.length });
+          return recorded;
+        }
         try {
           const r = await voice.speak(seg.text, { personal: this.setup.personal, signal });
           // How long each part of the opening took, and whether it came from
@@ -3713,10 +3721,10 @@ export function plain(text: string): string {
     .trim();
 }
 
-export type OpeningSegment = { kind: 'assistant'; text: string } | { kind: 'break'; ms: number };
+export type OpeningSegment = { kind: 'dg' | 'assistant'; text: string } | { kind: 'break'; ms: number };
 
 /**
- * The opening as the call speaks it: pauses, and the assistant's words one SENTENCE at a time (each cached and synthesised on its
+ * The opening as the call speaks it: the Director General's part, pauses, and the assistant's words one SENTENCE at a time (each cached and synthesised on its
  * own). The prerender script uses this same function, so what it puts on disk
  * is exactly what a call asks for.
  */
@@ -3732,10 +3740,10 @@ export function openingSentences(opening: string): OpeningSegment[] {
   return out;
 }
 
-/** "Good morning. <break time="1.0s" /> I'm …" → assistant, pause, assistant. Other markup is not spoken. */
+/** "<dg>Good morning.</dg> <break time="1.0s" /> I'm …" → DG, pause, assistant. Other markup is not spoken. */
 export function openingSegments(opening: string): OpeningSegment[] {
   const out: OpeningSegment[] = [];
-  const re = /<break\s+time="([\d.]+)s"\s*\/>/g;
+  const re = /<dg>([\s\S]*?)<\/dg>|<break\s+time="([\d.]+)s"\s*\/>/g;
   let last = 0;
   let m: RegExpExecArray | null;
   const pushText = (raw: string) => {
@@ -3744,7 +3752,8 @@ export function openingSegments(opening: string): OpeningSegment[] {
   };
   while ((m = re.exec(opening))) {
     pushText(opening.slice(last, m.index));
-    out.push({ kind: 'break', ms: Math.min(5_000, Math.round(Number(m[1]) * 1000)) });
+    if (m[1] === undefined) out.push({ kind: 'break', ms: Math.min(5_000, Math.round(Number(m[2]) * 1000)) });
+    else if (plain(m[1])) out.push({ kind: 'dg', text: plain(m[1]) });
     last = re.lastIndex;
   }
   pushText(opening.slice(last));
