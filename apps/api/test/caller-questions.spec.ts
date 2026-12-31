@@ -22,8 +22,8 @@ it.each([
   ['What is not covered?', /Cosmetic/],
   ['How many people are enrolled?', /more than 500,000/i],
   ['How many hospitals are accredited?', /about 200/],
-  ['Who is the Director General of PLASCHEMA?', /^The Director General of PLASCHEMA is Dr\. Dawal Solomon Kwande/],
-  ['What is the name of your DG?', /Dawal Solomon Kwande/],
+  ['Who is the Director General of PLASCHEMA?', /^The Director General of PLASCHEMA is Dr\. Kwande Solomon Dawal/],
+  ['What is the name of your DG?', /Kwande Solomon Dawal/],
   ['What is your email address?', /info@plaschema\.gov\.ng/],
   ['How do I renew my plan?', /once a year[\s\S]*enrollments\.plaschema\.app/],
   ['Can I change my hospital?', /at enrollment renewal/],
@@ -54,7 +54,7 @@ it('an office-holder the record does not name is not answered with the Director 
 
 it('the Director General is named however the question is put', () => {
   for (const q of ['Who is the Director General?', 'who be the DG for PLASCHEMA', 'What is the name of the head of PLASCHEMA?', 'Who is in charge of PLASCHEMA?', 'Who heads your agency?', 'Who is your boss?', 'DG of PLASCHEMA', 'Tell me the name of the Director-General', 'Wanene shugaban PLASCHEMA?'])
-    expect({ q, said: searchPlaschemaInfoFastPath(q)?.speak ?? '' }).toEqual({ q, said: expect.stringMatching(/Dawal Solomon Kwande/) });
+    expect({ q, said: searchPlaschemaInfoFastPath(q)?.speak ?? '' }).toEqual({ q, said: expect.stringMatching(/Kwande Solomon Dawal/) });
 });
 
 // The official website's plan table and FAQs (owner, 25 Dec 2026: "use what is on the document or website").

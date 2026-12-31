@@ -35,7 +35,7 @@ it.each([
   'The Informal Sector Plan costs ₦12,000 for one person or 50,000 naira for a family.',
   '1.75% from you and 3.25 percent from your employer, 5% in all.',
   'There are about 200 accredited facilities. PLASCHEMA has five plans.',
-  'The Director General of PLASCHEMA is Dr. Dawal Solomon Kwande.',
+  'The Director General of PLASCHEMA is Dr. Kwande Solomon Dawal.',
   'More than 500,000 people are enrolled. Students pay from 5,000 naira a year.',
   'Call 0700-700-1111 or 0700-257-4222, or +234 700 700 1111, Monday to Friday, 8:00 AM to 4:00 PM.',
 ])('passes what is in it: %s', (text) => expect(wrong(text)).toBe(''));

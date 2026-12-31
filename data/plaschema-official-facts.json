@@ -21,7 +21,7 @@
   "payment": { "online": ["card", "bank transfer"], "offices": "cash", "source": "https://plaschema.pl.gov.ng/faqs, read 25 Dec 2026" },
   "facilities": { "about": 200, "source": "https://plaschema.pl.gov.ng/news/200-healthcare-facilities-now-accredited, 26 Nov 2026; owner, 25 Dec 2026. The register the line searches (data/plaschema-facilities.json) names 181 of them." },
   "leadership": [
-    { "role": "Director General", "name": "Dr. Dawal Solomon Kwande", "source": "https://plaschema.pl.gov.ng/about, read 25 Dec 2026; owner, 25 Dec 2026" }
+    { "role": "Director General", "name": "Dr. Kwande Solomon Dawal", "source": "https://plaschema.pl.gov.ng/about, read 25 Dec 2026; owner, 25 Dec 2026; name order as the DG says it in their own recording, owner, 31 Dec 2026 (the website has it the other way round)" }
   ],
   "notGivenToCallers": [],
   "withdrawn": {

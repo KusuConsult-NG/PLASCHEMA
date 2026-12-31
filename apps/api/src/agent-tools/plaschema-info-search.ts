@@ -43,7 +43,7 @@ const INFO_ENTRIES: readonly InfoEntry[] = [
     // Another person, another agency, or something else about them.
     notRe:
       /\b(former|previous|last|past|old|before|deputy|assistant|was|complain\w*|report|speak|talk|meet|phone|number|email|appoint\w*|salary|qualif\w*|department|unit|team|hospitals?|clinics?|pharmac(?:y|ies)|centre)\b|\b(?:director[\s-]+general|dg|head|heads|boss|ceo|leads|runs|in\s+charge)\s+(?:(?:of|for|at)\s+)?(?:the\s+)?(?!of\b|for\b|at\b|the\b|plaschema\b|plass?-?chema\b|(?:this|your|our)\b|agency\b|scheme\b|plateau\s+state\s+contributory\b|please\b|now\b|there\b|today\b|currently\b|is\b)[a-z]/i,
-    speak: 'The Director General of PLASCHEMA is Dr. Dawal Solomon Kwande.',
+    speak: 'The Director General of PLASCHEMA is Dr. Kwande Solomon Dawal.',
   },
   {
     // Practice callers, 24 Dec 2026: "How do I pay for it?" was answered with prices, or "I don't have that information".
