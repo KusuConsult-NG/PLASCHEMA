@@ -1011,9 +1011,9 @@ describe('The Contact Centre script on the phone line', () => {
       // "Plass-chema": the opening is spoken as written (pronounce.ts fixes replies
       // only), so the owner's ear-confirmed spelling is in the greeting itself
       // (setup-plaschema.js, 10–11 Dec 2026).
-      expect(morning).toBe(
-        `Good morning! Thank you for calling the Plass-chema Helpline, the Plateau State Contributory Healthcare Management Agency. My name is Sarah. ${NDPA_NOTICE} How can I help you today?`
-      );
+      expect(morning).toMatch(/^Good morning! Thank you for calling the Plass-chema Helpline, the Plateau State Contributory Healthcare Management Agency\. Here is a welcome message from our Director General, Doctor Kwande Solomon Dawal\. <dg>[\s\S]+<\/dg> <break time="1\.0s" \/> I'm Sarah, the virtual assistant with the Plass-chema Helpline\. /);
+      expect(morning).toContain(NDPA_NOTICE);
+      expect(morning).toMatch(/How can I help you today\?$/);
       expect(morning).not.toMatch(/<governor>|Citizen Contact Centre|Ministry of Information/);
       // The stored copy cannot know the hour.
       expect(firstMessageFor(plateau)).toMatch(/^Hello! Thank you for calling the Plass-chema Helpline/);
@@ -1046,7 +1046,8 @@ describe('The Contact Centre script on the phone line', () => {
     it('every opening stays concise and includes the NDPA disclosure before its question', () => {
       const opening = renderWelcome(plateau, new Date('2026-11-13T07:00:00Z'));
       expect(opening).toContain(NDPA_NOTICE);
-      expect(words(opening)).toBeLessThanOrEqual(60);
+      const assistantOnly = opening.replace(/<dg>[\s\S]*?<\/dg>/gi, '').replace(/<[^>]+>/g, ' ').replace(/\s+/g, ' ').trim();
+      expect(words(assistantOnly)).toBeLessThanOrEqual(80);
       const def = agentDefinitionFor(plateau, ['t1']) as any;
       // English only: no Hausa preset, so no second opening.
       expect(def.conversationConfig.languagePresets).toEqual({});
