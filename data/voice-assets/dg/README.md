@@ -1,6 +1,6 @@
 # The Director General's welcome
 
-The voice line plays these three files at the start of every call it answers. They must be the DG's own recordings, never a synthesised or cloned voice.
+The voice line plays these three files at the start of every call it answers. They are made once in the DG's voice, cloned on Spitch in PLASCHEMA's own account from the recording the DG gave for that use (owner, 31 Dec 2026), and approved by the owner before they are added. Nothing else may be made in that voice without the owner's approval, and nothing is made in it on a live call.
 
 | File | Words, exactly |
 |---|---|
@@ -10,6 +10,6 @@ The voice line plays these three files at the start of every call it answers. Th
 
 All three are needed: with one missing, the assistant says the words itself. Format: 8 kHz, 16-bit, mono WAV, with no long silence at either end, at about -24 LUFS (the level of the assistant's voice).
 
-From a phone recording:
+To convert a clip:
 
     ffmpeg -i morning.m4a -af "silenceremove=start_periods=1:start_threshold=-45dB,areverse,silenceremove=start_periods=1:start_threshold=-45dB,areverse,loudnorm=I=-24:TP=-3" -ar 8000 -ac 1 -c:a pcm_s16le good-morning.wav

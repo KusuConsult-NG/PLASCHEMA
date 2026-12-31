@@ -1,8 +1,8 @@
 /**
  * The Director General opens every call the helpline answers (owner, 31 Dec
- * 2026). Only the DG's own recordings are ever played as the DG; without them
- * the assistant says the same words in its own voice. The voice is never made
- * by a machine.
+ * 2026), from three approved files in the DG's voice (cloned on Spitch, with
+ * the DG's authorisation); without them the assistant says the same words in
+ * its own voice. Nothing is made in the DG's voice on a call.
  */
 import * as fs from 'fs';
 import * as os from 'os';
@@ -74,6 +74,15 @@ describe('the words', () => {
 });
 
 describe('the recordings', () => {
+  it('the three files are in the project, for the phone line, each a few seconds long', () => {
+    const rec = dgRecordings()!;
+    for (const line of DG_LINES) {
+      const seconds = rec(line)!.length / 16_000;
+      expect(seconds).toBeGreaterThan(4);
+      expect(seconds).toBeLessThan(9);
+    }
+  });
+
   it('each time of day plays its own', () => {
     const rec = dgRecordings(folder(ALL))!;
     for (const line of DG_LINES) expect(rec(line)!.length).toBeGreaterThan(0);

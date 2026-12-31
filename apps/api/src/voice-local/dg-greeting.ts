@@ -7,9 +7,10 @@ import { wavToSlin8k } from './pcm';
  * (owner, 31 Dec 2026): the `<dg>` part of the greeting in
  * scripts/setup-plaschema.js.
  *
- * ONLY the DG's own recordings are played as the DG: `data/voice-assets/dg/`
- * good-morning.wav, good-afternoon.wav and good-evening.wav, each saying the
- * line below word for word. The DG's voice is never synthesised or cloned.
+ * They are three approved files, `data/voice-assets/dg/` good-morning.wav,
+ * good-afternoon.wav and good-evening.wav, each saying the line below word for
+ * word, made once in the DG's voice cloned on Spitch: the DG gave a recording
+ * for that use (owner, 31 Dec 2026). Nothing is made in that voice on a call.
  * Without all three, or for any other words, the assistant says that part in
  * its own voice.
  */
