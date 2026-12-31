@@ -32,7 +32,7 @@
  * at once and both would pass the check.
  */
 import { Injectable } from '@nestjs/common';
-import { prisma, normalizePhoneNumber, phoneNumberVariants, openUploadUrl, ensureContactForPhone, isPlaceholderContactName, withWhatsAppCredentials } from '@ace/database';
+import { prisma, normalizePhoneNumber, phoneNumberVariants, openUploadUrl, ensureContactForPhone, withWhatsAppCredentials } from '@ace/database';
 import { WhatsAppCloudClient } from '@ace/whatsapp-sdk';
 import { CALL_RECORDED_EVENT, callRecordedBody, callReferenceText } from '../common/call-case-link';
 import { elevenLabsRecordingRef, isErasedCall } from '../common/call-recording';
@@ -40,6 +40,8 @@ import { ChannelType, MessageSender } from '@ace/database';
 import { AceLogger } from '../config/logger';
 import { MissedCallFollowUpService } from './missed-call-followup.service';
 import { ElevenLabsApi } from './elevenlabs-client';
+import { missingDetails } from './caller-profile';
+import { nameInCall } from './caller-name';
 
 const log = new AceLogger('ElevenLabsWebhook');
 
@@ -800,14 +802,22 @@ export class ElevenLabsWebhookService {
             for (const tc of turn?.tool_calls ?? []) {
               if (tc?.tool_name?.endsWith('update-caller-profile') && tc.params_as_json) {
                 const parsed = JSON.parse(tc.params_as_json);
-                if (parsed.fullName?.trim() && !isPlaceholderContactName(parsed.fullName.trim())) {
-                  profileUpdates.fullName = parsed.fullName.trim();
-                }
-                if (parsed.lga?.trim()) profileUpdates.city = parsed.lga.trim();
+                const { nameNeedsCheck, ...missing } = missingDetails(contact, parsed);
+                Object.assign(profileUpdates, missing);
+                if (nameNeedsCheck !== undefined) metaUpdates.nameNeedsCheck = nameNeedsCheck;
                 if (parsed.homeAddress?.trim()) profileUpdates.address = parsed.homeAddress.trim();
                 if (parsed.preferredLanguage?.trim()) profileUpdates.preferredLanguage = parsed.preferredLanguage.trim();
                 if (parsed.occupation?.trim()) metaUpdates.occupation = parsed.occupation.trim();
               }
+            }
+          }
+          // No save was made at all: the name as the caller said it (31 Dec 2026, callers shown as "No name given").
+          if (!profileUpdates.fullName) {
+            const given = nameInCall(data.transcript);
+            const { nameNeedsCheck, ...missing } = given?.sure ? missingDetails(contact, { fullName: given.name }) : ({} as ReturnType<typeof missingDetails>);
+            if (missing.fullName) {
+              Object.assign(profileUpdates, missing);
+              Object.assign(metaUpdates, { nameNeedsCheck, nameSource: 'transcript' });
             }
           }
           if (Object.keys(metaUpdates).length > 0) {
