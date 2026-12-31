@@ -59,6 +59,8 @@ export interface SessionDeps {
   hausaVoice?: CachedSpeech | null;
   /** The owner's recording of the Hausa welcome (8 kHz slin); null or absent synthesises it in the Hausa voice. */
   hausaWelcome?: Buffer | null;
+  /** The Agency DG's recorded voice for `<dg>...</dg>` in the opening; null falls back to the assistant voice. */
+  dgVoice?: CachedSpeech | null;
   llm(messages: ChatMessage[], tools: OpenAiTool[], signal: AbortSignal, onUsage?: OnUsage): AsyncIterable<LlmEvent>;
   tools: OpenAiTool[];
   /** Optional: prime the model provider's prompt cache while the opening plays. */
@@ -3054,10 +3056,10 @@ export class VoiceSession {
     const signal = this.callAbort.signal;
     const tasks = expanded.map((seg) => {
       if (seg.kind === 'break') return { seg, promise: null as Promise<Buffer> | null };
-      const voice = this.deps.assistantVoice;
+      const voice = seg.kind === 'dg' && this.deps.dgVoice ? this.deps.dgVoice : this.deps.assistantVoice;
       const promise = (async () => {
         try {
-          const r = await voice.speak(seg.text, { personal: this.setup.personal, signal });
+          const r = await voice.speak(seg.text, { personal: this.setup.personal, signal, alwaysCache: seg.kind === 'dg' });
           // How long each part of the opening took, and whether it came from
           // disk: the first thing to read when a caller reports silence.
           this.deps.log('voice_local_opening_part', { part: seg.kind, cached: r.cached, ms: this.now() - openingStarted, chars: seg.text.length });
@@ -3065,6 +3067,10 @@ export class VoiceSession {
         } catch (err) {
           // The caller has gone: no retry.
           if (signal.aborted) throw err;
+          if (voice === this.deps.dgVoice) {
+            this.deps.log('voice_local_dg_unavailable', { error: (err as Error).message });
+            return (await this.deps.assistantVoice.speak(seg.text, { personal: this.setup.personal, signal })).audio;
+          }
           // Once more before handing the caller to the backup agent: a slow
           // first render (a new speed, a cold cache) is not a dead provider.
           this.deps.log('voice_local_opening_retry', { error: (err as Error).message, chars: seg.text.length });
@@ -3712,10 +3718,11 @@ export function plain(text: string): string {
     .trim();
 }
 
-export type OpeningSegment = { kind: 'assistant'; text: string } | { kind: 'break'; ms: number };
+export type OpeningSegment = { kind: 'assistant' | 'dg'; text: string } | { kind: 'break'; ms: number };
 
 /**
- * The opening as the call speaks it: pauses, and the assistant's words one SENTENCE at a time (each cached and synthesised on its
+ * The opening as the call speaks it: pauses, DG recordings kept whole, and the
+ * assistant's words one SENTENCE at a time (each cached and synthesised on its
  * own). The prerender script uses this same function, so what it puts on disk
  * is exactly what a call asks for.
  */
@@ -3731,10 +3738,10 @@ export function openingSentences(opening: string): OpeningSegment[] {
   return out;
 }
 
-/** "Good morning. <break time="1.0s" /> I'm …" → assistant, pause, assistant. Other markup is not spoken. */
+/** "Good morning. <dg>My name is…</dg> <break time="0.5s" /> I'm …" → assistant, dg, pause, assistant. */
 export function openingSegments(opening: string): OpeningSegment[] {
   const out: OpeningSegment[] = [];
-  const re = /<break\s+time="([\d.]+)s"\s*\/>/g;
+  const re = /<dg>([\s\S]*?)<\/dg>|<break\s+time="([\d.]+)s"\s*\/>/gi;
   let last = 0;
   let m: RegExpExecArray | null;
   const pushText = (raw: string) => {
@@ -3743,7 +3750,12 @@ export function openingSegments(opening: string): OpeningSegment[] {
   };
   while ((m = re.exec(opening))) {
     pushText(opening.slice(last, m.index));
-    out.push({ kind: 'break', ms: Math.min(5_000, Math.round(Number(m[1]) * 1000)) });
+    if (m[1] !== undefined) {
+      const dgText = plain(m[1]);
+      if (dgText) out.push({ kind: 'dg', text: dgText });
+    } else {
+      out.push({ kind: 'break', ms: Math.min(5_000, Math.round(Number(m[2]) * 1000)) });
+    }
     last = re.lastIndex;
   }
   pushText(opening.slice(last));

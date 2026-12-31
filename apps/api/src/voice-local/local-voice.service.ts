@@ -2,6 +2,7 @@ import { QUEUE_CALLBACK_REASON } from '../telephony/callback-opening';
 export { QUEUE_CALLBACK_REASON };
 import { outgoingCalls, type OutgoingWords } from '../telephony/outgoing-calls';
 import { HAUSA_WELCOME_FILE, hausaWelcomeRecording } from './hausa-welcome';
+import { StaticDgAudio } from './dg-welcome';
 import { recordFailover, recordSystemEvent } from '../monitoring/system-events';
 import { callFlags } from './call-quality';
 import { Injectable, Logger, OnModuleDestroy, OnModuleInit } from '@nestjs/common';
@@ -475,6 +476,8 @@ export class LocalVoiceService implements OnModuleInit, OnModuleDestroy {
     // They hung up while their record was looked up: an opening would be spoken to nobody.
     if (socket.destroyed) throw new Error('the caller hung up before the call was set up');
 
+    const dgEngine = StaticDgAudio.fromDisk();
+    const dgVoice = dgEngine ? new CachedSpeech(dgEngine, null) : null;
     const callerNumber = reg.callerNumber;
     const conversationId = `local-${reg.uuid}`;
     const session = new VoiceSession(
@@ -490,6 +493,7 @@ export class LocalVoiceService implements OnModuleInit, OnModuleDestroy {
         // Owner rule (2 Dec 2026): new Hausa callers are asked for their full name right after
         // language choice (pre-rendered Amina clips), instead of the older "how can I help" WAV.
         hausaWelcome: null,
+        dgVoice,
         llm: (m, t, s, u) => this.llm(m, t, s, fetch, u),
         warm: this.warmLlm,
         tools: localToolDefinitions(),
