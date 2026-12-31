@@ -95,13 +95,13 @@ describe('Cases and MDA referrals', () => {
 
   describe('a report becomes a case', () => {
     it('classifies it, keeps the citizen\'s words, notes the LGA, and promises only what is true', async () => {
-      const { reply, row } = await report('There is no water in our area in Jos South for three weeks now');
+      const { reply, row } = await report('There is no water at our clinic in Jos South for three weeks now');
       expect(reply.intentDetected).toBe('CREATE_TICKET');
       expect(row).toBeTruthy();
       expect(row!.category).toBe('water');
       expect(row!.caseStage).toBe('CLASSIFIED');
       expect(row!.lga).toBe('Jos South');
-      expect(row!.description).toBe('There is no water in our area in Jos South for three weeks now');
+      expect(row!.description).toBe('There is no water at our clinic in Jos South for three weeks now');
       expect(row!.dueAt).toBeTruthy();
       expect(reply.replyText).toContain(row!.ticketNumber);
       expect(reply.replyText).not.toMatch(/will be (fixed|repaired|resolved)|within \d+ (days|hours)/i);
@@ -132,7 +132,7 @@ describe('Cases and MDA referrals', () => {
     });
 
     it('a referral moves the case to review, never to resolved', async () => {
-      const { row } = await report('Report a burst pipe flooding the road at Rayfield, Jos South');
+      const { row } = await report('Report a burst pipe flooding the clinic at Rayfield, Jos South');
       const id = row!.id;
       await as('agent', 'post', `/api/cases/${id}/refer`).send({ mdaName: 'Plateau State Water Board', note: 'Please send a team' }).expect(201);
       const after = await prisma.ticket.findUnique({ where: { id } });

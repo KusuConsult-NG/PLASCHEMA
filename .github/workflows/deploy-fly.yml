@@ -28,6 +28,10 @@ on:
         description: 'For setup-apply only: type APPLY'
         required: false
         default: ''
+      skip_voice_checks_reason:
+        description: 'Emergencies only: why the API goes out without the model check and test call'
+        required: false
+        default: ''
 
 concurrency:
   group: deploy-fly
@@ -51,21 +55,12 @@ jobs:
         run: |
           flyctl machine list --app plaschema-db --json | jq -r '.[0].id' | xargs -r -I{} flyctl machine start {} --app plaschema-db || true
 
+      # The real model is asked before anything changes; then the health check
+      # and a test call; a failure puts the previous release back.
       - name: Deploy plaschema-api
-        run: flyctl deploy --config fly.api.toml --remote-only --ha=false --yes
-
-      - name: Verify API healthcheck
-        run: |
-          for i in $(seq 1 12); do
-            if curl -fsS https://plaschema-api.fly.dev/api/health; then
-              echo ""
-              echo "plaschema-api is healthy!"
-              exit 0
-            fi
-            sleep 5
-          done
-          echo "plaschema-api healthcheck failed"
-          exit 1
+        env:
+          SKIP_VOICE_CHECKS_REASON: ${{ inputs.skip_voice_checks_reason }}
+        run: bash deploy/fly/deploy-api.sh
 
   deploy-web:
     name: Deploy plaschema-web

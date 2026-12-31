@@ -210,3 +210,5 @@ jobs:
         run: bash scripts/monitor/tests/monitor-test.sh
       - name: Deploy checks CI, root-only backups and the model before changing anything; keeps logs
         run: bash deploy/single-server/tests/deploy-gates-test.sh
+      - name: The Fly deploy tests a release with the real model and a call, and puts the old one back
+        run: bash deploy/fly/tests/deploy-api-test.sh

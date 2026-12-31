@@ -384,6 +384,49 @@ describe('ElevenLabs webhook ingestion', () => {
       expect(call!.contactId).toBe(contact!.id);
     });
 
+    describe('a name the caller gave and the agent never saved', () => {
+      const saying = (...words: string[]) =>
+        callPayload({
+          transcript: [
+            { role: 'agent', message: 'May I have your full name and where you are calling from?', time_in_call_secs: 0 },
+            ...words.flatMap((message, i) => [{ role: 'user', message, time_in_call_secs: 4 * i + 4 }, { role: 'agent', message: 'Thank you.', time_in_call_secs: 4 * i + 6 }]),
+          ],
+        });
+      const contact = () => prisma.contact.findFirstOrThrow({ where: { organizationId: orgId } });
+
+      it('is saved from the record of the call', async () => {
+        await service.ingest(saying('This is Joy Sunday speaking.', 'The road is bad.'), 'test');
+        expect(await contact()).toMatchObject({ fullName: 'Joy Sunday', metadata: { nameNeedsCheck: false, nameSource: 'transcript' } });
+      });
+
+      it('is marked for staff to check when it is doubtful, and one bare word is left to them', async () => {
+        await service.ingest(saying('My name is Joy.'), 'test');
+        expect(await contact()).toMatchObject({ fullName: 'Joy', metadata: { nameNeedsCheck: true } });
+        await prisma.contact.deleteMany({ where: { organizationId: orgId } });
+        await service.ingest(saying('Joy.'), 'test');
+        expect((await contact()).fullName).toMatch(/^Caller/);
+      });
+
+      it('what the agent tried to save on the call never replaces a name on file, and a filler is no name', async () => {
+        const tried = (fullName: string, lga: string) =>
+          callPayload({ transcript: [{ role: 'agent', message: 'Thank you.', time_in_call_secs: 2, tool_calls: [{ tool_name: 'update-caller-profile', params_as_json: JSON.stringify({ fullName, lga }) }] }] });
+        await prisma.contact.create({ data: { organizationId: orgId, phoneNumber: '+2348111111111', fullName: 'Ada Musa', city: 'Bokkos' } });
+        await service.ingest(tried('Adah Moses', 'Jos North'), 'test');
+        expect(await contact()).toMatchObject({ fullName: 'Ada Musa', city: 'Bokkos' });
+        await prisma.contact.deleteMany({ where: { organizationId: orgId } });
+        await service.ingest(tried('Yeah', 'Okay'), 'test');
+        const c = await contact();
+        expect(c.fullName).toMatch(/^Caller/);
+        expect(c.city).toBeNull();
+      });
+
+      it('never replaces a name on file', async () => {
+        await prisma.contact.create({ data: { organizationId: orgId, phoneNumber: '+2348111111111', fullName: 'Ada Musa' } });
+        await service.ingest(saying('My name is Joy Sunday.'), 'test');
+        expect((await contact()).fullName).toBe('Ada Musa');
+      });
+    });
+
     it('swaps the ends for an outbound call', async () => {
       const payload = callPayload();
       payload.data.metadata.phone_call.direction = 'outbound';

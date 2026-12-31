@@ -817,7 +817,7 @@ describe('The Contact Centre script on the phone line', () => {
         expect(res.body.dynamic_variables.sip_callerprofile).not.toMatch(/occupation|language/);
         const first = res.body.conversation_config_override.agent.first_message;
         expect(first).toMatch(
-          /^Good (morning|afternoon|evening), Hauwa Musa, welcome back\. To help us resolve your issue and follow up with you, this call is being recorded and your personal details will be logged into our enrollee support system\. Are you still calling from/
+          /^Good (morning|afternoon|evening), Hauwa Musa, welcome back\. To help us resolve your issue and follow up with you, this call is being recorded and your personal details will be logged into our customer support system\. Are you still calling from/
         );
         expect(first).toMatch(/Are you still calling from Angwan Rogo\?$/);
         expect(first).not.toMatch(/how (can|may) I (help|assist)/i);
@@ -982,7 +982,7 @@ describe('The Contact Centre script on the phone line', () => {
         const second = await callStarts(number).expect(200);
         expect(second.body.dynamic_variables).toMatchObject({ sip_callerstatus: 'returning', sip_callername: 'Nanret Davou' });
         expect(second.body.conversation_config_override.agent.first_message).toMatch(
-          /Nanret Davou, welcome back\. To help us resolve your issue and follow up with you, this call is being recorded and your personal details will be logged into our enrollee support system\. Are you still calling from Mushere Central\?$/
+          /Nanret Davou, welcome back\. To help us resolve your issue and follow up with you, this call is being recorded and your personal details will be logged into our customer support system\. Are you still calling from Mushere Central\?$/
         );
 
         const tool = await lookup(number);
@@ -1004,19 +1004,19 @@ describe('The Contact Centre script on the phone line', () => {
     const shared = (o = plateau) => agentPromptFor({ ...o, aiPersonaPrompt: null });
 
     const NDPA_NOTICE =
-      'To help us resolve your issue and follow up with you, this call is being recorded and your personal details will be logged into our enrollee support system.';
+      'To help us resolve your issue and follow up with you, this call is being recorded and your personal details will be logged into our customer support system.';
 
-    it('the PLASCHEMA greeting is Phase 1, timed, names the Helpline and Sarah, includes the NDPA notice, and asks how to help', () => {
+    it('the PLASCHEMA greeting is Phase 1, timed, names the helpline and Sarah, includes the NDPA notice, and asks the name and place', () => {
       const morning = renderWelcome(plateau, new Date('2026-11-13T07:00:00Z')); // 08:00 in Jos
       // "Plass-chema": the opening is spoken as written (pronounce.ts fixes replies
       // only), so the owner's ear-confirmed spelling is in the greeting itself
       // (setup-plaschema.js, 10–11 Dec 2026).
-      expect(morning).toMatch(/^Good morning! Thank you for calling the Plass-chema Helpline, the Plateau State Contributory Healthcare Management Agency\. Here is a welcome message from our Director General, Doctor Kwande Solomon Dawal\. <dg>[\s\S]+<\/dg> <break time="1\.0s" \/> I'm Sarah, the virtual assistant with the Plass-chema Helpline\. /);
-      expect(morning).toContain(NDPA_NOTICE);
-      expect(morning).toMatch(/How can I help you today\?$/);
+      expect(morning).toBe(
+        `<dg>Good morning, and welcome to the Plass-chema customer support helpline. Our virtual assistant is here to help you.</dg> <break time="1.0s" /> I'm Sarah, the virtual assistant with the Plass-chema. ${NDPA_NOTICE} May I have your full name and where you are calling from?`
+      );
       expect(morning).not.toMatch(/<governor>|Citizen Contact Centre|Ministry of Information/);
       // The stored copy cannot know the hour.
-      expect(firstMessageFor(plateau)).toMatch(/^Hello! Thank you for calling the Plass-chema Helpline/);
+      expect(firstMessageFor(plateau)).toMatch(/^Hello, and welcome to the Plass-chema customer support helpline\./);
     });
 
     // Returning callers were asked their name on every call: the stored opening
@@ -1046,8 +1046,8 @@ describe('The Contact Centre script on the phone line', () => {
     it('every opening stays concise and includes the NDPA disclosure before its question', () => {
       const opening = renderWelcome(plateau, new Date('2026-11-13T07:00:00Z'));
       expect(opening).toContain(NDPA_NOTICE);
-      const assistantOnly = opening.replace(/<dg>[\s\S]*?<\/dg>/gi, '').replace(/<[^>]+>/g, ' ').replace(/\s+/g, ' ').trim();
-      expect(words(assistantOnly)).toBeLessThanOrEqual(80);
+      // The owner's own wording (31 Dec 2026) is 66 words, the Director General's part included.
+      expect(words(opening.replace(/<[^>]*>/g, ' '))).toBeLessThanOrEqual(66);
       const def = agentDefinitionFor(plateau, ['t1']) as any;
       // English only: no Hausa preset, so no second opening.
       expect(def.conversationConfig.languagePresets).toEqual({});

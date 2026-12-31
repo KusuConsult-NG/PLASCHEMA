@@ -8,8 +8,14 @@ kill_timeout = "30s"
 [build]
   dockerfile = "Dockerfile.api"
 
+# Run by Fly in the new image before any live machine changes: the real model
+# must accept the helpline's calls, or the deploy stops there.
+[deploy]
+  release_command = "node apps/api/dist/voice-local/conversation-check.js plaschema --refusals-only"
+
 [processes]
-  app = "sh -c 'npx prisma db push --schema=packages/database/prisma/schema.prisma --skip-generate && for m in $(grep -l SQL-ONLY-MIGRATION packages/database/prisma/migrations/*/migration.sql | sort); do npx prisma db execute --schema=packages/database/prisma/schema.prisma --file=\"$m\"; done && node scripts/sync-enum-values.js && exec node apps/api/dist/main.js'"
+  # SKIP_SCHEMA_PUSH is set only on a rollback (deploy/fly/deploy-api.sh).
+  app = "sh -c '[ -n \"$SKIP_SCHEMA_PUSH\" ] || npx prisma db push --schema=packages/database/prisma/schema.prisma --skip-generate && for m in $(grep -l SQL-ONLY-MIGRATION packages/database/prisma/migrations/*/migration.sql | sort); do npx prisma db execute --schema=packages/database/prisma/schema.prisma --file=\"$m\"; done && node scripts/sync-enum-values.js && exec node apps/api/dist/main.js'"
 
 [env]
   NODE_ENV = "production"
@@ -21,6 +27,8 @@ kill_timeout = "30s"
   API_BASE_URL = "https://plaschema-api.fly.dev"
   STORAGE_DIR = "/data/files"
   LOCAL_VOICE_PIPELINE = "1"
+  # The one agency on this line, whatever number or extension the PBX says was dialled.
+  LOCAL_VOICE_ORGANIZATION_SLUG = "plaschema"
   # Owner decision, 14 Dec 2026: gpt-6.2-sol (Responses API, low reasoning effort).
   # Rollback: "gpt-4.1". See docs/VOICE_MODEL_GPT-6.2-SOL.md.
   LOCAL_VOICE_LLM_MODEL = "gpt-6.2-sol"

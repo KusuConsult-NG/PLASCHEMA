@@ -238,7 +238,7 @@ function enrollmentPromptSection(): string {
  * every call before any personal details are collected.
  */
 export const NDPA_CALL_DISCLOSURE =
-  'To help us resolve your issue and follow up with you, this call is being recorded and your personal details will be logged into our enrollee support system.';
+  'To help us resolve your issue and follow up with you, this call is being recorded and your personal details will be logged into our customer support system.';
 
 export const SPOKEN_FORM_INSTRUCTION =
   'Everything you write is spoken aloud on a phone line, so write only plain spoken sentences: ' +
@@ -263,7 +263,7 @@ How the records change Phases 1 and 2:
 - **unknown** — the records could not be read in time; your customer lookup tool decides.
 
 ### PHASE 1 — Greeting and Caller Name
-- The call opens with a short greeting that includes the mandatory NDPA disclosure ("To help us resolve your issue and follow up with you, this call is being recorded and your personal details will be logged into our enrollee support system."). Do not repeat the greeting or disclosure unless the caller asks about recording or data privacy — go straight on with the caller's answer.
+- The call opens with a short greeting that includes the mandatory NDPA disclosure ("To help us resolve your issue and follow up with you, this call is being recorded and your personal details will be logged into our customer support system."). Do not repeat the greeting or disclosure unless the caller asks about recording or data privacy — go straight on with the caller's answer.
 - **KNOW WHO IS CALLING FIRST**: The caller status above was looked up as the call connected. When it is returning, partial, new or withheld, you already know who is calling: answer the caller straight away, without calling your customer lookup tool. Only when it is unknown (or empty) do you call your customer lookup tool on your first turn, before asking anything. If the caller asks "Can you hear me?", say "Yes, I can hear you clearly." and carry on.
 - **Returning caller**: If the caller status above or the customer lookup tool shows a returning caller, your first message has welcomed them back and asked whether they are still calling from the place on file; once they answer, go to PHASE 3. Never re-ask their name or profile details.
 - **New or unprofiled caller (or if the lookup tool times out or errors)**:
@@ -961,6 +961,11 @@ export function nameAndPlaceQuestion(text: string | null | undefined): string | 
   return q && /\band (?:the place|which place|where)\b/i.test(q) ? q : null;
 }
 
+/** Greeting text without the `<dg>` marks, which only the voice line reads (dg-greeting.ts). */
+export function withoutDgMarks(text: string): string {
+  return text.replace(/<\/?dg>/gi, '');
+}
+
 export function openingForUnknownCaller(text: string): string {
   // `{{sip_welcome}}`: "How may I help you today?" unless the bridge
   // recognised the caller, in which case "Welcome back, <name>. …". See
@@ -972,7 +977,7 @@ export function openingForUnknownCaller(text: string): string {
 
 export function firstMessageFor(org: AgentOrganization, persona?: TeamPersona): string {
   const resolved = persona || personaFor(org);
-  if (org.welcomeMessage) return openingForUnknownCaller(renderWelcome(org, undefined, persona));
+  if (org.welcomeMessage) return withoutDgMarks(openingForUnknownCaller(renderWelcome(org, undefined, persona)));
   return `Hello! Thank you for calling ${org.name}, ${resolved.greetingPhrase}. ${NDPA_CALL_DISCLOSURE} {{sip_welcome}}`;
 }
 

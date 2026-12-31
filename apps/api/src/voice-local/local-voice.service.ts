@@ -1,8 +1,8 @@
 import { QUEUE_CALLBACK_REASON } from '../telephony/callback-opening';
 export { QUEUE_CALLBACK_REASON };
 import { outgoingCalls, type OutgoingWords } from '../telephony/outgoing-calls';
+import { dgRecordings, type DgRecording } from './dg-greeting';
 import { HAUSA_WELCOME_FILE, hausaWelcomeRecording } from './hausa-welcome';
-import { StaticDgAudio } from './dg-welcome';
 import { recordFailover, recordSystemEvent } from '../monitoring/system-events';
 import { callFlags } from './call-quality';
 import { Injectable, Logger, OnModuleDestroy, OnModuleInit } from '@nestjs/common';
@@ -131,6 +131,8 @@ export class LocalVoiceService implements OnModuleInit, OnModuleDestroy {
   stt: SttFactory = deepgramStt;
   /** Smart Turn, loaded when the line starts listening (smart-turn.ts); null until then, or when off or unavailable. */
   smartTurn: SmartTurnJudge | null = null;
+  /** The Director General's recordings, read once; null: the assistant says that part of the greeting itself. */
+  dgRecording: DgRecording | null = dgRecordings();
   llm = streamChat;
   warmLlm: ((m: any[], t: any[], u?: OnUsage) => Promise<void>) | undefined = (m, t, u) => warmPromptCache(m, t, fetch, u);
   assistantEngine: (gender?: 'male' | 'female') => SpeechEngine | null = (gender) => assistantTtsFromEnv(gender);
@@ -183,6 +185,7 @@ export class LocalVoiceService implements OnModuleInit, OnModuleDestroy {
     warmResampler();
     // Loaded in the background: calls before it is ready end their turns as before.
     if (process.env.NODE_ENV !== 'test') {
+      this.log.log(`voice_local_dg_recordings ${this.dgRecording ? 'ready' : 'missing: the assistant says the Director General\'s part of the greeting'}`);
       void loadSmartTurn((event, detail) => this.log.log(`${event} ${detail ? JSON.stringify(detail) : ''}`)).then((j) => (this.smartTurn = j));
     }
     const maxMb = Number(process.env.VOICE_CACHE_MAX_MB || 2048);
@@ -463,7 +466,7 @@ export class LocalVoiceService implements OnModuleInit, OnModuleDestroy {
     const systemPrompt = callSystemPrompt(agentOrg, persona, vars, now, { photoLinkChannel });
     const welcome = callWelcome(agentOrg, persona, vars, now, start.conversation_config_override?.agent.first_message);
     // A caller known by name is welcomed back first, in a short opening; anyone else hears the full one.
-    const short = shortReturningOpeningEnabled() ? returningOpening(persona, welcome, { askLanguage }) : null;
+    const short = shortReturningOpeningEnabled() ? returningOpening(persona, welcome, { askLanguage, org: agentOrg, now }) : null;
     const outgoing = reg.outgoing ? outgoingSetup(agentOrg, reg.outgoing.words, now, { askLanguage }) : null;
     const opening = outgoing?.opening ?? short ?? callOpening(agentOrg, persona, vars, now, start.conversation_config_override?.agent.first_message, { askLanguage });
 
@@ -476,8 +479,6 @@ export class LocalVoiceService implements OnModuleInit, OnModuleDestroy {
     // They hung up while their record was looked up: an opening would be spoken to nobody.
     if (socket.destroyed) throw new Error('the caller hung up before the call was set up');
 
-    const dgEngine = StaticDgAudio.fromDisk();
-    const dgVoice = dgEngine ? new CachedSpeech(dgEngine, null) : null;
     const callerNumber = reg.callerNumber;
     const conversationId = `local-${reg.uuid}`;
     const session = new VoiceSession(
@@ -493,7 +494,7 @@ export class LocalVoiceService implements OnModuleInit, OnModuleDestroy {
         // Owner rule (2 Dec 2026): new Hausa callers are asked for their full name right after
         // language choice (pre-rendered Amina clips), instead of the older "how can I help" WAV.
         hausaWelcome: null,
-        dgVoice,
+        dgRecording: this.dgRecording,
         llm: (m, t, s, u) => this.llm(m, t, s, fetch, u),
         warm: this.warmLlm,
         tools: localToolDefinitions(),

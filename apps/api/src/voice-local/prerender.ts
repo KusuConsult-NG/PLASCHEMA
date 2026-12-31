@@ -46,6 +46,9 @@ const SAMPLE_TIMES = ['2026-01-05T07:00:00Z', '2026-01-05T12:30:00Z', '2026-01-0
  * notice made live overran Spitch's time limit and failed every call over
  * until one happened to succeed. Rendered here, a call finds them on disk.
  *
+ * The Director General's part is included in the assistant's voice, for a line
+ * without the recordings (dg-greeting.ts).
+ *
  * A sentence carrying the assistant's name differs per call and is left out:
  * two sample personas with different names are rendered and only sentences
  * both share are kept.
@@ -56,7 +59,7 @@ export function assistantStaticLines(org: AgentOrganization): string[] {
     const out = new Set<string>();
     for (const at of SAMPLE_TIMES) {
       const opening = openingForUnknownCaller(renderWelcome(org, at, persona)).replace(/\{\{\s*sip_welcome\s*\}\}/g, WELCOME_DEFAULT);
-      for (const seg of openingSentences(opening)) if (seg.kind === 'assistant') out.add(seg.text);
+      for (const seg of openingSentences(opening)) if (seg.kind !== 'break') out.add(seg.text);
     }
     return out;
   };

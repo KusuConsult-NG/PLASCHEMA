@@ -12,8 +12,10 @@ export type CallLanguage = 'en' | 'ha' | 'pcm';
 import { pronounced } from './pronounce';
 import { callerGenderNote, VoiceGender, type CallerGender } from './voice-gender';
 import { LANGUAGE_QUESTION, withoutWelcomeBack } from './call-setup';
+import type { DgRecording } from './dg-greeting';
 import { smartTurnMode, smartTurnQuietMs, smartTurnThreshold, type SmartTurnJudge } from './smart-turn';
-import { nameLooksWrong } from '../agent-tools/plateau-vocabulary';
+import { ASKS_NAME, nameGiven, nameInCall } from '../agent-tools/caller-name';
+export { nameGiven };
 import { isKnownPlace, samePlace } from '../agent-tools/plaschema-locations';
 import { PLATEAU_LGAS } from '@ace/database';
 import { HAUSA_WELCOME_CLIPS, HELPLINE_FAREWELL } from '../helpline';
@@ -59,8 +61,8 @@ export interface SessionDeps {
   hausaVoice?: CachedSpeech | null;
   /** The owner's recording of the Hausa welcome (8 kHz slin); null or absent synthesises it in the Hausa voice. */
   hausaWelcome?: Buffer | null;
-  /** The Agency DG's recorded voice for `<dg>...</dg>` in the opening; null falls back to the assistant voice. */
-  dgVoice?: CachedSpeech | null;
+  /** The Director General's own recordings, for the `<dg>` part of the opening (dg-greeting.ts). Null or absent: the assistant says it. */
+  dgRecording?: DgRecording | null;
   llm(messages: ChatMessage[], tools: OpenAiTool[], signal: AbortSignal, onUsage?: OnUsage): AsyncIterable<LlmEvent>;
   tools: OpenAiTool[];
   /** Optional: prime the model provider's prompt cache while the opening plays. */
@@ -587,6 +589,8 @@ export class VoiceSession {
   private lastCommitVoiced = 0;
   /** A name was saved on this call (update-caller-profile with fullName succeeded). */
   private nameSaved = false;
+  /** The name saveGivenName last tried to save: a save that failed is not tried after every reply. */
+  private nameTried: string | null = null;
   private callerPeak = 0;
   private interims = 0;
   private finals = 0;
@@ -2651,20 +2655,21 @@ export class VoiceSession {
 
   /**
    * The caller gave their name and the agent moved on without saving it (real-model check C8, 22 Dec 2026: 7 calls
-   * of 28, when the caller's first question came before their name). Saved here, as said. Not when the reply asks for
-   * the name again: the model did not take it for one. A name on file is changed only by the model or by staff.
+   * of 28, when the caller's first question came before their name). Saved here, as said. The earlier turns are looked
+   * at too: a reply the caller talked over never got this far, and the name was lost (31 Dec 2026). Not when the reply
+   * asks for the name again: the model did not take it for one. A name on file is changed only by the model or by staff.
    */
   private async saveGivenName(told: string): Promise<void> {
     if (this.setup.nameOnFile || this.nameSaved || !told || ASKS_NAME.test(told)) return;
-    const earlier = callerWordsInCall(this.messages);
-    const fullName = nameGiven(lastCallerWords(this.messages), agentWordsBeforeCaller(this.messages));
-    if (!fullName) return;
-    const { args } = readBackGuard('update-caller-profile', { fullName }, '', '', earlier);
+    const given = nameInCall(this.messages.filter((m) => m.role === 'user' || m.role === 'assistant').map((m) => ({ role: m.role, message: typeof m.content === 'string' ? m.content : '' })));
+    if (!given?.sure || this.nameTried === given.name) return;
+    this.nameTried = given.name;
+    const { args } = readBackGuard('update-caller-profile', { fullName: given.name }, '', '', callerWordsInCall(this.messages));
     let ok = false;
     try {
       ok = ((await this.deps.runTool('update-caller-profile', args)) as any)?.ok !== false;
     } catch {
-      /* the record of the finished call is searched for a missing name too (missingDetails) */
+      /* the record of the finished call is searched for a missing name too (elevenlabs-webhook.service) */
     }
     if (ok) this.nameSaved = true;
     this.deps.log('voice_local_name_saved', { ok });
@@ -2883,8 +2888,9 @@ export class VoiceSession {
 
   /** Queue a sentence: synthesised in parallel, pre-buffered so multi-sentence replies play seamlessly without mid-speech gaps. */
   private say(sentence: string, signal: AbortSignal): void {
-    const text = speakable(sentence);
-    if (!text) return;
+    const raw = speakable(sentence);
+    if (!raw) return;
+    const text = this.activeLanguage === 'ha' ? enforceHausaSingular(raw, this.callerGender) : raw;
     splitLongSentence(text).forEach((part, i) => this.sayPart(part, i > 0, signal));
   }
 
@@ -3056,10 +3062,15 @@ export class VoiceSession {
     const signal = this.callAbort.signal;
     const tasks = expanded.map((seg) => {
       if (seg.kind === 'break') return { seg, promise: null as Promise<Buffer> | null };
-      const voice = seg.kind === 'dg' && this.deps.dgVoice ? this.deps.dgVoice : this.deps.assistantVoice;
+      const voice = this.deps.assistantVoice;
       const promise = (async () => {
+        const recorded = seg.kind === 'dg' ? this.deps.dgRecording?.(seg.text) : null;
+        if (recorded) {
+          this.deps.log('voice_local_opening_part', { part: 'dg', cached: true, ms: this.now() - openingStarted, chars: seg.text.length });
+          return recorded;
+        }
         try {
-          const r = await voice.speak(seg.text, { personal: this.setup.personal, signal, alwaysCache: seg.kind === 'dg' });
+          const r = await voice.speak(seg.text, { personal: this.setup.personal, signal });
           // How long each part of the opening took, and whether it came from
           // disk: the first thing to read when a caller reports silence.
           this.deps.log('voice_local_opening_part', { part: seg.kind, cached: r.cached, ms: this.now() - openingStarted, chars: seg.text.length });
@@ -3067,10 +3078,6 @@ export class VoiceSession {
         } catch (err) {
           // The caller has gone: no retry.
           if (signal.aborted) throw err;
-          if (voice === this.deps.dgVoice) {
-            this.deps.log('voice_local_dg_unavailable', { error: (err as Error).message });
-            return (await this.deps.assistantVoice.speak(seg.text, { personal: this.setup.personal, signal })).audio;
-          }
           // Once more before handing the caller to the backup agent: a slow
           // first render (a new speed, a cold cache) is not a dead provider.
           this.deps.log('voice_local_opening_retry', { error: (err as Error).message, chars: seg.text.length });
@@ -3718,11 +3725,10 @@ export function plain(text: string): string {
     .trim();
 }
 
-export type OpeningSegment = { kind: 'assistant' | 'dg'; text: string } | { kind: 'break'; ms: number };
+export type OpeningSegment = { kind: 'dg' | 'assistant'; text: string } | { kind: 'break'; ms: number };
 
 /**
- * The opening as the call speaks it: pauses, DG recordings kept whole, and the
- * assistant's words one SENTENCE at a time (each cached and synthesised on its
+ * The opening as the call speaks it: the Director General's part, pauses, and the assistant's words one SENTENCE at a time (each cached and synthesised on its
  * own). The prerender script uses this same function, so what it puts on disk
  * is exactly what a call asks for.
  */
@@ -3738,10 +3744,10 @@ export function openingSentences(opening: string): OpeningSegment[] {
   return out;
 }
 
-/** "Good morning. <dg>My name is…</dg> <break time="0.5s" /> I'm …" → assistant, dg, pause, assistant. */
+/** "<dg>Good morning.</dg> <break time="1.0s" /> I'm …" → DG, pause, assistant. Other markup is not spoken. */
 export function openingSegments(opening: string): OpeningSegment[] {
   const out: OpeningSegment[] = [];
-  const re = /<dg>([\s\S]*?)<\/dg>|<break\s+time="([\d.]+)s"\s*\/>/gi;
+  const re = /<dg>([\s\S]*?)<\/dg>|<break\s+time="([\d.]+)s"\s*\/>/g;
   let last = 0;
   let m: RegExpExecArray | null;
   const pushText = (raw: string) => {
@@ -3750,15 +3756,48 @@ export function openingSegments(opening: string): OpeningSegment[] {
   };
   while ((m = re.exec(opening))) {
     pushText(opening.slice(last, m.index));
-    if (m[1] !== undefined) {
-      const dgText = plain(m[1]);
-      if (dgText) out.push({ kind: 'dg', text: dgText });
-    } else {
-      out.push({ kind: 'break', ms: Math.min(5_000, Math.round(Number(m[2]) * 1000)) });
-    }
+    if (m[1] === undefined) out.push({ kind: 'break', ms: Math.min(5_000, Math.round(Number(m[2]) * 1000)) });
+    else if (plain(m[1])) out.push({ kind: 'dg', text: plain(m[1]) });
     last = re.lastIndex;
   }
   pushText(opening.slice(last));
+  return out;
+}
+
+/**
+ * Enforce singular 2nd-person Hausa address on outgoing Hausa replies so the
+ * model never slips into plural pronouns ("sunanku", "muku", "kuke", "kuna",
+ * "naku", "za ku") when speaking to a single caller. Uses feminine singular
+ * when callerGender === 'female', and masculine singular by default.
+ */
+export function enforceHausaSingular(text: string, gender: CallerGender | null = null): string {
+  const fem = gender === 'female';
+  const matchCase = (src: string, rep: string) =>
+    src[0] && src[0] === src[0].toUpperCase() ? rep[0].toUpperCase() + rep.slice(1) : rep;
+  const rules: Array<[RegExp, string]> = [
+    [/\bsunanku\b/gi, fem ? 'sunanki' : 'sunanka'],
+    [/\blambarku\b/gi, fem ? 'lambarki' : 'lambarka'],
+    [/\bunguwarku\b/gi, fem ? 'unguwarki' : 'unguwarka'],
+    [/\bhukumarku\b/gi, fem ? 'hukumarki' : 'hukumarka'],
+    [/\bmuku\b/gi, fem ? 'miki' : 'maka'],
+    [/\bkuke\b/gi, fem ? 'kike' : 'kake'],
+    [/\bkuna\b/gi, fem ? 'kina' : 'kana'],
+    [/\bnaku\b/gi, fem ? 'naki' : 'naka'],
+    [/\btaku\b/gi, fem ? 'taki' : 'taka'],
+    [/\bza\s+ku\b/gi, fem ? 'za ki' : 'za ka'],
+    [/\bkun\b/gi, fem ? 'kin' : 'ka'],
+    // Whatever is theirs: "katinku", "asibitinku", "lambarku".
+    [/\b([\p{L}]{3,}[nr])ku\b/giu, fem ? '$1ki' : '$1ka'],
+    // "ku je", "za mu kira ku"; "ku duka" and "ku biyu" really are several people.
+    [/\bku\b(?!\s+(?:duka|dukka|dukkan|biyu)\b)/gi, fem ? 'ki' : 'ka'],
+  ];
+  let out = text;
+  for (const [re, rep] of rules) {
+    out = out.replace(re, (m, ...args) => {
+      const replaced = rep.replace(/\$1/g, typeof args[0] === 'string' ? args[0] : '');
+      return matchCase(m, replaced);
+    });
+  }
   return out;
 }
 
@@ -4237,35 +4276,6 @@ export function agentWordsBeforeCaller(messages: ChatMessage[]): string {
     if (m.role === 'user' && !/^\[/.test(String(m.content ?? '').trim())) break;
   }
   return '';
-}
-
-/** The agent asking for the caller's name (English, Pidgin, Hausa). */
-const ASKS_NAME = /\b(your (?:full )?name|sunanka|sunanki|sunanku|cikakken suna)\b/i;
-const NAME_WORD = "\\p{Lu}[\\p{L}'’-]+";
-/** One to four capitalised words, then the end or what follows a name. */
-const NAME_THEN = `(${NAME_WORD}(?:\\s+${NAME_WORD}){0,3})(?=\\s*(?:$|[.,!?;]|\\s(?:and|from|calling|here|by name|daga)\\b))`;
-/** Plain words in either case, inside a pattern whose capitals matter elsewhere. */
-const insensitive = (words: string) => words.replace(/[a-z]/g, (c) => `[${c}${c.toUpperCase()}]`);
-const NAME_LEAD = `^(?:${insensitive('(?:okay|ok|yes|yeah|alright|all right|sure|hello|hi|well)')}[,.!\\s]+)*`;
-/** Words that make a capitalised answer something other than a name. */
-const NOT_A_NAME =
-  /\b(good|morning|afternoon|evening|hello|hi|thank|thanks|you|yes|no|not|okay|ok|english|hausa|pidgin|please|sorry|what|why|who|where|when|how|the|in|at|of|for|to|is|my|ministry|commissioner|governor|government|state|local|office|road|water|school|hospital|nothing|none|caller|sir|ma|madam)\b/i;
-
-/**
- * The caller's own name, when what they said plainly gives it; null when it might be anything else. "My name is …"
- * is enough by itself. "I'm …", "This is …" and a bare name count only as the answer to the name question, and only
- * with two words or more that are not a place.
- */
-export function nameGiven(said: string, agentBefore: string): string | null {
-  const text = said.trim();
-  const clean = (m: RegExpExecArray | null) => (m && !NOT_A_NAME.test(m[1]) ? m[1].trim() : null);
-  const stated = insensitive("(?:my (?:full )?name is|my name na|my name's|sunana)(?: shi ne| ita ce)?");
-  const own = clean(new RegExp(`(?:^|[\\s,.])${stated}\\s+${NAME_THEN}`, 'u').exec(text));
-  if (own) return own;
-  if (!ASKS_NAME.test(agentBefore)) return null;
-  const intro = `(?:${insensitive("(?:i am|i'm|this is|it is|it's)")}\\s+)?`;
-  const answer = clean(new RegExp(`${NAME_LEAD}${intro}${NAME_THEN}`, 'u').exec(text));
-  return answer && !nameLooksWrong(answer) ? answer : null;
 }
 
 /** "Where are you calling from?" and "Are you still calling from X?", as the line asks them (English, Hausa, Pidgin). */

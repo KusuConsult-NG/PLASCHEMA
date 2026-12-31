@@ -55,6 +55,14 @@ describe('emergencyReply', () => {
     expect(numbers).toEqual(['112', '112']);
   });
 
+  it.each(['en', 'pcm', 'ha', 'ig', 'yo'] as const)('says in %s that an officer knows only when one was told', (lang) => {
+    const told = { en: /officer/i, pcm: /officer/i, ha: /jami/i, ig: /onye ọrụ/i, yo: /òṣìṣẹ́/i }[lang];
+    expect(emergencyReply(lang, null)).toMatch(told);
+    const advice = emergencyReply(lang, null, { adviceOnly: true, kind: 'medical' });
+    expect(advice).not.toMatch(told);
+    expect(advice).toMatch(/112/);
+  });
+
   it('answers in the citizen language', () => {
     expect(emergencyReply('ha', null)).toMatch(/gaggawa/);
     expect(emergencyReply('pcm', null)).toMatch(/abeg call 112/);

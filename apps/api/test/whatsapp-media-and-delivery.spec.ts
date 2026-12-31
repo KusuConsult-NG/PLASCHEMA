@@ -182,8 +182,9 @@ describe('WhatsApp media understanding and delivery tracking', () => {
       expect(sent[0].text).not.toMatch(/dispatched|on (their|the) way|help is coming/i);
 
       const conv = await prisma.conversation.findFirst({ where: { organizationId: orgId } });
-      expect(conv!.isHumanHandoffActive).toBe(true);
-      expect(conv!.handoffReason).toBe('URGENT_ESCALATION');
+      // Advice only: no officer is alerted, and none is mentioned (owner, 25 Dec 2026).
+      expect(conv!.isHumanHandoffActive).toBe(false);
+      expect(sent[0].text).not.toMatch(/officer/i);
     });
 
     it('says it could not hear the voice note when transcription fails — and does not guess', async () => {

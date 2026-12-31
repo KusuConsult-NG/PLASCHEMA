@@ -110,7 +110,7 @@ describe('The silence timeout outlasts everything the agent says', () => {
     // A slower voice takes longer to say the same thing.
     expect(estimateSpokenSeconds('one two three four', 0.9)).toBeGreaterThan(estimateSpokenSeconds('one two three four', 1));
     // A break is heard; a voice tag is not.
-    expect(estimateSpokenSeconds('<governor>Hello</governor> <break time="1.0s" /> Hi', 1)).toBeCloseTo(2 / 2.3 + 1, 5);
+    expect(estimateSpokenSeconds('<dg>Hello</dg> <break time="1.0s" /> Hi', 1)).toBeCloseTo(2 / 2.3 + 1, 5);
   });
 
   it(`covers the longest turn at speed ${speed}, with a tool call and the caller's answer`, () => {

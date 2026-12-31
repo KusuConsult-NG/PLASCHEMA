@@ -148,11 +148,22 @@ export function withoutWelcomeBack(text: string): string {
  * first sentence names nobody, so it plays from disk while the one with their
  * name is made. Null when the caller is not known by name: the full opening.
  */
-export function returningOpening(persona: Pick<TeamPersona, 'name'>, welcome: string | undefined, opts: { askLanguage?: boolean } = {}): string | null {
+export function returningOpening(
+  persona: Pick<TeamPersona, 'name'>,
+  welcome: string | undefined,
+  opts: { askLanguage?: boolean; org?: AgentOrganization; now?: Date } = {},
+): string | null {
   const name = welcomedName(welcome);
   if (!name) return null;
   const question = opts.askLanguage ? LANGUAGE_QUESTION : withoutWelcomeBack(welcome ?? '');
-  return `${RETURNING_GREETING} It's good to hear from you again, ${name}. I'm ${persona.name}. ${SHORT_RECORDING_NOTICE} ${question}`;
+  // The Director General opens every call (owner, 31 Dec 2026), and has then already welcomed them.
+  const dg = opts.org ? dgPart(renderWelcome(opts.org, opts.now)) : null;
+  return `${dg ?? RETURNING_GREETING} It's good to hear from you again, ${name}. I'm ${persona.name}. ${SHORT_RECORDING_NOTICE} ${question}`;
+}
+
+/** The Director General's part of a greeting and the pause after it, as written; null when it has none. */
+function dgPart(text: string): string | null {
+  return /<dg>[\s\S]*?<\/dg>(?:\s*<break\s[^>]*\/>)?/i.exec(text)?.[0] ?? null;
 }
 
 /** Whether the local line asks the caller's language (LOCAL_VOICE_ASK_LANGUAGE=0 turns it off). */
@@ -306,7 +317,8 @@ export function withoutClosingQuestion(opening: string): string {
 }
 
 function openingTemplate(org: AgentOrganization, persona: TeamPersona, now: Date, override?: string): string {
-  if (override) return override;
+  // The override has no `<dg>` part: a greeting with one is always spoken from the agency's own text.
+  if (override && !dgPart(org.welcomeMessage ?? '')) return override;
   // At this call's clock: "Good morning", not the stored copy's "Hello".
   return org.welcomeMessage ? openingForUnknownCaller(renderWelcome(org, now, persona)) : firstMessageFor(org, persona);
 }

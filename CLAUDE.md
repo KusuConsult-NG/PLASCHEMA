@@ -2,7 +2,7 @@
 
 This project is the **PLASCHEMA Helpline**: the AI customer assistant (voice and WhatsApp) for the
 **Plateau State Contributory Healthcare Management Agency** (`https://plaschema.pl.gov.ng`, helpline
-`0700-700-1111` or `0700-257-4222`, email `info@plaschema.pl.gov.ng`).
+`0700-700-1111` or `0700-257-4222`, email `info@plaschema.gov.ng`).
 
 It serves PLASCHEMA's **enrollees and prospective enrollees**: enrolment, plans and premiums,
 accredited facilities, ID cards, status checks, and complaints about facilities. It is **not** the

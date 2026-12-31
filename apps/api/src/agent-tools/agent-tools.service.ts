@@ -53,6 +53,7 @@ import {
 import {
   dynamicVariablesFor,
   renderWelcome,
+  withoutDgMarks,
   welcomeBackMessageFor,
   type AgentOrganization,
   type TeamPersona,
@@ -674,7 +675,7 @@ export class AgentToolsService implements OnModuleInit, OnModuleDestroy {
    */
   private timedWelcome(org: AgentOrganization): string | undefined {
     if (!org.welcomeMessage?.includes('{greeting}')) return undefined;
-    return renderWelcome(org, new Date());
+    return withoutDgMarks(renderWelcome(org, new Date()));
   }
 
   private conversationStartReply(

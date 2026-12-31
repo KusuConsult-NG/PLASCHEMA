@@ -1261,10 +1261,10 @@ describe('voice-local: parts', () => {
       slug: 'plateau-contact',
       timezone: 'Africa/Lagos',
       welcomeMessage:
-        '{greeting}, and welcome. Our virtual assistant, {name}, will help you now. <break time="1.0s" /> I\'m {name}, the virtual assistant. To help us resolve your issue and follow up with you, this call is being recorded and your personal details will be logged into our enrollee support system. How may I help you today?',
+        '{greeting}, and welcome. Our virtual assistant, {name}, will help you now. <break time="1.0s" /> I\'m {name}, the virtual assistant. To help us resolve your issue and follow up with you, this call is being recorded and your personal details will be logged into our customer support system. How may I help you today?',
     };
     const lines = assistantStaticLines(org);
-    expect(lines).toContain('To help us resolve your issue and follow up with you, this call is being recorded and your personal details will be logged into our enrollee support system.');
+    expect(lines).toContain('To help us resolve your issue and follow up with you, this call is being recorded and your personal details will be logged into our customer support system.');
     expect(lines).toContain('How may I help you today?');
     for (const t of ALL_FILLERS) expect(lines).toContain(t);
     expect(lines.some((t) => /virtual assistant|Gwaman|Chundung|\{/.test(t))).toBe(false);

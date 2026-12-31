@@ -85,7 +85,7 @@ export const CHARACTERS_PER_SECOND_AT_SPEED_1 = 2.5;
  * Counted the way it is read: a phone number already written "0 8 0 3" is
  * four words, and a reference like TCK-000123 — which the agent is told to
  * read "slowly and clearly" — is one word per character. Markup the voice does
- * not say (`<governor>` tags) is dropped and a `<break time="Ns" />` adds N.
+ * not say (`<dg>` tags) is dropped and a `<break time="Ns" />` adds N.
  */
 export function estimateSpokenSeconds(text: string, speed: number): number {
   let breaks = 0;

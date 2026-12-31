@@ -175,14 +175,15 @@ export class AgentProvisioningController {
   /**
    * Take a live call away from the agent and put it through to a person.
    *
-   * Any signed-in user, not just an admin: the people watching the console are
-   * the ones who need to rescue a call going wrong, and requiring an admin
-   * means the customer waits for one.
+   * Officers as well as admins: the people watching the console are the ones who
+   * need to rescue a call going wrong, and requiring an admin means the enrollee
+   * waits for one. Not a View Only account, which may only look.
    *
    * Returns `{ taken: false, reason }` for the cases a working system still
    * hits — a call that ended while the operator was reaching for the button, a
    * WhatsApp thread that cannot be taken over. Those are answers, not errors.
    */
+  @Roles('OWNER', 'ADMIN', 'AGENT')
   @Post('live/:conversationId/takeover')
   takeOver(
     @Req() req: { user: AuthUser },
