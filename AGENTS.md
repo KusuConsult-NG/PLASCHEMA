@@ -32,8 +32,9 @@ Treat this codebase as **health-sector production infrastructure**. Every change
 
 ## 2. Voice & Knowledge Base Invariants
 
-1. **No Governor Greeting:**
-   - The State Governor's greeting (the `<governor>` markup, his recordings and his ElevenLabs voice) has been removed from the code. Do not add any recorded or synthesised voice of a real person. The opening is the PLASCHEMA greeting only, in the assistant's voice.
+1. **No Governor Greeting (DG Welcome Recording Only):**
+   - The State Governor's greeting (the `<governor>` markup, his recordings and his ElevenLabs voice) remains removed from the code.
+   - Per owner decision (31 Dec 2026), PLASCHEMA's opening plays the **Agency Director General's (`Dr. Kwande Solomon Dawal`) real recorded welcome** (`<dg>...</dg>`, served verbatim from `data/voice-assets/dg/welcome.wav` via `StaticDgAudio` in `voice-local/dg-welcome.ts`). Never synthesise the DG's voice via AI TTS.
 2. **No Synthetic Fillers or Robotic Punctuation:**
    - `SpitchTts.synthesize()` strips commas and sentence-final periods/colons so Spitch never speaks `"comma"` or `"full stop"` aloud. `SPITCH_KEEP_COMMAS=1` keeps commas in sentences of at most 120 characters; switch it on only after listening to it on the line.
    - Keep the breathing room in replies (`voice-session.ts`): `SENTENCE_GAP_MS` of silence between sentences, and sentences over `LONG_SENTENCE_CHARS` sent to the voice in parts split at a comma. Without them sentences ran into each other 0.16 s apart.

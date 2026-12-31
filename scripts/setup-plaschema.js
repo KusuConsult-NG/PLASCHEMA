@@ -60,7 +60,7 @@ An enrollee with an active plan must not be refused care at an accredited facili
 - **Enrolment portal**: https://enrollments.plaschema.app
 - **Office hours**: Monday to Friday, 8:00 AM to 4:00 PM`;
 
-const WELCOME_MESSAGE = `{greeting}! Thank you for calling the Plass-chema Helpline, the Plateau State Contributory Healthcare Management Agency. My name is {name}. To help us resolve your issue and follow up with you, this call is being recorded and your personal details will be logged into our enrollee support system. How can I help you today?`;
+const WELCOME_MESSAGE = `{greeting}! Thank you for calling the Plass-chema Helpline, the Plateau State Contributory Healthcare Management Agency. Here is a welcome message from our Director General, Doctor Kwande Solomon Dawal. <dg>My name is Kwande Solomon Dawal. I'm here with my colleague to have a conversation with you about health insurance and how it can benefit you and your family. PLASCHEMA offers social health insurance as a vehicle for universal health coverage in line with the aspiration of the global and domestic communities to ensure people live in states of optimal health. Thank you.</dg> <break time="0.5s" /> My name is {name}. To help us resolve your issue and follow up with you, this call is being recorded and your personal details will be logged into our enrollee support system. How can I help you today?`;
 
 // ── PLASCHEMA FAQs ─────────────────────────────────────────────────────────────
 const FAQS = [
